@@ -14,15 +14,7 @@
 let
   unstablePkgs = (import ../../lib.nix).mkUnstablePkgs { inherit inputs pkgs; };
   supportedMajorVersion = "2";
-  opencodePackage = unstablePkgs.opencode.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./patches/opencode-copilot-auto.patch ];
-    doCheck = true;
-    checkPhase = ''
-      runHook preCheck
-      bun test --cwd ../core test/github-copilot test/plugin/provider-github-copilot.test.ts
-      runHook postCheck
-    '';
-  });
+  opencodePackage = unstablePkgs.opencode;
 
   urlOf = host: "http://${if lib.hasInfix ":" host then "[${host}]" else host}:${toString port}";
   serverUrl = urlOf address;
