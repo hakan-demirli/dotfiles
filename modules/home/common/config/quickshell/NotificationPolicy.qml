@@ -18,6 +18,7 @@ QtObject {
     readonly property int minute: root.second * 60
     readonly property int hour: root.minute * 60
 
+    readonly property int maxPopupTimeout: root.second * 30
     readonly property int maxPopups: 3
     readonly property int burstLimit: 3
     readonly property int burstWindow: root.minute
@@ -88,9 +89,13 @@ QtObject {
     function popupTimeout(notification, tier) {
         if (tier === NotificationPolicy.Tier.Critical)
             return 0;
-        if (notification.expireTimeout > 0)
-            return Math.round(notification.expireTimeout);
 
+        const minimum = root.minimumPopupTimeout(tier);
+        const requested = Math.round(notification.expireTimeout);
+        return requested > 0 ? Math.min(Math.max(requested, minimum), root.maxPopupTimeout) : minimum;
+    }
+
+    function minimumPopupTimeout(tier) {
         switch (tier) {
         case NotificationPolicy.Tier.Feedback:
             return root.second * 3;

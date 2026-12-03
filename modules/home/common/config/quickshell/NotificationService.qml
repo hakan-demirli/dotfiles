@@ -9,7 +9,7 @@ Singleton {
 
     readonly property int popupBatchInterval: 500
 
-    property bool doNotDisturb: false
+    property alias doNotDisturb: persisted.doNotDisturb
 
     property var popupIds: []
     property var pendingPopupIds: []
@@ -385,6 +385,14 @@ Singleton {
     Component.onCompleted: {
         for (const notification of root.live)
             root.adopt(notification);
+    }
+
+    PersistentProperties {
+        id: persisted
+
+        reloadableId: "notifications"
+
+        property bool doNotDisturb: false
     }
 
     Timer {

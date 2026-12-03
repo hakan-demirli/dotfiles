@@ -72,9 +72,10 @@ Item {
                 anchors.fill: parent
                 source: root.image
                 fillMode: Image.PreserveAspectCrop
-                sourceSize.width: Theme.metrics.notificationImageSize
-                sourceSize.height: Theme.metrics.notificationImageSize
+                sourceSize.width: Theme.metrics.notificationImageSize * Screen.devicePixelRatio
+                sourceSize.height: Theme.metrics.notificationImageSize * Screen.devicePixelRatio
                 asynchronous: true
+                cache: !root.image.startsWith("file:")
             }
         }
 
@@ -185,8 +186,18 @@ Item {
                     Layout.fillWidth: true
                     visible: root.code.length > 0
                     implicitHeight: Theme.metrics.compactButtonHeight
-                    text: `Copy ${root.code}`
-                    onActivated: NotificationService.copyCode(root.notification)
+                    checked: copied.running
+                    text: copied.running ? "Copied" : `Copy ${root.code}`
+                    onActivated: {
+                        NotificationService.copyCode(root.notification);
+                        copied.restart();
+                    }
+
+                    Timer {
+                        id: copied
+
+                        interval: NotificationPolicy.second * 2
+                    }
                 }
 
                 Repeater {
