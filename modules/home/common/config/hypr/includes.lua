@@ -83,7 +83,8 @@ hl.config({
       inactive_border = "rgba(44475aaa)",
     },
     layout = "dwindle",
-    extend_border_grab_area = true,
+    resize_on_border = true,
+    extend_border_grab_area = 4,
     hover_icon_on_border = true,
   },
 

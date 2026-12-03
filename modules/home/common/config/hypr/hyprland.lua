@@ -60,7 +60,7 @@ hl.window_rule({
 
 hl.window_rule({
   name = "firefox-pip",
-  match = { class = "^firefox$", title = "^Picture%-in%-Picture$" },
+  match = { class = "^firefox$", title = "^Picture-in-Picture$" },
   float = true,
   pin = true,
 })
@@ -80,7 +80,7 @@ hl.window_rule({
 
 hl.window_rule({
   name = "showmethekeys",
-  match = { class = "^showmethekey%-gtk$" },
+  match = { class = "^showmethekey-gtk$" },
   float = true,
   size = "220 100",
   move = "((monitor_w*0)) ((monitor_h*0.9))",
@@ -126,13 +126,13 @@ hl.window_rule({
 })
 hl.window_rule({
   name = "qalculate-special",
-  match = { class = "qalculate%-qt" },
+  match = { class = "qalculate-qt" },
   float = true,
   workspace = "special:calculator",
 })
 hl.window_rule({
   name = "qalculate2-special",
-  match = { class = "io.github.Qalculate.qalculate%-qt" },
+  match = { class = "io.github.Qalculate.qalculate-qt" },
   float = true,
   workspace = "special:calculator",
 })
@@ -245,8 +245,8 @@ local function change_brightness(direction)
   return hl.dsp.exec_cmd(brightness_command .. direction .. "$step")
 end
 
-hl.bind("XF86MonBrightnessUp", change_brightness("+"), { locked = true })
-hl.bind("XF86MonBrightnessDown", change_brightness("-"), { locked = true })
+hl.bind("XF86MonBrightnessUp", change_brightness("+"), { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown", change_brightness("-"), { locked = true, repeating = true })
 
 hl.bind("XF86Calculator", hl.dsp.exec_cmd("true"), { locked = true })
 hl.bind("XF86Launch2", hl.dsp.exec_cmd(launcher), { locked = true })
