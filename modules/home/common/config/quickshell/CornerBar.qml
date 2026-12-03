@@ -11,6 +11,8 @@ Item {
     property int thickness: Theme.metrics.barThickness
     property int armLength: thickness * 4
     property int gap: Theme.space.extraSmall
+    property int blockRadius: Theme.shape.medium
+    readonly property int armRadius: blockRadius + gap
 
     readonly property var audioSink: Pipewire.defaultAudioSink
     readonly property bool audioAvailable: audioSink && audioSink.audio
@@ -93,8 +95,8 @@ Item {
         width: root.thickness
         height: root.armLength
         color: ShellPalette.background
-        topLeftRadius: Theme.shape.medium
-        topRightRadius: Theme.shape.medium
+        topLeftRadius: root.armRadius
+        topRightRadius: root.armRadius
     }
 
     Rectangle {
@@ -103,8 +105,8 @@ Item {
         width: root.armLength
         height: root.thickness
         color: ShellPalette.background
-        topLeftRadius: Theme.shape.medium
-        bottomLeftRadius: Theme.shape.medium
+        topLeftRadius: root.armRadius
+        bottomLeftRadius: root.armRadius
     }
 
     BarBlock {
@@ -112,6 +114,7 @@ Item {
         y: root.corner - root.thickness * 3 + root.gap
         width: root.blockSize
         height: root.blockSize
+        radius: root.blockRadius
         icon: BatteryService.charging ? "\ue1a3" : "\ue1a4"
         active: BatteryService.percentage >= 0
         level: BatteryService.percentage >= 0 ? BatteryService.percentage / 100 : -1
@@ -124,6 +127,7 @@ Item {
         y: root.corner + root.gap
         width: root.thickness * 2 - root.gap * 2
         height: root.blockSize
+        radius: root.blockRadius
         hours: Qt.formatTime(clock.date, "HH")
         minutes: Qt.formatTime(clock.date, "mm")
         tooltip: Qt.formatDate(clock.date, "ddd d MMM")
@@ -137,6 +141,7 @@ Item {
         y: root.corner + root.gap
         width: root.blockSize
         height: root.blockSize
+        radius: root.blockRadius
         icon: "\ue5c3"
 
         badgeIcon: NotificationService.doNotDisturb ? "\ue51d" : NotificationService.unseen > 0 ? "\ue7f4" : ""
@@ -154,6 +159,7 @@ Item {
         y: root.corner + root.gap
         width: root.blockSize
         height: root.blockSize
+        radius: root.blockRadius
         icon: root.audioIcon
         badgeIcon: root.audioBluetooth ? "\ue1a7" : ""
         active: root.audioAvailable && !root.audioMuted
@@ -178,6 +184,7 @@ Item {
         y: root.corner - root.thickness + root.gap
         width: root.blockSize
         height: root.blockSize
+        radius: root.blockRadius
         icon: NetworkService.icon
         badgeIcon: NetworkService.badge
         active: NetworkService.link !== NetworkService.Link.Down
@@ -193,6 +200,7 @@ Item {
         y: root.corner - root.thickness * 2 + root.gap
         width: root.blockSize
         height: root.blockSize
+        radius: root.blockRadius
         icon: "\ue3ac"
         active: root.brightnessPercent > 0
         scrollEnabled: true

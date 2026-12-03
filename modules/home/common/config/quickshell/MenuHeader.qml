@@ -22,7 +22,7 @@ Item {
             implicitWidth: Theme.metrics.headerButtonSize
             implicitHeight: Theme.metrics.headerButtonSize
             radius: Theme.shape.full
-            color: backArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+            color: backArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : backArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
 
             Text {
                 anchors.centerIn: parent
@@ -57,7 +57,7 @@ Item {
             implicitWidth: Theme.metrics.headerButtonSize
             implicitHeight: Theme.metrics.headerButtonSize
             radius: Theme.shape.full
-            color: closeArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+            color: closeArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : closeArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
 
             Text {
                 anchors.centerIn: parent

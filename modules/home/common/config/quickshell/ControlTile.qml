@@ -12,7 +12,7 @@ Rectangle {
 
     implicitHeight: Theme.metrics.controlTileHeight
     radius: Theme.shape.large
-    color: area.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : ShellPalette.surface
+    color: area.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : area.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : ShellPalette.surface
     border.width: Theme.metrics.stroke
     border.color: ShellPalette.indicator
 

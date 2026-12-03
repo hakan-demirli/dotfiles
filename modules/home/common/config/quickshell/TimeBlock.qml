@@ -20,7 +20,7 @@ Rectangle {
     Rectangle {
         anchors.fill: parent
         radius: parent.radius
-        color: area.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : Qt.alpha(ShellPalette.foreground, Theme.opacity.subtle)
+        color: area.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : area.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : Qt.alpha(ShellPalette.foreground, Theme.opacity.subtle)
 
         Behavior on color {
             ColorAnimation {

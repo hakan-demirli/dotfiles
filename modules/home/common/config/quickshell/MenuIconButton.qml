@@ -11,7 +11,7 @@ Rectangle {
     implicitWidth: Theme.metrics.iconButtonSize
     implicitHeight: Theme.metrics.iconButtonSize
     radius: Theme.shape.full
-    color: area.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+    color: area.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : area.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
 
     Text {
         id: glyph

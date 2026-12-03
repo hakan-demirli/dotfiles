@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 
 Rectangle {
     id: root
@@ -7,12 +8,17 @@ Rectangle {
     property bool requested: false
     property string placement: "left"
 
+    property point origin: Qt.point(0, 0)
+
     readonly property bool shown: requested && delay.ready && text.length > 0
+    readonly property Item windowItem: QsWindow.contentItem
+    readonly property real preferredX: placement === "top" ? (parent.width - width) / 2 : -width - Theme.space.small
+    readonly property real preferredY: placement === "top" ? -height - Theme.space.small : (parent.height - height) / 2
 
     width: Math.min(label.implicitWidth + Theme.space.large, Theme.metrics.tooltipMaximumWidth)
     height: Math.max(Theme.metrics.tooltipMinimumHeight, label.implicitHeight + Theme.space.medium)
-    x: placement === "top" ? (parent.width - width) / 2 : -width - Theme.space.small
-    y: placement === "top" ? -height - Theme.space.small : (parent.height - height) / 2
+    x: root.windowItem ? Math.max(-root.origin.x, Math.min(root.windowItem.width - root.origin.x - width, root.preferredX)) : root.preferredX
+    y: root.windowItem ? Math.max(-root.origin.y, Math.min(root.windowItem.height - root.origin.y - height, root.preferredY)) : root.preferredY
     z: Theme.metrics.overlayZ
     visible: opacity > 0
     opacity: shown ? 1 : 0
@@ -41,8 +47,12 @@ Rectangle {
 
         property bool ready: false
 
-        interval: Theme.duration.extraLong4 + Theme.duration.short4
-        onTriggered: ready = true
+        interval: Theme.duration.medium4
+        onTriggered: {
+            if (root.windowItem)
+                root.origin = root.parent.mapToItem(root.windowItem, 0, 0);
+            ready = true;
+        }
     }
 
     Text {

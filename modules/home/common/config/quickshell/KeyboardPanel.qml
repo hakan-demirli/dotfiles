@@ -22,7 +22,7 @@ Rectangle {
     implicitWidth: Theme.metrics.keyboardMaximumWidth
     implicitHeight: content.implicitHeight + root.padding * 2
 
-    radius: Theme.shape.extraLarge
+    radius: Theme.shape.small + root.padding
     color: ShellPalette.background
     border.width: Theme.metrics.stroke
     border.color: ShellPalette.indicator

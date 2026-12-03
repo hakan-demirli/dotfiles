@@ -60,7 +60,7 @@ Item {
             implicitWidth: overflowLabel.implicitWidth + Theme.space.large * 2
             implicitHeight: Theme.metrics.compactButtonHeight
             radius: Theme.shape.full
-            color: overflowArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : ShellPalette.surface
+            color: overflowArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : overflowArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : ShellPalette.surface
             border.width: Theme.metrics.stroke
             border.color: ShellPalette.indicator
 

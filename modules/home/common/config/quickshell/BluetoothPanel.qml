@@ -171,7 +171,7 @@ Item {
                 width: deviceList.width
                 height: Theme.metrics.controlRowHeight
                 radius: Theme.shape.large
-                color: device.modelData.connected ? ShellPalette.indicator : deviceArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+                color: device.modelData.connected ? ShellPalette.indicator : deviceArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : deviceArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
 
                 RowLayout {
                     anchors.fill: parent

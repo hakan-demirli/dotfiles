@@ -17,6 +17,7 @@ Rectangle {
     Layout.preferredHeight: implicitHeight
     Layout.maximumHeight: implicitHeight
     Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+    opacity: enabled ? 1 : Theme.opacity.muted
     radius: Theme.shape.full
     color: checked ? ShellPalette.indicator : ShellPalette.surface
     border.width: Theme.metrics.stroke

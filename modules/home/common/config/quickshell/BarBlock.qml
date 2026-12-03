@@ -81,7 +81,7 @@ Rectangle {
         bottomLeftRadius: root.radius
         topRightRadius: root.split ? 0 : root.radius
         bottomRightRadius: root.split ? 0 : root.radius
-        color: primaryArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : root.active && root.level < 0 ? Qt.alpha(ShellPalette.foreground, Theme.opacity.selected) : "transparent"
+        color: primaryArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : primaryArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : root.active && root.level < 0 ? Qt.alpha(ShellPalette.foreground, Theme.opacity.selected) : "transparent"
 
         Behavior on color {
             ColorAnimation {
@@ -98,7 +98,7 @@ Rectangle {
         width: parent.width / 2
         topRightRadius: root.radius
         bottomRightRadius: root.radius
-        color: secondaryArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : root.secondaryActive ? Qt.alpha(ShellPalette.foreground, Theme.opacity.selected) : "transparent"
+        color: secondaryArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : secondaryArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : root.secondaryActive ? Qt.alpha(ShellPalette.foreground, Theme.opacity.selected) : "transparent"
 
         Behavior on color {
             ColorAnimation {

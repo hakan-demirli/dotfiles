@@ -19,7 +19,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: Theme.shape.large
-        color: root.network.active ? ShellPalette.indicator : area.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+        color: root.network.active ? ShellPalette.indicator : area.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : area.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
 
         Behavior on color {
             ColorAnimation {

@@ -105,7 +105,7 @@ Item {
                         implicitWidth: Theme.metrics.buttonHeight
                         implicitHeight: Theme.metrics.buttonHeight
                         radius: Theme.shape.full
-                        color: muteArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : ShellPalette.indicator
+                        color: muteArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : muteArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : ShellPalette.indicator
 
                         Text {
                             anchors.centerIn: parent
@@ -180,7 +180,7 @@ Item {
                     width: outputList.width
                     height: Theme.metrics.listRowHeight
                     radius: Theme.shape.large
-                    color: output.modelData === root.sink ? ShellPalette.indicator : outputArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+                    color: output.modelData === root.sink ? ShellPalette.indicator : outputArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : outputArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
 
                     RowLayout {
                         anchors.fill: parent

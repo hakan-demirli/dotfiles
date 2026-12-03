@@ -15,7 +15,7 @@ Rectangle {
     implicitWidth: root.contentItem ? root.contentItem.implicitWidth : Theme.metrics.menuWidth
     implicitHeight: root.contentItem ? root.contentItem.implicitHeight : Theme.metrics.menuFallbackHeight
 
-    radius: Theme.shape.extraLarge
+    radius: Theme.shape.large + Theme.space.large
     color: ShellPalette.background
     border.width: Theme.metrics.stroke
     border.color: ShellPalette.indicator
