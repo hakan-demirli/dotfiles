@@ -107,6 +107,11 @@ hl.config({
 
   cursor = {
     inactive_timeout = 3,
+    hide_on_key_press = true,
+  },
+
+  binds = {
+    hide_special_on_workspace_change = true,
   },
 
   dwindle = {
@@ -133,6 +138,7 @@ hl.config({
     key_press_enables_dpms = true,
     focus_on_activate = true,
     initial_workspace_tracking = false,
+    anr_missed_pings = 3,
   },
 })
 

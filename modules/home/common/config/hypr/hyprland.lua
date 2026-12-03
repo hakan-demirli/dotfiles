@@ -63,6 +63,17 @@ hl.window_rule({
   match = { class = "^firefox$", title = "^Picture-in-Picture$" },
   float = true,
   pin = true,
+  keep_aspect_ratio = true,
+  border_size = 0,
+  size = "600 338",
+  move = "(monitor_w-window_w-40) (monitor_h*0.04)",
+})
+
+hl.window_rule({
+  name = "portal-float",
+  match = { class = "^xdg-desktop-portal-gtk$" },
+  float = true,
+  center = true,
 })
 
 hl.window_rule({
@@ -252,6 +263,7 @@ hl.bind("XF86Calculator", hl.dsp.exec_cmd("true"), { locked = true })
 hl.bind("XF86Launch2", hl.dsp.exec_cmd(launcher), { locked = true })
 
 hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
 hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), { locked = true })
 hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), { locked = true })
 
