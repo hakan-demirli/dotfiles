@@ -1,3 +1,4 @@
+import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -65,13 +66,18 @@ ShellRoot {
 
         screen: panel.screen
         visible: shell.activeMenu.length > 0
+        anchors.top: true
         anchors.bottom: true
         anchors.right: true
+        margins.top: Theme.space.small
         margins.bottom: panel.thickness + Theme.space.small
         margins.right: panel.thickness + Theme.space.small
         implicitWidth: menuSurface.implicitWidth
-        implicitHeight: menuSurface.implicitHeight
         color: "transparent"
+
+        mask: Region {
+            item: menuSurface
+        }
 
         aboveWindows: true
         exclusionMode: ExclusionMode.Ignore
@@ -93,10 +99,38 @@ ShellRoot {
         MenuSurface {
             id: menuSurface
 
-            anchors.fill: parent
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            width: implicitWidth
+            height: Math.min(implicitHeight, parent.height)
             menu: shell.activeMenu
             onRequestClose: shell.activeMenu = ""
             onRequestMenu: menu => shell.activeMenu = menu
+        }
+    }
+
+    PanelWindow {
+        id: dismissWindow
+
+        screen: panel.screen
+        visible: menuWindow.visible
+
+        anchors.top: true
+        anchors.bottom: true
+        anchors.left: true
+        anchors.right: true
+
+        color: "transparent"
+
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.namespace: "quickshell-menu-dismiss"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onPressed: shell.activeMenu = ""
         }
     }
 
