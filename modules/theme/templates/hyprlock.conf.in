@@ -1,3 +1,9 @@
+general {
+    ignore_empty_input = true
+}
+
+animation = fadeOut, 0
+
 background {
     monitor =
     path = /tmp/wp.webp

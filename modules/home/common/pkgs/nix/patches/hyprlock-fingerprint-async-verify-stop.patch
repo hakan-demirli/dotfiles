@@ -1,0 +1,18 @@
+diff --git a/src/auth/Fingerprint.cpp b/src/auth/Fingerprint.cpp
+index 450681d..b21be2a 100644
+--- a/src/auth/Fingerprint.cpp
++++ b/src/auth/Fingerprint.cpp
+@@ -212,7 +212,12 @@ void CFingerprint::handleVerifyStatus(const std::string& result, bool done) {
+             m_sFailureReason = "Fingerprint auth disabled (unknown error)";
+             break;
+         case MATCH_MATCHED:
+-            stopVerify();
++            // Drivers like synaptics only answer VerifyStop after the finger is lifted, so don't block the unlock on it.
++            m_sDBUSState.verifying = false;
++            m_sDBUSState.device->callMethodAsync("VerifyStop").onInterface(DEVICE).uponReplyInvoke([](std::optional<sdbus::Error> e) {
++                if (e)
++                    Log::logger->log(Log::WARN, "fprint: could not stop verifying, {}", e->what());
++            });
+             authenticated = true;
+             g_pAuth->enqueueUnlock();
+             break;

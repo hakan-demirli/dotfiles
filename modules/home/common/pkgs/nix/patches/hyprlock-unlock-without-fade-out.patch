@@ -1,0 +1,21 @@
+diff --git a/src/renderer/Renderer.cpp b/src/renderer/Renderer.cpp
+index 44da8b7..08550e8 100644
+--- a/src/renderer/Renderer.cpp
++++ b/src/renderer/Renderer.cpp
+@@ -607,6 +607,16 @@ void CRenderer::startFadeIn() {
+ }
+ 
+ void CRenderer::startFadeOut(bool unlock) {
++    static const auto ANIMATIONSENABLED = g_pConfigManager->getValue<Hyprlang::INT>("animations:enabled");
++    const auto        FADEOUTCFG        = g_pConfigManager->m_AnimationTree.getConfig("fadeOut");
++
++    // Without a fade out there is nothing to wait for. Animations only tick on frame callbacks,
++    // which the compositor does not send while dpms is off, so waiting would keep the session locked.
++    if (unlock && (!*ANIMATIONSENABLED || !FADEOUTCFG->pValues || !FADEOUTCFG->pValues->internalEnabled)) {
++        g_pHyprlock->releaseSessionLock();
++        return;
++    }
++
+     *opacity = 0.f;
+ 
+     if (unlock)

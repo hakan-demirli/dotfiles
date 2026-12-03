@@ -72,6 +72,20 @@ in
         maintainers = with final.lib.maintainers; [ alexarice ];
       };
     };
+  hyprlock = prev.hyprlock.overrideAttrs (oldAttrs: {
+    patches = (oldAttrs.patches or [ ]) ++ [
+      # https://github.com/hyprwm/hyprlock/pull/1091
+      ./patches/hyprlock-defer-auth-until-locked.patch
+      # https://github.com/hyprwm/hyprlock/pull/1106
+      ./patches/hyprlock-keep-pam-idle-for-fingerprint.patch
+      # https://github.com/hyprwm/hyprlock/pull/1049
+      ./patches/hyprlock-fingerprint-reclaim-after-sleep.patch
+      # https://github.com/hyprwm/hyprlock/issues/1107
+      ./patches/hyprlock-fingerprint-async-verify-stop.patch
+      # https://github.com/hyprwm/hyprlock/issues/823
+      ./patches/hyprlock-unlock-without-fade-out.patch
+    ];
+  });
   # opencode = prev.opencode.overrideAttrs (
   #   finalAttrs: oldAttrs: {
   #     version = "43b51f09-cache-fixes";

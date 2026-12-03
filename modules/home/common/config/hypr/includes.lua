@@ -3,7 +3,7 @@ browser = "MOZ_ENABLE_WAYLAND=1 firefox"
 launcher = "pkill tofi || tofi-drun --drun-launch=true"
 filemanager = "yazi_cd_desktop.sh"
 editor = "hx"
-locker = "hyprlock"
+locker = "loginctl lock-session"
 
 hl.on("hyprland.start", function()
   hl.exec_cmd("xremap ~/.config/xremap/config.yml")
