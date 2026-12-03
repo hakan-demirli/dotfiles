@@ -74,6 +74,7 @@ Item {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: BatteryService.detail
+                    textFormat: Text.PlainText
                     color: ShellPalette.foregroundMuted
                     font.family: Theme.font.plain
                     font.pixelSize: Theme.font.bodyMediumSize

@@ -55,6 +55,7 @@ Rectangle {
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
         text: root.text
+        textFormat: Text.PlainText
         color: ShellPalette.foreground
         font.family: Theme.font.plain
         font.pixelSize: Theme.font.labelSmallSize

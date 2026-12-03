@@ -118,6 +118,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: NetworkService.wiredConnected ? NetworkService.connectionName : "Ethernet"
+                            textFormat: Text.PlainText
                             color: ShellPalette.foreground
                             elide: Text.ElideRight
                             font.family: Theme.font.plain
@@ -128,6 +129,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: NetworkService.wiredConnected ? NetworkService.status : NetworkService.wiredDevice.available ? "Not connected" : "Cable unplugged"
+                            textFormat: Text.PlainText
                             color: ShellPalette.foregroundMuted
                             elide: Text.ElideRight
                             font.family: Theme.font.plain
@@ -197,6 +199,7 @@ Item {
                 Layout.fillWidth: true
                 visible: root.errorMessage.length > 0
                 text: root.errorMessage
+                textFormat: Text.PlainText
                 color: ShellPalette.foreground
                 wrapMode: Text.Wrap
                 font.family: Theme.font.plain
@@ -308,6 +311,7 @@ Item {
                 Layout.fillWidth: true
                 visible: root.errorMessage.length > 0
                 text: root.errorMessage
+                textFormat: Text.PlainText
                 color: ShellPalette.foreground
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap

@@ -36,6 +36,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: root.title
+                textFormat: Text.PlainText
                 color: ShellPalette.foreground
                 elide: Text.ElideRight
                 font.family: Theme.font.plain
@@ -47,6 +48,7 @@ Rectangle {
                 Layout.fillWidth: true
                 visible: root.subtitle.length > 0
                 text: root.subtitle
+                textFormat: Text.PlainText
                 color: ShellPalette.foregroundMuted
                 elide: Text.ElideRight
                 font.family: Theme.font.plain

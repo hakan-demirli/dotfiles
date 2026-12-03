@@ -114,6 +114,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: root.summary
+                    textFormat: Text.PlainText
                     color: root.passive ? ShellPalette.foregroundMuted : ShellPalette.foreground
                     elide: Text.ElideRight
                     font.family: Theme.font.plain
@@ -151,6 +152,7 @@ Item {
                 Layout.fillWidth: true
                 visible: root.showApplication
                 text: root.application
+                textFormat: Text.PlainText
                 color: ShellPalette.foregroundMuted
                 elide: Text.ElideRight
                 font.family: Theme.font.plain

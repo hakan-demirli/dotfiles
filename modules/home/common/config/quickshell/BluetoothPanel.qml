@@ -193,6 +193,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: device.modelData.name || device.modelData.deviceName || "Unknown device"
+                            textFormat: Text.PlainText
                             color: ShellPalette.foreground
                             elide: Text.ElideRight
                             font.family: Theme.font.plain

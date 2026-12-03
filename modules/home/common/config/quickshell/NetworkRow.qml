@@ -60,6 +60,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: root.network.name || "Hidden network"
+                textFormat: Text.PlainText
                 color: ShellPalette.foreground
                 elide: Text.ElideRight
                 font.family: Theme.font.plain

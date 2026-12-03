@@ -198,6 +198,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: output.modelData.description
+                            textFormat: Text.PlainText
                             color: ShellPalette.foreground
                             elide: Text.ElideRight
                             font.family: Theme.font.plain

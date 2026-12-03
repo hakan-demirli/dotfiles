@@ -145,6 +145,7 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         text: group.modelData.name
+                        textFormat: Text.PlainText
                         color: ShellPalette.foregroundMuted
                         elide: Text.ElideRight
                         font.family: Theme.font.plain
