@@ -15,6 +15,8 @@
     "infra:services/apptainer"
     "infra:services/bees"
     "infra:services/slurm"
+    "infra:services/buildbarn"
+    "self:services/buildbarn-toolchains"
     "self:services/sops"
     "self:services/nix-build-farm"
     "self:deployment-roles/server-dev"

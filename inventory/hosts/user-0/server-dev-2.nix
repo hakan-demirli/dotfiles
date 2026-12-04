@@ -9,6 +9,11 @@
     "fpga-vivado"
   ];
   slurm_weight = 100;
+  remote_execution_worker = {
+    slots = 12;
+    cache_gib = 2;
+    affinity = false;
+  };
 
   location.kind = "workstation";
 

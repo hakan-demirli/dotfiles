@@ -30,6 +30,15 @@
     };
   };
 
+  remote_execution = {
+    scheduler = "vps-oracle-0";
+    storage = [
+      "server-dev-1"
+      "server-dev-3"
+    ];
+    storage_size_gib = 256;
+  };
+
   members = {
     hosts = [
       "laptop-0"
@@ -64,6 +73,19 @@
       public = [ ];
     };
     services = {
+      buildbarn-scheduler = {
+        port = 8982;
+        role = "controller";
+      };
+      buildbarn-scheduler-workers = {
+        port = 8983;
+        role = "controller";
+      };
+      # The scheduler on the controller reads actions from the storage hosts.
+      buildbarn-storage = {
+        port = 8981;
+        role = "compute";
+      };
       cliproxyapi = {
         port = 8317;
         role = "controller";

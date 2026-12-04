@@ -11,6 +11,10 @@
     "workstation"
   ];
   slurm_weight = 100;
+  remote_execution_worker = {
+    slots = 24;
+    cache_gib = 32;
+  };
 
   location.kind = "workstation";
 

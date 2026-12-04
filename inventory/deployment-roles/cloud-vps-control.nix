@@ -17,6 +17,7 @@
     "infra:services/harmonia"
     "infra:services/slurm"
     "infra:services/slurm-metrics"
+    "infra:services/buildbarn"
     "self:services/homepage"
     "infra:services/jellyfin"
     "infra:services/transmission"
