@@ -22,6 +22,34 @@ class Window:
     label: str
 
 
+@dataclass(frozen=True)
+class MousePress:
+    column: int
+    row: int
+
+
+@dataclass(frozen=True)
+class MouseRelease:
+    column: int
+    row: int
+
+
+@dataclass(frozen=True)
+class Tab:
+    index: int
+
+
+@dataclass(frozen=True)
+class EditButton:
+    pass
+
+
+@dataclass(frozen=True)
+class Region:
+    columns: range
+    target: Tab | EditButton
+
+
 def ssh_host(command):
     if not command:
         return None
@@ -199,6 +227,10 @@ BAR_BACKGROUND = "\x1b[48;2;18;56;63m"
 BAR_FOREGROUND = "\x1b[38;2;214;241;235m"
 BAR_SELECTED = "\x1b[48;2;255;135;98m\x1b[38;2;18;46;51m\x1b[1m"
 BAR_SEPARATOR = "\x1b[48;2;45;114;122m"
+EDIT_LABEL = " e edit "
+MOUSE_ON = "\x1b[?1000h\x1b[?1006h"
+MOUSE_OFF = "\x1b[?1006l\x1b[?1000l"
+MOUSE_EVENT = re.compile(rb"(\d+);(\d+);(\d+)([Mm])")
 
 
 def cell_width(char):
@@ -265,9 +297,10 @@ def preview_lines(text, width, height):
 def draw(windows, selected, preview):
     width, height = shutil.get_terminal_size((80, 24))
     if width < 2 or height < 2:
-        return
+        return []
 
     output = ["\x1b[0m\x1b[H\x1b[2J\x1b[?7l", BAR_BACKGROUND, " " * width, "\x1b[1;1H"]
+    regions = []
     if not windows:
         output.extend((BAR_BACKGROUND, BAR_FOREGROUND, "No Kitty windows"))
     else:
@@ -296,9 +329,15 @@ def draw(windows, selected, preview):
                 BAR_SELECTED if index == selected else BAR_BACKGROUND + BAR_FOREGROUND
             )
             output.extend((segment, "\x1b[0m"))
+            regions.append(
+                Region(range(column + 1, column + len(segment) + 1), Tab(index))
+            )
             column += len(segment)
-        if column + len(" e edit ") <= width:
-            output.extend((BAR_BACKGROUND, "\x1b[38;2;255;135;98m", " e edit "))
+        if column + len(EDIT_LABEL) <= width:
+            output.extend((BAR_BACKGROUND, "\x1b[38;2;255;135;98m", EDIT_LABEL))
+            regions.append(
+                Region(range(column + 1, column + len(EDIT_LABEL) + 1), EditButton())
+            )
 
     output.extend(("\x1b[2;1H", BAR_SEPARATOR, " " * width, "\x1b[0m"))
     if height > 2:
@@ -307,6 +346,29 @@ def draw(windows, selected, preview):
     output.append("\x1b[0m")
     sys.stdout.write("".join(output))
     sys.stdout.flush()
+    return regions
+
+
+def target_at(regions, event):
+    if event.row != 1:
+        return None
+    return next(
+        (region.target for region in regions if event.column in region.columns), None
+    )
+
+
+def read_mouse(fd):
+    sequence = b""
+    while len(sequence) < 32 and select.select([fd], [], [], 0.07)[0]:
+        sequence += os.read(fd, 1)
+        if sequence.endswith((b"M", b"m")):
+            break
+
+    match = MOUSE_EVENT.fullmatch(sequence)
+    if not match or match[1] != b"0":
+        return b"other"
+    event = MousePress if match[4] == b"M" else MouseRelease
+    return event(int(match[2]), int(match[3]))
 
 
 def read_key(fd):
@@ -324,6 +386,8 @@ def read_key(fd):
                 return b"left"
             if direction == b"C":
                 return b"right"
+            if second == b"[" and direction == b"<":
+                return read_mouse(fd)
         return b"other"
     return b"alt-" + second
 
@@ -331,12 +395,12 @@ def read_key(fd):
 def edit_windows(fd, original, windows, path):
     save_state(windows, path)
     termios.tcsetattr(fd, termios.TCSADRAIN, original)
-    sys.stdout.write("\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
+    sys.stdout.write(MOUSE_OFF + "\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
     sys.stdout.flush()
     try:
         subprocess.run(["hx", str(path)], check=False)
     finally:
-        sys.stdout.write("\x1b[?1049h\x1b[?25l")
+        sys.stdout.write("\x1b[?1049h\x1b[?25l" + MOUSE_ON)
         sys.stdout.flush()
         tty.setcbreak(fd)
 
@@ -344,14 +408,27 @@ def edit_windows(fd, original, windows, path):
 def choose(windows, selected, path):
     fd = sys.stdin.fileno()
     original = termios.tcgetattr(fd)
-    sys.stdout.write("\x1b[?1049h\x1b[?25l")
+    sys.stdout.write("\x1b[?1049h\x1b[?25l" + MOUSE_ON)
     sys.stdout.flush()
     try:
         tty.setcbreak(fd)
         preview = preview_for(windows[selected]) if windows else ""
+        pressed = None
         while True:
-            draw(windows, selected, preview)
+            regions = draw(windows, selected, preview)
             key = read_key(fd)
+            if isinstance(key, MousePress):
+                pressed = target_at(regions, key)
+                continue
+            if isinstance(key, MouseRelease):
+                released = target_at(regions, key)
+                clicked = released if released == pressed else None
+                pressed = None
+                if isinstance(clicked, Tab):
+                    return windows[clicked.index].id
+                if not isinstance(clicked, EditButton):
+                    continue
+                key = b"e"
             if key in (b"\r", b"\n"):
                 return windows[selected].id if windows else None
             if key in (b"escape", b"q", b""):
@@ -382,7 +459,7 @@ def choose(windows, selected, path):
                 preview = preview_for(windows[selected])
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, original)
-        sys.stdout.write("\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
+        sys.stdout.write(MOUSE_OFF + "\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
         sys.stdout.flush()
 
 
