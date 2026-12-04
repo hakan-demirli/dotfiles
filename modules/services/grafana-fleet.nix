@@ -756,6 +756,26 @@ let
       unit = lib.escapeURL "slurmctld.service|slurmdbd.service|slurmd.service";
     })
   ];
+  buildbarnAlertLinks = [
+    (mkAlertmanagerLink {
+      title = "Show the Buildbarn alerts";
+      matchers = ''alertgroup="buildbarn"'';
+    })
+    (mkDashboardLink {
+      uid = fleetLogsUid;
+      title = "Show Buildbarn scheduler, router, storage and worker messages";
+      manager = "system";
+      unit = lib.escapeURL "buildbarn-scheduler.service|buildbarn-router.service|buildbarn-storage.service|buildbarn-worker.service|buildbarn-runner.service";
+    })
+  ];
+  buildbarnQueued = "sum(buildbarn_builder_in_memory_build_queue_tasks_scheduled_total) - sum(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_count)";
+  buildbarnExecuting = "sum(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_count) - sum(buildbarn_builder_in_memory_build_queue_tasks_executing_duration_seconds_count)";
+  buildbarnActionCacheGets =
+    codes:
+    ''sum(rate(buildbarn_blobstore_blob_access_operations_duration_seconds_count{job="buildbarn-storage",storage_type="ac",operation="Get",grpc_code=~"${codes}"}[1h]))'';
+  buildbarnByHost =
+    quantile: metric: selector:
+    "histogram_quantile(${quantile}, sum by (le, host) (${withHost "rate(${metric}_bucket{${selector}}[5m])"}))";
   fleetDashboardLinks = [
     {
       asDropdown = false;
@@ -2404,6 +2424,168 @@ let
               expression = "max(slurm_jobs_pending)";
               legend = "Pending";
               refId = "B";
+            })
+          ];
+        })
+        (mkRow {
+          id = 49;
+          title = "Buildbarn";
+          y = 116;
+        })
+        (mkStat {
+          id = 50;
+          title = "Scheduler";
+          description = "Whether the bb_scheduler metrics endpoint answers. Without it, builds run locally. Click for the Buildbarn alerts.";
+          expression = ''max(up{job="buildbarn-scheduler"}) or on() vector(0)'';
+          x = 0;
+          y = 117;
+          thresholds = healthyThresholds;
+          mappings = upMappings;
+          links = buildbarnAlertLinks;
+        })
+        (mkStat {
+          id = 51;
+          title = "Workers Up";
+          description = "Worker hosts whose metrics endpoint answers. Click for the Buildbarn alerts.";
+          expression = ''sum(up{job="buildbarn-worker"}) or on() vector(0)'';
+          x = 4;
+          y = 117;
+          colorMode = "none";
+          links = buildbarnAlertLinks;
+        })
+        (mkStat {
+          id = 52;
+          title = "Actions Queued";
+          description = "Actions that wait for a free worker slot. A queue that stays above zero means the workers need more slots.";
+          expression = buildbarnQueued;
+          x = 8;
+          y = 117;
+          colorMode = "none";
+          links = [
+            (mkPanelLink {
+              uid = fleetUid;
+              panel = 56;
+              title = "Show queue history";
+            })
+          ];
+        })
+        (mkStat {
+          id = 53;
+          title = "Actions Running";
+          expression = buildbarnExecuting;
+          x = 12;
+          y = 117;
+          colorMode = "none";
+          links = [
+            (mkPanelLink {
+              uid = fleetUid;
+              panel = 56;
+              title = "Show queue history";
+            })
+          ];
+        })
+        (mkStat {
+          id = 54;
+          title = "Action Cache Hits";
+          description = "Action cache lookups in the last hour that found a result. Affinity actions, such as incremental compiles, are never cached.";
+          expression = "${buildbarnActionCacheGets "OK"} / ${buildbarnActionCacheGets "OK|NotFound"}";
+          x = 16;
+          y = 117;
+          unit = "percentunit";
+          colorMode = "none";
+        })
+        (mkStat {
+          id = 55;
+          title = "CAS Retention";
+          description = "Age of the oldest data in the CAS of the storage host that keeps the least. Short retention means the CAS is too small.";
+          expression = ''min(time() - buildbarn_blobstore_old_current_new_location_blob_map_last_removed_old_block_insertion_time_seconds{job="buildbarn-storage",storage_type="cs"})'';
+          x = 20;
+          y = 117;
+          unit = "s";
+          colorMode = "none";
+        })
+        (mkTimeSeries {
+          id = 56;
+          title = "Buildbarn Actions";
+          x = 0;
+          y = 121;
+          w = 12;
+          unit = "short";
+          min = 0;
+          overrides = [
+            (mkSeriesColor "Queued" "orange")
+            (mkSeriesColor "Running" "green")
+          ];
+          targets = [
+            (mkTarget {
+              expression = buildbarnQueued;
+              legend = "Queued";
+              refId = "A";
+            })
+            (mkTarget {
+              expression = buildbarnExecuting;
+              legend = "Running";
+              refId = "B";
+            })
+          ];
+        })
+        (mkTimeSeries {
+          id = 57;
+          title = "Queue Wait";
+          description = "Time from submission to the start on a worker.";
+          x = 12;
+          y = 121;
+          w = 12;
+          unit = "s";
+          min = 0;
+          targets = [
+            (mkTarget {
+              expression = "histogram_quantile(0.5, sum by (le) (rate(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_bucket[5m])))";
+              legend = "p50";
+              refId = "A";
+            })
+            (mkTarget {
+              expression = "histogram_quantile(0.95, sum by (le) (rate(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_bucket[5m])))";
+              legend = "p95";
+              refId = "B";
+            })
+          ];
+        })
+        (mkTimeSeries {
+          id = 58;
+          title = "Action Time by Host";
+          description = "95th percentile of the time that actions run on each worker host, without input and output transfer.";
+          x = 0;
+          y = 129;
+          w = 12;
+          unit = "s";
+          min = 0;
+          targets = [
+            (mkTarget {
+              expression =
+                buildbarnByHost "0.95" "buildbarn_builder_build_executor_duration_seconds"
+                  ''job="buildbarn-worker",stage="Running"'';
+              legend = "{{host}}";
+              refId = "A";
+            })
+          ];
+        })
+        (mkTimeSeries {
+          id = 59;
+          title = "Action Peak Memory by Host";
+          description = "95th percentile of the peak resident memory of actions on each worker host. Compare it with the free memory of the host to size the worker slots.";
+          x = 12;
+          y = 129;
+          w = 12;
+          unit = "bytes";
+          min = 0;
+          targets = [
+            (mkTarget {
+              expression =
+                buildbarnByHost "0.95" "buildbarn_builder_build_executor_posix_maximum_resident_set_size"
+                  ''job="buildbarn-worker"'';
+              legend = "{{host}}";
+              refId = "A";
             })
           ];
         })
