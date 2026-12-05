@@ -17,6 +17,7 @@ let
   trustedNames = laptopNames ++ headlessNames;
   borrowedNames = [
     "server-dev-2"
+    "server-dev-4"
     "shared-server-1"
   ];
   homes = self.homeConfigurations;
