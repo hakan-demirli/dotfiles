@@ -9,7 +9,7 @@ in
       rules = [
         {
           alert = "BuildbarnServiceDown";
-          expr = ''max by (instance, name) (node_systemd_unit_state{name=~"buildbarn-(storage|frontend|scheduler|router|toolchains|runner|worker)[.]service", state="active"}) == 0'';
+          expr = ''max by (instance, name) (node_systemd_unit_state{name=~"buildbarn-(storage|frontend|scheduler|router|runner|worker)[.]service", state="active"}) == 0'';
           for = "5m";
           labels.severity = "critical";
           annotations = {

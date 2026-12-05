@@ -174,11 +174,11 @@
         "srvos": "srvos"
       },
       "locked": {
-        "lastModified": 1796455879,
-        "narHash": "sha256-0+f9+LzEWotRu4OyeaVbIc9+91TyP45EoE82dVeREfo=",
+        "lastModified": 1796461961,
+        "narHash": "sha256-ezqv5IPZnocasrlUybrNK8KjmeYJQv2qRppqKm/C3yQ=",
         "ref": "main",
-        "rev": "cdf1ace877147e99d6d021cafa21f166da2fefaa",
-        "revCount": 151,
+        "rev": "f509a847b75daae1d9acb2dc8388245619449b38",
+        "revCount": 157,
         "type": "git",
         "url": "http://vps-oracle-0.ts.sshr.polarbearvuzi.com:3001/hakan-demirli/infra-lib"
       },
