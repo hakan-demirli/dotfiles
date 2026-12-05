@@ -6,7 +6,7 @@
     );
 
   inputs = {
-    infra-lib.url = "git+http://vps-oracle-0.ts.sshr.polarbearvuzi.com:3001/hakan-demirli/infra-lib?ref=main";
+    infra-lib.url = "github:hakan-demirli/infra-lib/main";
 
     nixpkgs.follows = "infra-lib/nixpkgs";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -22,7 +22,7 @@
     nix-darwin.follows = "infra-lib/nix-darwin";
 
     nur = {
-      url = "git+http://vps-oracle-0.ts.sshr.polarbearvuzi.com:3001/hakan-demirli/NUR";
+      url = "github:hakan-demirli/NUR";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
