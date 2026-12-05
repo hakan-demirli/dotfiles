@@ -10,7 +10,7 @@
   slurm_weight = 100;
   remote_execution_worker = {
     slots = 8;
-    cache_gib = 2;
+    cache_gib = 32;
     affinity = false;
   };
 
