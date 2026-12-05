@@ -174,11 +174,11 @@
         "srvos": "srvos"
       },
       "locked": {
-        "lastModified": 1796440044,
-        "narHash": "sha256-/pwHAU/IZddDbABsNvPWybVzfTvhPNkbt9t4VO3K5z4=",
+        "lastModified": 1796454411,
+        "narHash": "sha256-NLuwq7Gdjvm6DpeH4t38+Hd4QU2U+0jgH9adrcq1ks4=",
         "ref": "main",
-        "rev": "754a593ab3ca588860908a2e62316aee73efeaca",
-        "revCount": 147,
+        "rev": "ff2d6f93ce21e962ae53148bad6365a7b8f40fda",
+        "revCount": 150,
         "type": "git",
         "url": "http://vps-oracle-0.ts.sshr.polarbearvuzi.com:3001/hakan-demirli/infra-lib"
       },
@@ -379,11 +379,11 @@
         "nixpkgs": "nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1796357527,
-        "narHash": "sha256-TVuMLA82cJ0J6BeXpSdQ4CMt+J5RTeTZMhO9p1R7HPM=",
+        "lastModified": 1796443394,
+        "narHash": "sha256-jKWqsRR+pjQGV8WuqRUobir1wcS/9hFL/GCxJ7IwM3c=",
         "owner": "nix-community",
         "repo": "NUR",
-        "rev": "3587901ceb64addc2e0d6da1bc5d271e22bf4f59",
+        "rev": "d30aa150e2ea59dc2d5fe674e8e614fd1aac962f",
         "type": "github"
       },
       "original": {
