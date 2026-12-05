@@ -84,6 +84,11 @@ let
   ) hostIds;
   everyFleetSecretHost =
     predicate: lib.all (hostId: predicate hostId (configFor hostId)) fleetSecretHostIds;
+  sharedServerHostIds = lib.filter (
+    hostId: lib.elem "shared-server" inventory.hosts.${hostId}.deployment_roles
+  ) hostIds;
+  everySharedServer =
+    predicate: lib.all (hostId: predicate hostId (configFor hostId)) sharedServerHostIds;
   tailscaleBootstrapHostIds = lib.filter (
     hostId: (configFor hostId).systemd.services ? tailscale-bootstrap-secret
   ) hostIds;
@@ -188,12 +193,10 @@ let
       config.systemd.services.sops-install-secrets.unitConfig.AssertFileNotEmpty
       == config.sops.age.keyFile
     );
-    shared-server-excludes-personal-system-secrets =
-      !(configFor "shared-server-1").sops.secrets ? "ssh/id_ed25519_proton"
-      && !(configFor "shared-server-1").sops.secrets ? "munge-key";
-    shared-server-keeps-existing-tailnet-identity =
-      (configFor "shared-server-1").services.tailscale.authKeyFile == null
-      && !((configFor "shared-server-1").systemd.services ? tailscale-bootstrap-secret);
+    shared-server-excludes-personal-system-secrets = everySharedServer (
+      _hostId: config:
+      !config.sops.secrets ? "ssh/id_ed25519_proton" && !config.sops.secrets ? "munge-key"
+    );
     ssh-is-key-only = everyHost (
       _hostId: config:
       config.services.openssh.settings.PasswordAuthentication == false

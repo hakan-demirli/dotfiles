@@ -4,6 +4,8 @@
   admin_scopes = [ ];
   headscale_user = "guest-0";
   allowed_hosts = [ "shared-server-1" ];
+  archived = true;
+  archived_at = "2026-12-05";
 
   system_account = {
     username = "guest0";

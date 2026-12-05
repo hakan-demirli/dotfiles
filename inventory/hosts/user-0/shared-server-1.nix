@@ -5,7 +5,9 @@
     "shared-server"
   ];
   topology_roles = [ "login" ];
-  state = "provisioned";
+  state = "retired";
+
+  lifecycle.decommissioned_at = "2026-12-05";
 
   location.kind = "workstation";
 

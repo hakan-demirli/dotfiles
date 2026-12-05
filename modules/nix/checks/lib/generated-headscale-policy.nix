@@ -31,14 +31,6 @@ pkgs.testers.runNixOSTest {
     policy = json.loads("\n".join(
         line for line in Path("${aclFile}").read_text().splitlines() if not line.startswith("//")
     ))
-    assert [
-        rule for rule in policy["acls"]
-        if "guest-0@" in rule["src"]
-    ] == [{
-        "action": "accept",
-        "src": ["guest-0@"],
-        "dst": ["tag:cluster-shared-server-1-login:*"],
-    }]
     assert "tag:shared-server-login" not in policy["tagOwners"]
 
     ${createUsers}

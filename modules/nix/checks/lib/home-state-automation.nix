@@ -11,7 +11,7 @@ pkgs.runCommand "home-state-automation"
     backupScript = ../../../home/common/pkgs/bin/state-backup.sh;
     notesScript = ../../../home/common/pkgs/bin/notes-backup.sh;
     deployScript = ../../pkgs/bin/deploy-home-secrets.sh;
-    historyFile = self.homeConfigurations."emre@shared-server-1".config.programs.bash.historyFile;
+    historyFile = self.homeConfigurations."emre@server-dev-2".config.programs.bash.historyFile;
   }
   ''
     python3 - <<'PY'

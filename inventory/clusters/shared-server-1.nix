@@ -2,7 +2,9 @@
   id = "shared-server-1";
   description = "Standalone multi-user server";
   kind = "shared";
-  state = "active";
+  state = "retired";
+
+  lifecycle.decommissioned_at = "2026-12-05";
 
   ownership = {
     class = "borrowed";
