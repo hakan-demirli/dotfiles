@@ -45,6 +45,16 @@
       "action": "external_directory",
       "resource": "~/.storage/persistent/Desktop/*",
       "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "/scratch/opencode/*",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "~/.local/state/hpc/*",
+      "effect": "allow"
     }
   ],
   "update": "disable",
