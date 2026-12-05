@@ -772,7 +772,7 @@ let
   buildbarnExecuting = "sum(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_count) - sum(buildbarn_builder_in_memory_build_queue_tasks_executing_duration_seconds_count)";
   buildbarnActionCacheGets =
     codes:
-    ''sum(rate(buildbarn_blobstore_blob_access_operations_duration_seconds_count{job="buildbarn-storage",storage_type="ac",operation="Get",grpc_code=~"${codes}"}[1h]))'';
+    ''sum(rate(buildbarn_blobstore_blob_access_operations_duration_seconds_count{job="buildbarn-frontend",backend_type="completeness_checking",storage_type="ac",operation="Get",grpc_code=~"${codes}"}[1h]))'';
   buildbarnByHost =
     quantile: metric: selector:
     "histogram_quantile(${quantile}, sum by (le, host) (${withHost "rate(${metric}_bucket{${selector}}[5m])"}))";
@@ -2487,7 +2487,7 @@ let
         (mkStat {
           id = 54;
           title = "Action Cache Hits";
-          description = "Action cache lookups in the last hour that found a result. Affinity actions, such as incremental compiles, are never cached.";
+          description = "Action cache lookups of clients in the last hour that found a result. Affinity actions, such as incremental compiles, are never cached.";
           expression = "${buildbarnActionCacheGets "OK"} / ${buildbarnActionCacheGets "OK|NotFound"}";
           x = 16;
           y = 117;
