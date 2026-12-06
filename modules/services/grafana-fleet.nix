@@ -765,7 +765,7 @@ let
       uid = fleetLogsUid;
       title = "Show Buildbarn scheduler, router, storage and worker messages";
       manager = "system";
-      unit = lib.escapeURL "buildbarn-scheduler.service|buildbarn-router.service|buildbarn-storage.service|buildbarn-worker.service|buildbarn-runner.service";
+      unit = lib.escapeURL "buildbarn-scheduler.service|buildbarn-router.service|buildbarn-storage.service|buildbarn-worker.service|buildbarn-runner-.+.service";
     })
   ];
   buildbarnQueued = "sum(buildbarn_builder_in_memory_build_queue_tasks_scheduled_total) - sum(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_count)";
