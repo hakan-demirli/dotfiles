@@ -53,6 +53,8 @@
     ];
   };
 
+  keys.age = [ "age126dktgp2f8928dkfgeg7shkwj7syuu4q2h0m79j87vujm46gcupqqvxz4d" ];
+
   labels = {
     tailscale_authority = "true";
     ssh_host_ed25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFMzzmhlvCbmbpDDLdmFFCLWztz51qwdDS5IgrkIyEgO";

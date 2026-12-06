@@ -79,11 +79,28 @@ let
     lib.genAttrs hostIds (hostId: lib.attrNames (passwordAccountsFor hostId))
   );
   everyHost = predicate: lib.all (hostId: predicate hostId (configFor hostId)) hostIds;
-  fleetSecretHostIds = lib.filter (
-    hostId: (configFor hostId).sops.secrets ? "ssh/id_ed25519_proton"
-  ) hostIds;
+  secretScopeOf =
+    hostId:
+    let
+      config = configFor hostId;
+    in
+    if config.services ? sops then config.services.sops.scope else null;
+  fleetSecretHostIds = lib.filter (hostId: secretScopeOf hostId == "fleet") hostIds;
   everyFleetSecretHost =
     predicate: lib.all (hostId: predicate hostId (configFor hostId)) fleetSecretHostIds;
+  hostScopedHostIds = lib.filter (hostId: secretScopeOf hostId == "host") hostIds;
+  everyHostScopedHost =
+    predicate: lib.all (hostId: predicate hostId (configFor hostId)) hostScopedHostIds;
+  hostSecretsFile = hostId: self + "/secrets/hosts/${hostId}.yml";
+  systemSecretsHash = builtins.hashFile "sha256" (self + /secrets/system.yaml);
+  hostScopedAge = lib.concatMap (hostId: inventory.hosts.${hostId}.keys.age) hostScopedHostIds;
+  hostScopedKeys = builtins.toJSON (
+    map (hostId: {
+      host = hostId;
+      inherit (inventory.hosts.${hostId}.keys) age;
+      ssh = inventory.hosts.${hostId}.labels.ssh_host_ed25519 or "";
+    }) hostScopedHostIds
+  );
   sharedServerHostIds = lib.filter (
     hostId: lib.elem "shared-server" inventory.hosts.${hostId}.deployment_roles
   ) hostIds;
@@ -197,6 +214,56 @@ let
       _hostId: config:
       !config.sops.secrets ? "ssh/id_ed25519_proton" && !config.sops.secrets ? "munge-key"
     );
+    secret-scope-follows-ownership = everyHost (
+      hostId: config:
+      !(config.services ? sops)
+      || config.services.sops.scope == self.lib.secretScope inventory.hosts.${hostId}
+    );
+    fleet-secrets-stay-on-fleet-hosts = everyHost (
+      hostId: config:
+      lib.elem hostId fleetSecretHostIds
+      || (
+        !config.sops.secrets ? "ssh/id_ed25519_proton"
+        && config.sops.age.keyFile == null
+        && lib.all (secret: builtins.hashFile "sha256" secret.sopsFile != systemSecretsHash) (
+          lib.attrValues config.sops.secrets
+        )
+      )
+    );
+    host-scope-uses-host-key = everyHostScopedHost (
+      _hostId: config:
+      let
+        keyPaths = config.sops.age.sshKeyPaths;
+      in
+      lib.length keyPaths == 1
+      && config.systemd.services.sops-install-secrets.unitConfig.AssertFileNotEmpty == lib.head keyPaths
+      && lib.elem "r ${config.services.sops.ageKeyFile}" config.systemd.tmpfiles.rules
+      && !config.system.activationScripts ? warnMissingSopsKey
+    );
+    munge-is-host-scoped = everyHostScopedHost (
+      hostId: config:
+      let
+        munge = config.sops.secrets."munge-key";
+      in
+      builtins.hashFile "sha256" munge.sopsFile == builtins.hashFile "sha256" (hostSecretsFile hostId)
+      && munge.key == "munge-key"
+      && munge.path == "/etc/munge/munge.key"
+    );
+    host-secrets-use-own-recipients = everyHostScopedHost (
+      hostId: _config:
+      let
+        ciphertext = builtins.readFile (hostSecretsFile hostId);
+        others = lib.filter (age: !lib.elem age inventory.hosts.${hostId}.keys.age) hostScopedAge;
+      in
+      inventory.hosts.${hostId}.keys.age != [ ]
+      && lib.all (age: lib.hasInfix age ciphertext) inventory.hosts.${hostId}.keys.age
+      && lib.all (age: !lib.hasInfix age ciphertext) others
+    );
+    system-secrets-exclude-host-scoped-recipients =
+      let
+        ciphertext = builtins.readFile (self + /secrets/system.yaml);
+      in
+      lib.all (age: !lib.hasInfix age ciphertext) hostScopedAge;
     ssh-is-key-only = everyHost (
       _hostId: config:
       config.services.openssh.settings.PasswordAuthentication == false
@@ -248,15 +315,42 @@ pkgs.runCommand "bootstrap-secrets-contract"
     nativeBuildInputs = [
       pkgs.jq
       pkgs.remarshal
+      pkgs.ssh-to-age
     ];
     failureCount = toString (lib.length failures);
     failureNames = lib.concatStringsSep "," failures;
     passwordEnvelope = self + /secrets/bootstrap/password.yaml;
-    inherit expectedPasswordAccounts;
+    sopsYaml = self.lib.codegen.sopsYaml { inherit pkgs; };
+    inherit expectedPasswordAccounts hostScopedKeys;
+    passAsFile = [ "hostScopedKeys" ];
   }
   ''
     if [[ "$failureCount" != 0 ]]; then
       echo "failed bootstrap secret checks: $failureNames" >&2
+      exit 1
+    fi
+
+    while IFS=$'\t' read -r host age ssh; do
+      derived="$(ssh-to-age <<< "$ssh")" || {
+        echo "$host: labels.ssh_host_ed25519 is not an ed25519 SSH key" >&2
+        exit 1
+      }
+      if [[ "$age" != "$derived" ]]; then
+        echo "$host: keys.age must be the SSH host key converted with ssh-to-age: $derived" >&2
+        exit 1
+      fi
+    done < <(jq -r '.[] | [.host, (.age | join(",")), .ssh] | @tsv' "$hostScopedKeysPath")
+
+    remarshal -if yaml -of json -i "$sopsYaml" -o sops.json
+    leaked="$(jq -r --slurpfile hosts "$hostScopedKeysPath" '
+      .creation_rules[]
+      | select(.path_regex == "^secrets/system\\.yaml$")
+      | .age[]
+      | select(. as $age | [$hosts[0][].age[]] | index($age))
+    ' sops.json)"
+    if [[ -n "$leaked" ]]; then
+      echo "the system.yaml rule lists host-scoped recipients:" >&2
+      echo "$leaked" >&2
       exit 1
     fi
 

@@ -62,18 +62,13 @@ configured_host="$(
   nix eval --raw "$flake#nixosConfigurations.$host.config.networking.hostName"
 )" || die "cannot evaluate NixOS configuration '$host'"
 [[ $configured_host == "$host" ]] || die "NixOS configuration does not match host: $host"
-fleet_secrets="$({
-  DOTFILES_FLAKE="$flake" DOTFILES_HOST="$host" nix eval --json --impure --expr '
-    let
-      flake = builtins.getFlake (builtins.getEnv "DOTFILES_FLAKE");
-      host = builtins.getEnv "DOTFILES_HOST";
-      secrets = (builtins.getAttr host flake.nixosConfigurations).config.sops.secrets;
-    in
-    builtins.hasAttr "ssh/id_ed25519_proton" secrets
-    && builtins.hasAttr "munge-key" secrets
-  '
-} 2> /dev/null)" || die "cannot evaluate fleet-secret selection for '$host'"
-[[ $fleet_secrets == true ]] || die "NixOS configuration '$host' does not select personal fleet secrets"
+scope="$(
+  nix eval --raw "$flake#nixosConfigurations.$host.config.services.sops.scope" 2> /dev/null
+)" || die "cannot evaluate the secret scope of '$host'"
+case $scope in
+  fleet | host) ;;
+  *) die "unknown secret scope for '$host': $scope" ;;
+esac
 sudo_command=/run/wrappers/bin/sudo
 [[ -x $sudo_command ]] || die "NixOS sudo wrapper is missing: $sudo_command"
 
@@ -82,26 +77,30 @@ password_pub="$repo/secrets/bootstrap/password.age.pub"
 tailscale_envelope="$repo/secrets/bootstrap/tailscale.age.key.enc"
 tailscale_pub="$repo/secrets/bootstrap/tailscale.age.pub"
 
-if [[ $host == vps-oracle-0 ]]; then
-  system_name="vps-oracle-0"
-  system_purpose="VPS host system SOPS identity"
-  system_envelope="$repo/secrets/identities/vps-oracle-0.age.key.enc"
-  system_pub="$repo/secrets/identities/vps-oracle-0.age.pub"
-else
-  system_name="system-admin"
-  system_purpose="system services and Munge SOPS identity"
-  system_envelope="$repo/secrets/system.age.key.enc"
-  system_pub="$repo/secrets/system.age.pub"
+envelopes=("$password_envelope" "$tailscale_envelope")
+public_files=("$password_pub" "$tailscale_pub")
+
+if [[ $scope == fleet ]]; then
+  if [[ $host == vps-oracle-0 ]]; then
+    system_name="vps-oracle-0"
+    system_purpose="VPS host system SOPS identity"
+    system_envelope="$repo/secrets/identities/vps-oracle-0.age.key.enc"
+    system_pub="$repo/secrets/identities/vps-oracle-0.age.pub"
+  else
+    system_name="system-admin"
+    system_purpose="system services and Munge SOPS identity"
+    system_envelope="$repo/secrets/system.age.key.enc"
+    system_pub="$repo/secrets/system.age.pub"
+  fi
+  envelopes+=("$system_envelope")
+  public_files+=("$system_pub")
 fi
 
-for file in \
-  "$system_envelope" "$system_pub" \
-  "$password_envelope" "$password_pub" \
-  "$tailscale_envelope" "$tailscale_pub"; do
+for file in "${envelopes[@]}" "${public_files[@]}"; do
   [[ -s $file ]] || die "required deployment input is missing: $file"
 done
 
-for envelope in "$system_envelope" "$password_envelope" "$tailscale_envelope"; do
+for envelope in "${envelopes[@]}"; do
   grep -Fq -- '-----BEGIN AGE ENCRYPTED FILE-----' "$envelope" \
     || die "identity envelope is not armored age data: $envelope"
 done
@@ -139,12 +138,14 @@ decrypt_identity() {
   [[ $actual == "$expected" ]] || die "$name identity has the wrong recipient"
 }
 
-decrypt_identity \
-  "$system_name" \
-  "$system_purpose" \
-  "$system_envelope" \
-  "$system_pub" \
-  "$staging/system.key"
+if [[ $scope == fleet ]]; then
+  decrypt_identity \
+    "$system_name" \
+    "$system_purpose" \
+    "$system_envelope" \
+    "$system_pub" \
+    "$staging/system.key"
+fi
 decrypt_identity \
   password-bootstrap \
   "local login password hashes" \
@@ -160,7 +161,9 @@ decrypt_identity \
 
 "$sudo_command" -v
 "$sudo_command" install -d -m 0700 /persist/system/var/lib/sops-nix
-"$sudo_command" install -m 0600 "$staging/system.key" /persist/system/var/lib/sops-nix/key.txt
+if [[ $scope == fleet ]]; then
+  "$sudo_command" install -m 0600 "$staging/system.key" /persist/system/var/lib/sops-nix/key.txt
+fi
 "$sudo_command" install -m 0600 "$staging/password.key" /persist/system/var/lib/sops-nix/bootstrap-password.key
 "$sudo_command" install -m 0600 "$staging/tailscale.key" /persist/system/var/lib/sops-nix/bootstrap-tailscale.key
 "$sudo_command" sync /persist/system/var/lib/sops-nix
@@ -168,10 +171,15 @@ decrypt_identity \
 log "Switching NixOS host $host"
 "$sudo_command" nixos-rebuild switch --flake "$flake#$host"
 
-"$sudo_command" test -s /persist/system/var/lib/sops-nix/key.txt
 "$sudo_command" test -s /persist/system/var/lib/sops-nix/bootstrap-password.key
 "$sudo_command" test -s /persist/system/var/lib/sops-nix/bootstrap-tailscale.key
 "$sudo_command" test -s /etc/munge/munge.key
-"$sudo_command" test -s /root/.ssh/id_ed25519_proton
+if [[ $scope == fleet ]]; then
+  "$sudo_command" test -s /persist/system/var/lib/sops-nix/key.txt
+  "$sudo_command" test -s /root/.ssh/id_ed25519_proton
+else
+  "$sudo_command" test ! -e /persist/system/var/lib/sops-nix/key.txt
+  "$sudo_command" test ! -e /root/.ssh/id_ed25519_proton
+fi
 
 log "System secret deployment complete for host=$host"

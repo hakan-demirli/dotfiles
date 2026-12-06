@@ -3,12 +3,19 @@
   inputs,
   lib,
   pkgs,
+  host,
   ...
 }:
 let
-  sopsFile = builtins.path {
-    path = inputs.self + /secrets/system.yaml;
-    name = "system.yaml";
+  sopsFiles = {
+    fleet = builtins.path {
+      path = inputs.self + /secrets/system.yaml;
+      name = "system.yaml";
+    };
+    host = builtins.path {
+      path = inputs.self + "/secrets/hosts/${host.id}.yml";
+      name = "${host.id}.yml";
+    };
   };
   tailscaleSopsFile = builtins.path {
     path = inputs.self + /secrets/bootstrap/tailscale.yaml;
@@ -16,6 +23,18 @@ let
   };
 
   cfg = config.services.sops;
+  personalKeyPath = "/root/.ssh/id_ed25519_proton";
+  hostKeyFile =
+    (lib.findFirst (key: key.type == "ed25519")
+      (throw "services.sops: host '${host.id}' has no ed25519 SSH host key to decrypt its secrets")
+      config.services.openssh.hostKeys
+    ).path;
+  identityFile =
+    {
+      fleet = cfg.ageKeyFile;
+      host = hostKeyFile;
+    }
+    .${cfg.scope};
   tailscaleAuthKeyPath = "/run/tailscale-bootstrap/preauth-key";
 
   installTailscaleBootstrap = pkgs.writeShellApplication {
@@ -62,6 +81,26 @@ in
   imports = [ ./bootstrap-authentication.nix ];
 
   options.services.sops = {
+    scope = lib.mkOption {
+      type = lib.types.enum [
+        "fleet"
+        "host"
+      ];
+      default = inputs.self.lib.secretScope host;
+      readOnly = true;
+      description = ''
+        Which secrets the host decrypts. It follows the ownership class of the host.
+
+        "fleet"
+            secrets/system.yaml with the shared system identity at ageKeyFile.
+            It holds the personal SSH key and every fleet service secret.
+
+        "host"
+            Only secrets/hosts/<id>.yml, with the ed25519 SSH host key.
+            A host that may not hold personal data, such as a borrowed
+            host, must not hold the shared identity.
+      '';
+    };
     ageKeyFile = lib.mkOption {
       type = lib.types.str;
       default = "/persist/system/var/lib/sops-nix/key.txt";
@@ -75,31 +114,40 @@ in
 
   config = {
     sops = {
-      defaultSopsFile = sopsFile;
+      defaultSopsFile = sopsFiles.${cfg.scope};
       defaultSopsFormat = "yaml";
-      age.keyFile = cfg.ageKeyFile;
+      age =
+        {
+          fleet.keyFile = cfg.ageKeyFile;
+          host.sshKeyPaths = [ hostKeyFile ];
+        }
+        .${cfg.scope};
       useSystemdActivation = true;
 
       secrets = {
-        "ssh/id_ed25519_proton" = {
-          owner = "root";
-          path = "/root/.ssh/id_ed25519_proton";
-          mode = "0600";
-        };
         "munge-key" = {
           owner = "munge";
           group = "munge";
           path = "/etc/munge/munge.key";
           mode = "0400";
         };
+      }
+      // lib.optionalAttrs (cfg.scope == "fleet") {
+        "ssh/id_ed25519_proton" = {
+          owner = "root";
+          path = personalKeyPath;
+          mode = "0600";
+        };
       };
     };
 
-    system.activationScripts.warnMissingSopsKey = lib.stringAfter [ "specialfs" ] ''
-      if [[ ! -s ${lib.escapeShellArg cfg.ageKeyFile} ]]; then
-        echo "warning: SOPS age key ${cfg.ageKeyFile} is missing. Run: nix run path:.#deploy-system-secrets" >&2
-      fi
-    '';
+    system.activationScripts.warnMissingSopsKey = lib.mkIf (cfg.scope == "fleet") (
+      lib.stringAfter [ "specialfs" ] ''
+        if [[ ! -s ${lib.escapeShellArg cfg.ageKeyFile} ]]; then
+          echo "warning: SOPS age key ${cfg.ageKeyFile} is missing. Run: nix run path:.#deploy-system-secrets" >&2
+        fi
+      ''
+    );
 
     services.tailscale = {
       useAuthKey = lib.mkForce false;
@@ -107,7 +155,7 @@ in
     };
 
     systemd.services = {
-      sops-install-secrets.unitConfig.AssertFileNotEmpty = cfg.ageKeyFile;
+      sops-install-secrets.unitConfig.AssertFileNotEmpty = identityFile;
 
       tailscale-bootstrap-secret = {
         description = "Decrypt the optional Headscale bootstrap preauth key";
@@ -131,6 +179,14 @@ in
       };
     };
 
-    systemd.tmpfiles.rules = [ "d /root/.ssh 0700 root root -" ];
+    systemd.tmpfiles.rules =
+      {
+        fleet = [ "d /root/.ssh 0700 root root -" ];
+        host = [
+          "r ${cfg.ageKeyFile}"
+          "r ${personalKeyPath}"
+        ];
+      }
+      .${cfg.scope};
   };
 }

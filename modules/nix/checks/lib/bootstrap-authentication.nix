@@ -37,7 +37,10 @@ let
   };
   mkHost = hostId: {
     id = hostId;
-    ownership.owner = "user-test";
+    ownership = {
+      class = "personal";
+      owner = "user-test";
+    };
     impermanence.enable = false;
   };
   tailscaleUseAuthKeyOption =
