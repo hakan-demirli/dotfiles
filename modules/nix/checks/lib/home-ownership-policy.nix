@@ -116,7 +116,7 @@ let
         cfg = homes."emre@${name}".config;
       in
       cfg.systemd.user.services ? notes-backup
-      && cfg.home.notesRepository.branch == "nocon"
+      && cfg.home.notesRepository.branch == "main"
       && cfg.home.notesRepository.remote == cfg.home.stateRepository.remote
       && cfg.home.file ? ".local/share/${cfg.home.notesRepository.directory}"
     ) laptopNames;

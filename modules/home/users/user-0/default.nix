@@ -35,7 +35,7 @@ in
     })
     (import ../../common/pkgs/nix/notes_backup.nix {
       remote = stateRemote;
-      branch = "nocon";
+      branch = "main";
     })
   ]
   ++ lib.optionals (personal && lib.elem facts.id inventory.services.forgejo.hosts) [

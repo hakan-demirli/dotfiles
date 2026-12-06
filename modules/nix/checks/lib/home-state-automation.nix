@@ -44,15 +44,15 @@ pkgs.runCommand "home-state-automation"
             "GIT_COMMITTER_NAME": "Fixture", "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
         }
         remote = root / "remote.git"
-        execute([git, "init", "--bare", "--initial-branch=nocon", str(remote)], base)
+        execute([git, "init", "--bare", "--initial-branch=main", str(remote)], base)
         seed = root / "seed"
-        execute([git, "init", "--initial-branch=nocon", str(seed)], base)
+        execute([git, "init", "--initial-branch=main", str(seed)], base)
         seed_history = seed / ".local/state/bash/history"
         seed_history.parent.mkdir(parents=True)
         seed_history.write_text("remote history\n")
         execute([git, "-C", str(seed), "add", "."], base)
         execute([git, "-C", str(seed), "commit", "-m", "fixture"], base)
-        execute([git, "-C", str(seed), "push", str(remote), "nocon"], base)
+        execute([git, "-C", str(seed), "push", str(remote), "main"], base)
 
         def environment(name):
             home = root / name
@@ -113,7 +113,7 @@ pkgs.runCommand "home-state-automation"
         wrong = environment("wrong-branch")
         wrong_state, wrong_history = paths(wrong)
         wrong_state.parent.mkdir(parents=True)
-        execute([git, "clone", "--branch", "nocon", str(remote), str(wrong_state)], wrong)
+        execute([git, "clone", "--branch", "main", str(remote), str(wrong_state)], wrong)
         backup(wrong)
         assert execute([git, "-C", str(wrong_state), "branch", "--show-current"], wrong) == branch
         assert wrong_history.read_text() == history.read_text()
@@ -121,14 +121,14 @@ pkgs.runCommand "home-state-automation"
         dirty = environment("dirty-branch")
         dirty_state, dirty_history = paths(dirty)
         dirty_state.parent.mkdir(parents=True)
-        execute([git, "clone", "--branch", "nocon", str(remote), str(dirty_state)], dirty)
+        execute([git, "clone", "--branch", "main", str(remote), str(dirty_state)], dirty)
         (dirty_state / ".local/state/bash/history").write_text("uncommitted checkout history\n")
         dirty_history.parent.mkdir(parents=True)
         dirty_history.symlink_to(dirty_state / ".local/state/bash/history")
         backup(dirty, success=False)
         assert not dirty_history.is_symlink()
         assert dirty_history.read_text() == "uncommitted checkout history\n"
-        assert execute([git, "-C", str(dirty_state), "branch", "--show-current"], dirty) == "nocon"
+        assert execute([git, "-C", str(dirty_state), "branch", "--show-current"], dirty) == "main"
         assert (dirty_state / ".local/state/bash/history").read_text() == "uncommitted checkout history\n"
 
         offline = environment("offline")
