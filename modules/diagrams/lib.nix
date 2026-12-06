@@ -1,5 +1,6 @@
 {
   lib,
+  logicalCpus,
   inventory,
   intent,
 }:
@@ -738,14 +739,11 @@ let
       cpu =
         let
           s = h.hardware.cpu_sockets;
-          c = h.hardware.cpu_cores_per_socket;
-          t = h.hardware.cpu_threads_per_core;
-          physical = s * c;
-          derived = physical * t;
-          logical = if h.hardware.cpu_logical_count == null then derived else h.hardware.cpu_logical_count;
-          hybridMark = if h.hardware.cpu_logical_count == null then "" else " hybrid";
+          efficiency = h.hardware.cpu_efficiency_cores_per_socket;
+          physical = s * (h.hardware.cpu_cores_per_socket + efficiency);
+          hybridMark = if efficiency == 0 then "" else " hybrid";
         in
-        "${h.hardware.cpu_vendor} (${toString s}s / ${toString physical}c / ${toString logical}t${hybridMark})";
+        "${h.hardware.cpu_vendor} (${toString s}s / ${toString physical}c / ${toString (logicalCpus h.hardware)}t${hybridMark})";
 
       disko = if h.disko == null then "n/a" else "${h.disko.layout} (${h.disko.root_disk})";
 

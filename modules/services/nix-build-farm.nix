@@ -2,11 +2,14 @@
   config,
   lib,
   pkgs,
+  inputs,
   cluster,
   host,
   ...
 }:
 let
+  inherit (inputs.infra-lib.lib.hardware) logicalCpus;
+
   cfg = config.services.nix-build-farm;
 
   user = "nix-builder";
@@ -24,13 +27,6 @@ let
   hostNameOf = id: "${id}.ts.${config.services.tailscale.loginServerHost}";
   aliasOf = id: "nix-build-farm-${id}";
 
-  threadsOf =
-    hardware:
-    if hardware.cpu_logical_count != null then
-      hardware.cpu_logical_count
-    else
-      hardware.cpu_cores_per_socket * hardware.cpu_sockets * hardware.cpu_threads_per_core;
-
   machine =
     id:
     let
@@ -42,8 +38,8 @@ let
       sshKey = config.sops.secrets.${sopsKey}.path;
       protocol = "ssh-ng";
       systems = nativeSystems hardware.arch;
-      maxJobs = lib.max 1 (threadsOf hardware / 8);
-      speedFactor = threadsOf hardware;
+      maxJobs = lib.max 1 (logicalCpus hardware / 8);
+      speedFactor = logicalCpus hardware;
       supportedFeatures = [
         "nixos-test"
         "benchmark"

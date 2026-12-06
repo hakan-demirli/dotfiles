@@ -9,6 +9,7 @@
     "fpga-vivado"
   ];
   slurm_weight = 100;
+  system_reserved.memory_mib = 8192;
   remote_execution_worker = {
     slots = 12;
     cache_gib = 12;
@@ -27,9 +28,9 @@
   hardware = {
     cpu_vendor = "intel";
     cpu_sockets = 1;
-    cpu_cores_per_socket = 12;
+    cpu_cores_per_socket = 8;
     cpu_threads_per_core = 2;
-    cpu_logical_count = 20;
+    cpu_efficiency_cores_per_socket = 4;
     cpu_model = "12th Gen Intel(R) Core(TM) i7-12700";
     ram_mib = 65536;
     arch = "x86_64-linux";

@@ -8,6 +8,7 @@
     "workstation"
   ];
   slurm_weight = 100;
+  system_reserved.memory_mib = 4096;
   remote_execution_worker = {
     slots = 8;
     cache_gib = 32;
@@ -27,8 +28,9 @@
     chassis = "ASRock Z890 Taichi OCF";
     cpu_vendor = "intel";
     cpu_sockets = 1;
-    cpu_cores_per_socket = 14;
+    cpu_cores_per_socket = 6;
     cpu_threads_per_core = 1;
+    cpu_efficiency_cores_per_socket = 8;
     cpu_model = "Intel(R) Core(TM) Ultra 5 245K";
     ram_mib = 32768;
     arch = "x86_64-linux";

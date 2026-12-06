@@ -15,8 +15,9 @@
   hardware = {
     cpu_vendor = "intel";
     cpu_sockets = 1;
-    cpu_cores_per_socket = 8;
+    cpu_cores_per_socket = 4;
     cpu_threads_per_core = 1;
+    cpu_efficiency_cores_per_socket = 4;
     cpu_model = "Intel(R) Core(TM) Ultra 7 258V";
     ram_mib = 32768;
     arch = "x86_64-linux";

@@ -5,6 +5,7 @@
     let
       diagrams = import ./lib.nix {
         inherit lib;
+        inherit (inputs.infra-lib.lib.hardware) logicalCpus;
         inventory = inputs.self.lib.inventory;
         intent = inputs.self.lib.intent;
       };
