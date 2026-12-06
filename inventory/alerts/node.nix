@@ -3,6 +3,7 @@ let
   filesystems = ''fstype!~"tmpfs|overlay|squashfs|ramfs|devtmpfs"'';
   perDevice = expression: "max by (job, instance, device, fstype) (${expression})";
   usedFraction = perDevice "1 - node_filesystem_avail_bytes{${filesystems}} / node_filesystem_size_bytes{${filesystems}}";
+  disk = ''{{ with printf "node_filesystem_size_bytes{instance=%q,device=%q}" $labels.instance $labels.device | query }}{{ . | sortByLabel "mountpoint" | first | label "mountpoint" }} ({{ $labels.device }}){{ else }}{{ $labels.device }}{{ end }}'';
 in
 {
   groups = [
@@ -41,7 +42,7 @@ in
           for = "1h";
           labels.severity = "warning";
           annotations = {
-            summary = "${host} {{ $labels.device }} fills up within a day";
+            summary = "${host} ${disk} fills up within a day";
             description = "Free space runs out within 24 hours at the rate of the last 6 hours.";
           };
         }
@@ -52,7 +53,7 @@ in
           for = "10m";
           labels.severity = "warning";
           annotations = {
-            summary = "${host} {{ $labels.device }} is over 95% full";
+            summary = "${host} ${disk} is over 95% full";
             description = "{{ $value | humanizePercentage }} used.";
           };
         }
@@ -63,7 +64,7 @@ in
           for = "2m";
           labels.severity = "critical";
           annotations = {
-            summary = "${host} {{ $labels.device }} is over 97% full";
+            summary = "${host} ${disk} is over 97% full";
             description = "{{ $value | humanizePercentage }} used. Free space now.";
           };
         }
