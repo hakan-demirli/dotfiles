@@ -41,6 +41,17 @@ in
         }
 
         {
+          alert = "SlurmNodesInvalid";
+          expr = "max by (partition) (slurm_partition_nodes_invalid_reg) > 0";
+          for = "5m";
+          labels.severity = "critical";
+          annotations = {
+            summary = "Slurm nodes with less hardware than the inventory in {{ $labels.partition }}: {{ $value }}";
+            description = "Slurm gives these nodes no jobs. Check: sinfo -R. Correct the inventory entry of the node, then restart slurmd.";
+          };
+        }
+
+        {
           alert = "SlurmNodesDrained";
           expr = "max by (partition) (slurm_partition_nodes_drain) > 0";
           for = "1h";
