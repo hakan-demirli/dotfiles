@@ -38,6 +38,7 @@
       "server-dev-3"
     ];
     storage_size_gib = 256;
+    action_memory_gib = 16;
   };
 
   members = {
