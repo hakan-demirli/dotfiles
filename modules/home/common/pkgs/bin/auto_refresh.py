@@ -27,8 +27,7 @@ MONITOR_UPDATE_LOCK = RUNTIME_DIR / "hypr-monitor-update.lock"
 
 MODE_RE = re.compile(r"^(\d+)x(\d+)@([\d.]+)Hz$")
 RATE_TOLERANCE = 0.1
-POLICIES = ("auto", "48", "120")
-MANUAL_RATES = {"48": 48.0, "120": 120.0}
+POLICIES = ("auto", "min", "max")
 STOP = threading.Event()
 
 
@@ -50,6 +49,8 @@ class RefreshStatus:
     monitor: str
     current_rate: float
     target_rate: float | None
+    min_rate: float
+    max_rate: float
     available_rates: tuple[float, ...]
     external_power: bool | None
     power_error: str | None
@@ -74,12 +75,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--min-rate",
         type=float,
-        help="Refresh rate to use on battery (defaults to the lowest native mode).",
+        help="Refresh rate for the min policy and for auto on battery "
+        "(defaults to the lowest native mode).",
     )
     parser.add_argument(
         "--max-rate",
         type=float,
-        help="Refresh rate to use on AC (defaults to the highest native mode).",
+        help="Refresh rate for the max policy and for auto on AC "
+        "(defaults to the highest native mode).",
     )
     parser.add_argument(
         "--interval",
@@ -262,14 +265,18 @@ def desired_policy_mode(
     *,
     external_power: bool | None,
 ) -> Mode:
-    if policy in MANUAL_RATES:
-        return desired_mode(available, MANUAL_RATES[policy], highest=True)
-    if external_power is None:
-        raise AutoRefreshError("cannot resolve the auto policy without power status")
+    if policy == "auto":
+        if external_power is None:
+            raise AutoRefreshError(
+                "cannot resolve the auto policy without power status"
+            )
+        highest = external_power
+    else:
+        highest = policy == "max"
     return desired_mode(
         available,
-        args.max_rate if external_power else args.min_rate,
-        highest=external_power,
+        args.max_rate if highest else args.min_rate,
+        highest=highest,
     )
 
 
@@ -402,15 +409,28 @@ def refresh_status(args: argparse.Namespace) -> RefreshStatus:
             monitor=str(monitor["name"]),
             current_rate=float(monitor.get("refreshRate", 0)),
             target_rate=target,
+            min_rate=desired_policy_mode(
+                available, "min", args, external_power=online
+            ).rate,
+            max_rate=desired_policy_mode(
+                available, "max", args, external_power=online
+            ).rate,
             available_rates=tuple(sorted({mode.rate for mode in available})),
             external_power=online,
             power_error=power_error,
         )
 
 
+def policy_label(status: RefreshStatus) -> str:
+    if status.policy == "auto":
+        return "Auto"
+    rate = status.max_rate if status.policy == "max" else status.min_rate
+    return f"Fixed {format_rate(rate)} Hz"
+
+
 def print_status(args: argparse.Namespace) -> None:
     status = refresh_status(args)
-    policy = "Auto" if status.policy == "auto" else f"Fixed {status.policy} Hz"
+    policy = policy_label(status)
     power = (
         "AC"
         if status.external_power is True
@@ -439,14 +459,29 @@ def print_json(args: argparse.Namespace) -> None:
     try:
         status = refresh_status(args)
     except AutoRefreshError as e:
+        print(json.dumps({"error": str(e)}))
+        return
+
+    print(
+        json.dumps(
+            {
+                "policy": status.policy,
+                "current": status.current_rate,
+                "min": status.min_rate,
+                "max": status.max_rate,
+            }
+        )
+    )
+
+
+def print_waybar(args: argparse.Namespace) -> None:
+    try:
+        status = refresh_status(args)
+    except AutoRefreshError as e:
         print(json.dumps({"text": "", "class": "hidden", "tooltip": str(e)}))
         return
 
-    controls_supported = all(
-        any(abs(rate - requested) <= RATE_TOLERANCE for rate in status.available_rates)
-        for requested in MANUAL_RATES.values()
-    )
-    if not controls_supported:
+    if status.max_rate - status.min_rate <= RATE_TOLERANCE:
         print(json.dumps({"text": "", "class": "hidden"}))
         return
 
@@ -454,10 +489,8 @@ def print_json(args: argparse.Namespace) -> None:
     text = f"󰍹\n{current}Hz"
     if status.policy == "auto":
         css_class = "auto" if status.target_rate is not None else "error"
-        policy = "Auto"
     else:
         css_class = f"manual-{status.policy}"
-        policy = f"Fixed {status.policy} Hz"
 
     power = (
         "AC"
@@ -470,7 +503,7 @@ def print_json(args: argparse.Namespace) -> None:
         format_rate(status.target_rate) if status.target_rate is not None else "unknown"
     )
     tooltip = (
-        f"Refresh policy: {policy}\n"
+        f"Refresh policy: {policy_label(status)}\n"
         f"Current: {current} Hz\n"
         f"Target: {target} Hz\n"
         f"Power: {power}"
@@ -542,8 +575,12 @@ def main() -> int:
         LOG.error("--interval must be greater than zero")
         return 2
 
-    if args.command in ("json", "waybar"):
+    if args.command == "json":
         print_json(args)
+        return 0
+
+    if args.command == "waybar":
+        print_waybar(args)
         return 0
 
     if args.command == "status":

@@ -235,8 +235,8 @@ menu.touch-menu menuitem {
   color: @on-surface;
 }
 
-#custom-refresh-rate.manual-120,
-#custom-refresh-rate.manual-48 {
+#custom-refresh-rate.manual-max,
+#custom-refresh-rate.manual-min {
   color: @warning;
 }
 

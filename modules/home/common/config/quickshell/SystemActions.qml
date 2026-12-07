@@ -14,6 +14,8 @@ Singleton {
     property int fanRpm: 0
     property string refreshPolicy: "unknown"
     property int refreshRate: 0
+    property int refreshMinRate: 0
+    property int refreshMaxRate: 0
     property bool awake: false
     property bool rotationLocked: false
     property bool tabletLocked: false
@@ -131,9 +133,10 @@ Singleton {
         interval: 2000
         onOutput: text => {
             const status = root.parseJson(text);
-            root.refreshPolicy = status.class || "unknown";
-            const match = String(status.tooltip || "").match(/Current:\s*(\d+)\s*Hz/);
-            root.refreshRate = match ? Number(match[1]) : 0;
+            root.refreshPolicy = status.policy || "unknown";
+            root.refreshRate = Math.round(status.current || 0);
+            root.refreshMinRate = Math.round(status.min || 0);
+            root.refreshMaxRate = Math.round(status.max || 0);
         }
     }
 

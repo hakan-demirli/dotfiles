@@ -5,13 +5,13 @@
       <class name="touch-menu" />
     </style>
     <child>
-      <object class="GtkMenuItem" id="rate-120">
-        <property name="label">120 Hz</property>
+      <object class="GtkMenuItem" id="max">
+        <property name="label">Max</property>
       </object>
     </child>
     <child>
-      <object class="GtkMenuItem" id="rate-48">
-        <property name="label">48 Hz</property>
+      <object class="GtkMenuItem" id="min">
+        <property name="label">Min</property>
       </object>
     </child>
     <child>

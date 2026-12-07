@@ -245,8 +245,8 @@
     "menu": "on-click",
     "menu-file": "~/.config/waybar/menu/auto-refresh.xml",
     "menu-actions": {
-      "rate-120": "auto_refresh 120",
-      "rate-48": "auto_refresh 48",
+      "max": "auto_refresh max",
+      "min": "auto_refresh min",
       "auto": "auto_refresh auto"
     }
   },

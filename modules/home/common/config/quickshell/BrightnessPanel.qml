@@ -101,6 +101,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
+            visible: SystemActions.refreshRate > 0
 
             Text {
                 Layout.fillWidth: true
@@ -121,6 +122,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
+            visible: SystemActions.refreshMinRate < SystemActions.refreshMaxRate
             spacing: Theme.space.small
 
             ChoiceButton {
@@ -133,18 +135,18 @@ Item {
 
             ChoiceButton {
                 Layout.fillWidth: true
-                text: "48 Hz"
-                checked: SystemActions.refreshPolicy === "manual-48"
+                text: `${SystemActions.refreshMinRate} Hz`
+                checked: SystemActions.refreshPolicy === "min"
                 enabled: !SystemActions.actionBusy
-                onActivated: SystemActions.setRefreshPolicy("48")
+                onActivated: SystemActions.setRefreshPolicy("min")
             }
 
             ChoiceButton {
                 Layout.fillWidth: true
-                text: "120 Hz"
-                checked: SystemActions.refreshPolicy === "manual-120"
+                text: `${SystemActions.refreshMaxRate} Hz`
+                checked: SystemActions.refreshPolicy === "max"
                 enabled: !SystemActions.actionBusy
-                onActivated: SystemActions.setRefreshPolicy("120")
+                onActivated: SystemActions.setRefreshPolicy("max")
             }
         }
     }
