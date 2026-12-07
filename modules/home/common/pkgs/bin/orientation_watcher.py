@@ -74,19 +74,18 @@ def select_touch_monitor() -> tuple[str, str] | None:
         log("hyprctl monitors returned no monitors")
         return None
 
-    target = os.environ.get("ORIENTATION_MONITOR", "eDP-1")
+    target = os.environ.get("ORIENTATION_MONITOR")
     if target:
-        for m in monitors:
-            if m.get("name") == target:
-                return m["name"], m.get("description", "")
-        log(f"touch monitor {target} not found. Falling back to focused")
+        selected = next((m for m in monitors if m.get("name") == target), None)
+    else:
+        selected = next(
+            (m for m in monitors if str(m.get("name", "")).startswith("eDP-")), None
+        )
 
-    for m in monitors:
-        if m.get("focused"):
-            return m["name"], m.get("description", "")
-
-    first = monitors[0]
-    return first["name"], first.get("description", "")
+    if selected is None:
+        log(f"touch monitor {target or 'eDP-*'} not found")
+        return None
+    return selected["name"], selected.get("description", "")
 
 
 def _hyprctl_eval(lua: str) -> bool:
