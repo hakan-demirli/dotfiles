@@ -120,7 +120,6 @@
   },
   "backlight": {
     "justify": "center",
-    "device": "amdgpu_bl2", // cd /var/lib/systemd/backlight
     "format": "{icon}",
     "format-icons": ["", "", "", "", "", "", "", "", ""],
     "on-scroll-up": "exec brightnessctl s 5%+",
