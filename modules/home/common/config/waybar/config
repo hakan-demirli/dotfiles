@@ -222,7 +222,7 @@
   "custom/power-profile": {
     "justify": "center",
     "exec-if": "command -v power-profile",
-    "exec": "power-profile json",
+    "exec": "power-profile waybar",
     "return-type": "json",
     "interval": 5,
     "format": "{}\n ",

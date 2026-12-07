@@ -60,14 +60,25 @@ print_status() {
   "$BACKEND" status
 }
 
+read_rpm() {
+  local rpm
+  if rpm=$("$BACKEND" rpm 2> /dev/null) && [[ $rpm =~ ^[0-9]+$ ]]; then
+    printf '%s' "$rpm"
+  fi
+}
+
 cmd_json() {
+  local rpm
+  rpm=$(read_rpm)
+  printf '{"profile":"%s","rpm":%s}\n' "$(read_applied_mode)" "${rpm:-null}"
+}
+
+cmd_waybar() {
   local mode rpm
   mode=$(read_applied_mode)
-  if ! rpm=$("$BACKEND" rpm 2> /dev/null) || [[ ! $rpm =~ ^[0-9]+$ ]]; then
-    rpm=unknown
-  fi
+  rpm=$(read_rpm)
   printf '{"text":"󰈐","class":"%s","tooltip":"Power profile: %s\\nFan: %s RPM"}\n' \
-    "$mode" "$(mode_label "$mode")" "$rpm"
+    "$mode" "$(mode_label "$mode")" "${rpm:-unknown}"
 }
 
 cmd_status() {
@@ -118,12 +129,13 @@ cmd_board() {
 
 cmd_help() {
   cat << 'EOF'
-usage: power-profile {status|json|turbo|balanced|silent|help|BOARD COMMAND}
+usage: power-profile {status|json|waybar|turbo|balanced|silent|help|BOARD COMMAND}
 
 Manual override. No daemons, no auto. What you set stays set until next call or reset.
 
   status     [sudo]   last applied profile and board state
-  json                last applied profile and fan rpm as waybar JSON
+  json                last applied profile and fan rpm as JSON
+  waybar              last applied profile and fan rpm as waybar JSON
   turbo      [sudo]   maximum performance and cooling
   balanced   [sudo]   board trade-off between turbo and silent
   silent     [sudo]   minimum noise and power
@@ -136,6 +148,7 @@ EOF
 case "${1:-status}" in
   status) cmd_status ;;
   json) cmd_json ;;
+  waybar) cmd_waybar ;;
   turbo | t) cmd_apply turbo ;;
   balanced | b) cmd_apply balanced ;;
   silent | s) cmd_apply silent ;;

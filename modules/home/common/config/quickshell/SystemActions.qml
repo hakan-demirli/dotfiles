@@ -120,9 +120,8 @@ Singleton {
         interval: 5000
         onOutput: text => {
             const status = root.parseJson(text);
-            root.powerProfile = status.class || "unknown";
-            const match = String(status.tooltip || "").match(/Fan:\s*(\d+)\s*RPM/);
-            root.fanRpm = match ? Number(match[1]) : 0;
+            root.powerProfile = status.profile || "unknown";
+            root.fanRpm = status.rpm || 0;
         }
     }
 
