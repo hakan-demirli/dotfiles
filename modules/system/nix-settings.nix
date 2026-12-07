@@ -40,8 +40,8 @@ in
       type = lib.types.bool;
       default = hasNvidiaFromInventory;
       description = ''
-        Host has an NVIDIA GPU. Enables cuda-maintainers / ai / numtide
-        cachix substituters. Defaults to true when host.hardware.gpu
+        Host has an NVIDIA GPU. Enables nixos-cuda / ai / numtide
+        substituters. Defaults to true when host.hardware.gpu
         contains "nvidia".
       '';
     };
@@ -132,7 +132,7 @@ in
             ];
             nvidia = lib.optionals cfg.hasNvidia [
               "https://ai.cachix.org"
-              "https://cuda-maintainers.cachix.org"
+              "https://cache.nixos-cuda.org"
               "https://numtide.cachix.org"
             ];
             tailnet = lib.optionals cfg.hasTailscaleAuthority [
@@ -155,7 +155,7 @@ in
             ];
             nvidia = lib.optionals cfg.hasNvidia [
               "ai.cachix.org-1:N9dzRK+alWwoKXQlnn0H6aUx0lU/mspIoz8hMvGvbbc="
-              "cuda-maintainers.cachix.org-1:0dq3bujKpuEPMCX6U4WylrUDZ9JyUG0VpVZa7CNfq5E="
+              "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
               "numtide.cachix.org-1:2ps1kLBUWjxIneOy1Ik6cQjb41X0iXVXeHigGmycPPE="
             ];
             tailnet = lib.optionals cfg.hasTailscaleAuthority [
