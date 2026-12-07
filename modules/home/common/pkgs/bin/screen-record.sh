@@ -256,6 +256,10 @@ format_duration() {
 }
 
 json_status() {
+  jq -cn --arg state "$(read_status)" '{state: $state}'
+}
+
+waybar_status() {
   local status started now elapsed duration capture tooltip text class
   status="$(read_status)"
 
@@ -330,8 +334,11 @@ case "${1:-toggle}" in
   finish)
     finish_capture
     ;;
-  json | status | waybar)
+  json | status)
     json_status
+    ;;
+  waybar)
+    waybar_status
     ;;
   *)
     printf 'Usage: %s [start|stop|toggle] [output|region]\n' "$0" >&2

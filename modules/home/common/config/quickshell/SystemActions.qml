@@ -9,7 +9,6 @@ Singleton {
     readonly property string home: Quickshell.env("HOME")
 
     property string recordingState: "idle"
-    property string recordingTooltip: ""
     property string powerProfile: "unknown"
     property int fanRpm: 0
     property string refreshPolicy: "unknown"
@@ -106,11 +105,7 @@ Singleton {
 
         command: ["screen-record", "json"]
         interval: 1000
-        onOutput: text => {
-            const status = root.parseJson(text);
-            root.recordingState = status.class || "idle";
-            root.recordingTooltip = status.tooltip || "";
-        }
+        onOutput: text => root.recordingState = root.parseJson(text).state || "idle"
     }
 
     PollingCommand {
