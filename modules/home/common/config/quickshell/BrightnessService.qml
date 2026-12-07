@@ -51,6 +51,14 @@ Singleton {
         onExited: root.applied()
     }
 
+    Process {
+        command: ["udevadm", "monitor", "--kernel", "--subsystem-match=backlight"]
+        running: root.device.length > 0
+        stdout: SplitParser {
+            onRead: root.refresh()
+        }
+    }
+
     FileView {
         id: valueFile
 
@@ -65,12 +73,5 @@ Singleton {
         path: root.device.length > 0 ? `/sys/class/backlight/${root.device}/max_brightness` : ""
         preload: true
         printErrors: false
-    }
-
-    Timer {
-        interval: 250
-        repeat: true
-        running: root.device.length > 0
-        onTriggered: valueFile.reload()
     }
 }
