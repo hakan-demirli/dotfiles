@@ -235,11 +235,12 @@ cmd_status() {
   else
     echo "HWP_REQUEST (0x774)  : (rdmsr unavailable)"
   fi
-  gt=/sys/class/drm/card0/device/tile0/gt0/freq0
-  if [ -d "$gt" ]; then
-    echo "GT0 max / cur (MHz)  : $(cat $gt/max_freq 2> /dev/null) / $(cat $gt/cur_freq 2> /dev/null)"
-    echo "GT0 throttle reasons : $(cat $gt/throttle/reasons 2> /dev/null)"
-  fi
+  for gt in /sys/class/drm/card*/device/tile0/gt0/freq0; do
+    [ -d "$gt" ] || continue
+    echo "GT0 max / cur (MHz)  : $(cat "$gt/max_freq" 2> /dev/null) / $(cat "$gt/cur_freq" 2> /dev/null)"
+    echo "GT0 throttle reasons : $(cat "$gt/throttle/reasons" 2> /dev/null)"
+    break
+  done
 }
 
 apply() {
