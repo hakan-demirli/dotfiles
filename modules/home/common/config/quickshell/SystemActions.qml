@@ -81,7 +81,7 @@ Singleton {
             run(["systemctl", "hibernate"]);
             return;
         case "logout":
-            run(["hyprctl", "dispatch", "exit"]);
+            run(Quickshell.env("NIRI_SOCKET") ? ["niri", "msg", "action", "quit", "--skip-confirmation"] : ["hyprctl", "dispatch", "exit"]);
             return;
         case "reboot":
             run(["systemctl", "reboot"]);
