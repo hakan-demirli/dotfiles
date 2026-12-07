@@ -1,14 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
-import Quickshell.Io
 
 Item {
     id: root
 
     property int pendingPercent: -1
 
-    readonly property int maximum: readInteger(maximumFile)
-    readonly property int actualPercent: maximum > 0 ? Math.round(readInteger(valueFile) * 100 / maximum) : 0
+    readonly property int actualPercent: Math.max(BrightnessService.percent, 0)
     readonly property int shownPercent: pendingPercent >= 0 ? pendingPercent : actualPercent
 
     signal requestClose
@@ -17,11 +15,6 @@ Item {
     implicitHeight: content.implicitHeight + Theme.space.large * 2
     focus: true
 
-    function readInteger(file) {
-        const value = Number(file.text().trim());
-        return Number.isFinite(value) ? value : 0;
-    }
-
     function queueBrightness(value) {
         pendingPercent = Math.round(value * 100);
         applyTimer.restart();
@@ -29,33 +22,19 @@ Item {
 
     Keys.onEscapePressed: requestClose()
 
-    FileView {
-        id: valueFile
+    Connections {
+        target: BrightnessService
 
-        path: "/sys/class/backlight/intel_backlight/brightness"
-        preload: true
-        printErrors: false
-    }
-
-    FileView {
-        id: maximumFile
-
-        path: "/sys/class/backlight/intel_backlight/max_brightness"
-        preload: true
-        printErrors: false
-    }
-
-    Process {
-        id: brightnessProcess
-
-        onExited: refreshTimer.restart()
+        function onApplied() {
+            refreshTimer.restart();
+        }
     }
 
     Timer {
         id: applyTimer
 
         interval: 50
-        onTriggered: brightnessProcess.exec(["brightnessctl", "set", `${root.pendingPercent}%`,])
+        onTriggered: BrightnessService.setPercent(root.pendingPercent)
     }
 
     Timer {
@@ -63,16 +42,9 @@ Item {
 
         interval: 120
         onTriggered: {
-            valueFile.reload();
+            BrightnessService.refresh();
             root.pendingPercent = -1;
         }
-    }
-
-    Timer {
-        interval: 500
-        repeat: true
-        running: true
-        onTriggered: valueFile.reload()
     }
 
     ColumnLayout {

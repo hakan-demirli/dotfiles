@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Pipewire
 
 Item {
@@ -26,19 +25,13 @@ Item {
     readonly property string audioIcon: audioHeadphones ? "\ue310" : audioDisplay ? "\ue333" : audioMuted ? "\ue04f" : audioVolume < 0.5 ? "\ue04d" : "\ue050"
     readonly property string audioTooltip: audioAvailable ? `${audioSink.description} - ${Math.round(audioVolume * 100)}%${audioMuted ? " muted" : ""}` : "No audio output"
     readonly property string networkTooltip: NetworkService.link === NetworkService.Link.Down ? NetworkService.status : `${NetworkService.connectionName}\n${NetworkService.status}`
-    readonly property int brightnessMaximum: readInteger(brightnessMaximumFile)
-    readonly property int brightnessPercent: brightnessMaximum > 0 ? Math.round(readInteger(brightnessValueFile) * 100 / brightnessMaximum) : -1
+    readonly property int brightnessPercent: BrightnessService.percent
 
     readonly property int blockSize: thickness - gap * 2
     readonly property int corner: armLength - thickness
 
     implicitWidth: armLength
     implicitHeight: armLength
-
-    function readInteger(file) {
-        const value = Number(file.text().trim());
-        return Number.isFinite(value) ? value : 0;
-    }
 
     function adjustVolume(steps) {
         if (!audioAvailable)
@@ -47,46 +40,14 @@ Item {
         audioSink.audio.volume = Math.round(next * 100) / 100;
     }
 
-    function adjustBrightness(steps) {
-        const amount = Math.abs(steps) * 5;
-        brightnessControl.exec(["brightnessctl", "set", `${amount}%${steps > 0 ? "+" : "-"}`,]);
-    }
-
     PwObjectTracker {
         objects: [Pipewire.defaultAudioSink]
-    }
-
-    Process {
-        id: brightnessControl
     }
 
     SystemClock {
         id: clock
 
         precision: SystemClock.Minutes
-    }
-
-    FileView {
-        id: brightnessValueFile
-
-        path: "/sys/class/backlight/intel_backlight/brightness"
-        preload: true
-        printErrors: false
-    }
-
-    FileView {
-        id: brightnessMaximumFile
-
-        path: "/sys/class/backlight/intel_backlight/max_brightness"
-        preload: true
-        printErrors: false
-    }
-
-    Timer {
-        interval: 250
-        repeat: true
-        running: true
-        onTriggered: brightnessValueFile.reload()
     }
 
     Rectangle {
@@ -208,7 +169,7 @@ Item {
         tooltip: root.brightnessPercent >= 0 ? `${root.brightnessPercent}%` : "Brightness unavailable"
         onActivated: root.menuRequested("brightness")
         onScrolled: function (steps) {
-            root.adjustBrightness(steps);
+            BrightnessService.adjust(steps);
         }
     }
 }
