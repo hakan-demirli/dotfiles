@@ -19,6 +19,7 @@ Singleton {
     property bool rotationLocked: false
     property bool tabletLocked: false
     readonly property bool actionBusy: false
+    property bool polling: false
     property string queuedRecordingMode: ""
 
     function parseJson(text) {
@@ -105,6 +106,7 @@ Singleton {
 
         command: ["screen-record", "json"]
         interval: 1000
+        active: root.polling
         onOutput: text => root.recordingState = root.parseJson(text).state || "idle"
     }
 
@@ -113,6 +115,7 @@ Singleton {
 
         command: ["power-profile", "json"]
         interval: 5000
+        active: root.polling
         onOutput: text => {
             const status = root.parseJson(text);
             root.powerProfile = status.profile || "unknown";
@@ -125,6 +128,7 @@ Singleton {
 
         command: ["auto_refresh", "json"]
         interval: 2000
+        active: root.polling
         onOutput: text => {
             const status = root.parseJson(text);
             root.refreshPolicy = status.policy || "unknown";
@@ -139,6 +143,7 @@ Singleton {
 
         command: [root.home + "/.local/bin/caffeinate-toggle.sh", "status"]
         interval: 3000
+        active: root.polling
         onOutput: text => root.awake = text.trim() === "true"
     }
 
@@ -147,6 +152,7 @@ Singleton {
 
         command: [root.home + "/.local/bin/rotation-lock-toggle.sh", "status"]
         interval: 3000
+        active: root.polling
         onOutput: text => root.rotationLocked = text.trim() === "true"
     }
 
@@ -155,6 +161,7 @@ Singleton {
 
         command: [root.home + "/.local/bin/tablet-lock-toggle.sh", "status"]
         interval: 3000
+        active: root.polling
         onOutput: text => root.tabletLocked = text.trim() === "true"
     }
 }

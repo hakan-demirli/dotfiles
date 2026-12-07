@@ -24,7 +24,6 @@ Item {
         id: process
 
         command: root.command
-        running: root.active
         stdout: StdioCollector {
             onStreamFinished: root.output(text)
         }
@@ -34,6 +33,7 @@ Item {
         interval: root.interval
         repeat: true
         running: root.active
+        triggeredOnStart: true
         onTriggered: root.refresh()
     }
 }

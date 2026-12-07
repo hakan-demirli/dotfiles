@@ -109,6 +109,12 @@ ShellRoot {
         }
     }
 
+    Binding {
+        target: SystemActions
+        property: "polling"
+        value: menuWindow.visible
+    }
+
     PanelWindow {
         id: dismissWindow
 
