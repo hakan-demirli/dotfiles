@@ -1,4 +1,3 @@
-interface = wlan0
 cisco_mac = off
 sort_order = chan/sig
 sort_ascending = off
