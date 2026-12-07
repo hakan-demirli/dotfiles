@@ -249,15 +249,8 @@ hl.bind(
   { locked = true }
 )
 
-local brightness_command =
-  [[level=$(brightnessctl -m | cut -d, -f4); level=${level%\%}; if [ "$level" -le 5 ]; then step=1; else step=10; fi; swayosd-client --min-brightness 0 --brightness ]]
-
-local function change_brightness(direction)
-  return hl.dsp.exec_cmd(brightness_command .. direction .. "$step")
-end
-
-hl.bind("XF86MonBrightnessUp", change_brightness("+"), { locked = true, repeating = true })
-hl.bind("XF86MonBrightnessDown", change_brightness("-"), { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightness_step.sh up"), { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightness_step.sh down"), { locked = true, repeating = true })
 
 hl.bind("XF86Calculator", hl.dsp.exec_cmd("true"), { locked = true })
 hl.bind("XF86Launch2", hl.dsp.exec_cmd(launcher), { locked = true })
@@ -273,8 +266,8 @@ hl.bind("XF86Launch6", hl.dsp.dpms({ action = "toggle" }), { locked = true })
 
 hl.bind("XF86Launch8", hl.dsp.exec_cmd("swayosd-client --output-volume 5"), { locked = true })
 hl.bind("XF86Launch7", hl.dsp.exec_cmd("swayosd-client --output-volume -5"), { locked = true })
-hl.bind("XF86Tools", change_brightness("+"), { locked = true })
-hl.bind("XF86Launch5", change_brightness("-"), { locked = true })
+hl.bind("XF86Tools", hl.dsp.exec_cmd("brightness_step.sh up"), { locked = true })
+hl.bind("XF86Launch5", hl.dsp.exec_cmd("brightness_step.sh down"), { locked = true })
 
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e-1" }))
 hl.bind(mainMod .. " + mouse_up", hl.dsp.focus({ workspace = "e+1" }))
