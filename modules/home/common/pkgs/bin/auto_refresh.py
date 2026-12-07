@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 
 import argparse
+import errno
 import fcntl
 import json
 import logging
 import os
 import re
+import selectors
 import signal
+import socket
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,7 +30,10 @@ MONITOR_UPDATE_LOCK = RUNTIME_DIR / "hypr-monitor-update.lock"
 MODE_RE = re.compile(r"^(\d+)x(\d+)@([\d.]+)Hz$")
 RATE_TOLERANCE = 0.1
 POLICIES = ("auto", "min", "max")
-STOP = threading.Event()
+HYPRLAND_TRIGGERS = frozenset({"monitoradded", "configreloaded"})
+NETLINK_KOBJECT_UEVENT = 15
+UEVENT_KERNEL_GROUP = 1
+SETTLE_SECONDS = 0.2
 
 
 class AutoRefreshError(RuntimeError):
@@ -83,12 +88,6 @@ def parse_args() -> argparse.Namespace:
         type=float,
         help="Refresh rate for the max policy and for auto on AC "
         "(defaults to the highest native mode).",
-    )
-    parser.add_argument(
-        "--interval",
-        type=float,
-        default=2.0,
-        help="Seconds between reconciliations (default: 2).",
     )
     parser.add_argument(
         "--once",
@@ -526,8 +525,92 @@ def acquire_daemon_lock() -> Any | None:
     return lock
 
 
-def stop(_signum: int, _frame: Any) -> None:
-    STOP.set()
+def hyprland_events() -> socket.socket:
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if not signature:
+        raise AutoRefreshError("HYPRLAND_INSTANCE_SIGNATURE is not set")
+
+    path = RUNTIME_DIR / "hypr" / signature / ".socket2.sock"
+    events = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        events.connect(str(path))
+    except OSError as e:
+        events.close()
+        raise AutoRefreshError(f"cannot connect to {path}: {e}") from e
+    return events
+
+
+def kernel_uevents() -> socket.socket:
+    events = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, NETLINK_KOBJECT_UEVENT)
+    try:
+        events.bind((0, UEVENT_KERNEL_GROUP))
+    except OSError as e:
+        events.close()
+        raise AutoRefreshError(f"cannot listen for kernel uevents: {e}") from e
+    return events
+
+
+def is_hyprland_trigger(line: bytes) -> bool:
+    return line.decode(errors="replace").partition(">>")[0] in HYPRLAND_TRIGGERS
+
+
+def is_external_power_uevent(message: bytes) -> bool:
+    fields = {}
+    for field in message.decode(errors="replace").split("\0"):
+        key, separator, value = field.partition("=")
+        if separator:
+            fields[key] = value
+    return (
+        fields.get("SUBSYSTEM") == "power_supply"
+        and fields.get("POWER_SUPPLY_TYPE") != "Battery"
+    )
+
+
+def changes(
+    hyprland: socket.socket, uevents: socket.socket, wakeup: socket.socket
+) -> Iterator[None]:
+    pending = b""
+    changed = False
+    with selectors.DefaultSelector() as selector:
+        for source in (hyprland, uevents, wakeup):
+            selector.register(source, selectors.EVENT_READ)
+
+        while True:
+            ready = selector.select(SETTLE_SECONDS if changed else None)
+            if not ready:
+                changed = False
+                yield
+                continue
+
+            for key, _ in ready:
+                if key.fileobj is wakeup:
+                    return
+                if key.fileobj is uevents:
+                    try:
+                        changed |= is_external_power_uevent(uevents.recv(65536))
+                    except OSError as e:
+                        if e.errno != errno.ENOBUFS:
+                            raise
+                        changed = True
+                    continue
+
+                try:
+                    chunk = hyprland.recv(4096)
+                except OSError as e:
+                    LOG.error("hyprland event socket failed: %s", e)
+                    return
+                if not chunk:
+                    LOG.info("hyprland closed its event socket")
+                    return
+                *lines, pending = (pending + chunk).split(b"\n")
+                changed |= any(is_hyprland_trigger(line) for line in lines)
+
+
+def reconcile_logged(args: argparse.Namespace, *, announce: bool = False) -> None:
+    try:
+        reconcile(args, announce=announce)
+    except AutoRefreshError as e:
+        LOG.error("%s", e)
 
 
 def daemon(args: argparse.Namespace) -> int:
@@ -536,31 +619,28 @@ def daemon(args: argparse.Namespace) -> int:
         LOG.info("auto_refresh is already running for this Hyprland session")
         return 0
 
-    signal.signal(signal.SIGINT, stop)
-    signal.signal(signal.SIGTERM, stop)
-    LOG.info("started with a %g second reconciliation interval", args.interval)
-
-    first = True
-    last_error = None
-    last_error_at = 0.0
-    while not STOP.is_set():
-        started = time.monotonic()
+    with lock, ExitStack() as stack:
         try:
-            reconcile(args, announce=first)
-            first = False
-            last_error = None
+            hyprland = stack.enter_context(hyprland_events())
+            uevents = stack.enter_context(kernel_uevents())
         except AutoRefreshError as e:
-            now = time.monotonic()
-            error = str(e)
-            if error != last_error or now - last_error_at >= 60:
-                LOG.error("%s", error)
-                last_error = error
-                last_error_at = now
+            LOG.error("%s", e)
+            return 1
 
-        elapsed = time.monotonic() - started
-        STOP.wait(max(0.1, args.interval - elapsed))
+        wakeup, wakeup_writer = (
+            stack.enter_context(end) for end in socket.socketpair()
+        )
+        wakeup_writer.setblocking(False)
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(signum, lambda _signum, _frame: None)
+        previous_wakeup = signal.set_wakeup_fd(wakeup_writer.fileno())
+        stack.callback(signal.set_wakeup_fd, previous_wakeup)
 
-    lock.close()
+        LOG.info("started")
+        reconcile_logged(args, announce=True)
+        for _ in changes(hyprland, uevents, wakeup):
+            reconcile_logged(args)
+
     LOG.info("stopped")
     return 0
 
@@ -571,9 +651,6 @@ def main() -> int:
         format="%(asctime)s %(levelname)s %(message)s",
     )
     args = parse_args()
-    if args.interval <= 0:
-        LOG.error("--interval must be greater than zero")
-        return 2
 
     if args.command == "json":
         print_json(args)
