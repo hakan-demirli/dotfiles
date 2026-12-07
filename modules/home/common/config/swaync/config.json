@@ -65,7 +65,6 @@
     },
     "backlight": {
       "label": "󰃟",
-      "device": "intel_backlight",
       "subsystem": "backlight",
       "min": 1
     },

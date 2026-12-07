@@ -46,6 +46,7 @@
 
   labels = {
     vendor = "hp";
+    backlight = "intel_backlight";
     hibernation = "true";
     fingerprint = "true";
     tablet = "true";

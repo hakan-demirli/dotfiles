@@ -51,6 +51,7 @@
 
   labels = {
     sunshine = "true";
+    backlight = "amdgpu_bl1";
     gpu_amd_bus_id = "PCI:6:0:0";
     gpu_nvidia_bus_id = "PCI:1:0:0";
     hibernation = "true";

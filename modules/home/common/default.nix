@@ -56,7 +56,6 @@ let
     "sccache"
     "sioyek"
     "starship.toml"
-    "swaync"
     "tmux"
     "tmuxp"
     "tofi"
@@ -234,6 +233,15 @@ in
 
   xdg.configFile = (lib.foldl' (acc: name: acc // (mkImmutable name)) { } immutableConfigEntries) // {
     "infra/services/ntfy".text = (import ./lib.nix).serviceUrl inputs "ntfy";
+    "swaync/colors.css".source = ./config/swaync/colors.css;
+    "swaync/style.css".source = ./config/swaync/style.css;
+    "swaync/config.json".text = builtins.toJSON (
+      lib.recursiveUpdate (lib.importJSON ./config/swaync/config.json) (
+        lib.optionalAttrs (facts.labels.backlight or null != null) {
+          widget-config.backlight.device = facts.labels.backlight;
+        }
+      )
+    );
     "git/ignore".source = ./config/git/ignore;
     "git/config".text =
       builtins.readFile ./config/git/config
