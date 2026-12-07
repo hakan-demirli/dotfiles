@@ -4,7 +4,7 @@ let
     name = "low-battery-notify.sh";
     runtimeInputs = [
       pkgs.coreutils
-      pkgs.dunst
+      pkgs.libnotify
     ];
     text = builtins.readFile ../bin/low-battery-notify.sh;
   };

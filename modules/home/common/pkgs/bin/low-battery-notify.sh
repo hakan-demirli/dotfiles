@@ -54,8 +54,8 @@ case "$CRITICAL" in
     ;;
 esac
 
-if ! command -v dunstify > /dev/null 2>&1; then
-  echo "low-battery-notify: 'dunstify' not on PATH" >&2
+if ! command -v notify-send > /dev/null 2>&1; then
+  echo "low-battery-notify: 'notify-send' not on PATH" >&2
   exit 2
 fi
 if ! command -v cat > /dev/null 2>&1; then
@@ -65,8 +65,11 @@ fi
 
 BAT_PCT=""
 BAT_STA=""
-for bat in /sys/class/power_supply/BAT*; do
-  [ -d "$bat" ] || continue
+for bat in /sys/class/power_supply/*; do
+  case "${bat##*/}" in
+    hid-*) continue ;;
+  esac
+  [ "$(cat "$bat/type" 2> /dev/null)" = Battery ] || continue
   if [ -r "$bat/capacity" ] && [ -r "$bat/status" ]; then
     BAT_PCT=$(cat "$bat/capacity" 2> /dev/null)
     BAT_STA=$(cat "$bat/status" 2> /dev/null)
@@ -75,7 +78,7 @@ for bat in /sys/class/power_supply/BAT*; do
 done
 
 if [ -z "$BAT_PCT" ] || [ -z "$BAT_STA" ]; then
-  echo "low-battery-notify: no battery detected under /sys/class/power_supply/BAT* - no-op" >&2
+  echo "low-battery-notify: no battery detected under /sys/class/power_supply - no-op" >&2
   exit 0
 fi
 
@@ -87,14 +90,14 @@ case "$BAT_PCT" in
 esac
 
 if [ "$BAT_PCT" -le "$CRITICAL" ] && [ "$BAT_STA" = "Discharging" ]; then
-  DISPLAY=:0.0 dunstify \
+  notify-send \
     -a battery \
     -h string:x-dunst-stack-tag:battery \
     -u critical \
     -i battery-empty \
     "Charge me or watch me die!"
 elif [ "$BAT_PCT" -le "$LOW" ] && [ "$BAT_STA" = "Discharging" ]; then
-  DISPLAY=:0.0 dunstify \
+  notify-send \
     -a battery \
     -h string:x-dunst-stack-tag:battery \
     -u normal \
