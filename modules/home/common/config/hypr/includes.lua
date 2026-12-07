@@ -32,7 +32,6 @@ hl.env("EDITOR", editor)
 hl.env("TERMINAL", "kitty")
 hl.env("OPENER", "xdg-open")
 hl.env("XCURSOR_SIZE", "24")
-hl.env("WLR_DRM_DEVICES", "/dev/dri/card1:/dev/dri/card0")
 
 local HOME = os.getenv("HOME")
 local XDG_DATA_HOME = os.getenv("XDG_DATA_HOME") or (HOME .. "/.local/share")
