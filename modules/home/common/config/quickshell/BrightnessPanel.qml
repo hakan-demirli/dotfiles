@@ -129,7 +129,6 @@ Item {
                 Layout.fillWidth: true
                 text: "Auto"
                 checked: SystemActions.refreshPolicy === "auto"
-                enabled: !SystemActions.actionBusy
                 onActivated: SystemActions.setRefreshPolicy("auto")
             }
 
@@ -137,7 +136,6 @@ Item {
                 Layout.fillWidth: true
                 text: `${SystemActions.refreshMinRate} Hz`
                 checked: SystemActions.refreshPolicy === "min"
-                enabled: !SystemActions.actionBusy
                 onActivated: SystemActions.setRefreshPolicy("min")
             }
 
@@ -145,7 +143,6 @@ Item {
                 Layout.fillWidth: true
                 text: `${SystemActions.refreshMaxRate} Hz`
                 checked: SystemActions.refreshPolicy === "max"
-                enabled: !SystemActions.actionBusy
                 onActivated: SystemActions.setRefreshPolicy("max")
             }
         }

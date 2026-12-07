@@ -7,7 +7,6 @@ Item {
     property var command: []
     property int interval: 5000
     property bool active: true
-    readonly property bool running: process.running
 
     signal output(string text)
 

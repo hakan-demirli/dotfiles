@@ -79,7 +79,7 @@ Item {
                 Layout.fillWidth: true
                 visible: !root.recording
                 text: "Display"
-                enabled: !root.transitional && !SystemActions.actionBusy
+                enabled: !root.transitional
                 onActivated: {
                     SystemActions.queueRecording("output");
                     root.requestClose();
@@ -90,7 +90,7 @@ Item {
                 Layout.fillWidth: true
                 visible: !root.recording
                 text: "Select region"
-                enabled: !root.transitional && !SystemActions.actionBusy
+                enabled: !root.transitional
                 onActivated: {
                     SystemActions.queueRecording("region");
                     root.requestClose();
@@ -102,7 +102,7 @@ Item {
                 visible: root.recording
                 text: "Stop recording"
                 checked: true
-                enabled: !root.transitional && !SystemActions.actionBusy
+                enabled: !root.transitional
                 onActivated: {
                     SystemActions.stopRecording();
                     root.requestClose();

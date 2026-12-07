@@ -36,7 +36,6 @@ Item {
                 Layout.fillWidth: true
                 text: SystemActions.awake ? "Awake: On" : "Awake: Off"
                 checked: SystemActions.awake
-                enabled: !SystemActions.actionBusy
                 onActivated: SystemActions.toggleAwake()
             }
 
@@ -44,7 +43,6 @@ Item {
                 Layout.fillWidth: true
                 text: SystemActions.rotationLocked ? "Rotation: Locked" : "Rotation: Auto"
                 checked: SystemActions.rotationLocked
-                enabled: !SystemActions.actionBusy
                 onActivated: SystemActions.toggleRotationLock()
             }
 
@@ -59,7 +57,6 @@ Item {
                 Layout.fillWidth: true
                 text: SystemActions.tabletLocked ? "Tablet: Locked" : "Tablet: Auto"
                 checked: SystemActions.tabletLocked
-                enabled: !SystemActions.actionBusy
                 onActivated: SystemActions.toggleTabletLock()
             }
         }

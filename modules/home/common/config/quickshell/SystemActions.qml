@@ -18,7 +18,6 @@ Singleton {
     property bool awake: false
     property bool rotationLocked: false
     property bool tabletLocked: false
-    readonly property bool actionBusy: false
     property bool polling: false
     property string queuedRecordingMode: ""
 
@@ -90,15 +89,6 @@ Singleton {
         case "shutdown":
             run(["systemctl", "poweroff"]);
         }
-    }
-
-    function refreshAll() {
-        recordingStatus.refresh();
-        powerStatus.refresh();
-        refreshStatus.refresh();
-        awakeStatus.refresh();
-        rotationStatus.refresh();
-        tabletStatus.refresh();
     }
 
     PollingCommand {

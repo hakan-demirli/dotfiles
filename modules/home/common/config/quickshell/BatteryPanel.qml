@@ -135,7 +135,6 @@ Item {
                     Layout.fillWidth: true
                     text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
                     checked: SystemActions.powerProfile === modelData
-                    enabled: !SystemActions.actionBusy
                     onActivated: SystemActions.setPowerProfile(modelData)
                 }
             }
