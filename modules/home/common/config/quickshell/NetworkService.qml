@@ -2,7 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
+import Quickshell.Networking
 
 Singleton {
     id: root
@@ -13,47 +13,31 @@ Singleton {
         Wireless
     }
 
-    enum Reach {
-        Unknown,
-        Offline,
-        Portal,
-        Limited,
-        Online
-    }
-
-    property bool wifiEnabled: false
-    property bool forceRescan: false
-    property bool busy: actionProcess.running
-    property bool scanning: scanProcess.running
-    property string connectingName: ""
+    property bool scanning: false
     property string lastError: ""
-    property var networks: []
-    property var activeNetwork: null
+    property WifiNetwork connectingNetwork: null
 
-    property var devices: []
-    property var rawNetworks: []
-    property var savedNames: []
-    property int reach: NetworkService.Reach.Unknown
-    property string actionKind: ""
-    property string pendingPassword: ""
-
-    readonly property var wiredDevice: pickDevice("ethernet")
-    readonly property var wirelessDevice: pickDevice("wifi")
+    readonly property var devices: Networking.devices.values
+    readonly property var wiredDevice: pickDevice(DeviceType.Wired)
+    readonly property var wirelessDevice: pickDevice(DeviceType.Wifi)
+    readonly property bool wifiEnabled: Networking.wifiEnabled
     readonly property bool wiredConnected: wiredDevice !== null && wiredDevice.connected
-    readonly property bool wifiAvailable: wifiEnabled && wirelessDevice !== null && wirelessDevice.available
-    readonly property bool activating: devices.some(device => device.connecting)
+    readonly property bool wifiAvailable: wifiEnabled && Networking.wifiHardwareEnabled && wirelessDevice !== null && wirelessDevice.nmManaged
+    readonly property bool activating: devices.some(device => device.state === ConnectionState.Connecting)
+    readonly property var networks: wirelessDevice ? sortNetworks(wirelessDevice.networks.values) : []
+    readonly property var activeNetwork: networks.find(network => network.connected) || null
     readonly property int link: wiredConnected ? NetworkService.Link.Wired : wirelessDevice && wirelessDevice.connected ? NetworkService.Link.Wireless : NetworkService.Link.Down
-    readonly property bool degraded: link !== NetworkService.Link.Down && (reach === NetworkService.Reach.Limited || reach === NetworkService.Reach.Portal || reach === NetworkService.Reach.Offline)
-    readonly property real signalLevel: link === NetworkService.Link.Wireless && activeNetwork ? Math.max(0, Math.min(1, activeNetwork.signal / 100)) : -1
+    readonly property bool degraded: link !== NetworkService.Link.Down && [NetworkConnectivity.None, NetworkConnectivity.Portal, NetworkConnectivity.Limited].includes(Networking.connectivity)
+    readonly property real signalLevel: link === NetworkService.Link.Wireless && activeNetwork ? Math.max(0, Math.min(1, activeNetwork.signalStrength)) : -1
 
     readonly property var wirelessIcons: ["\uf0b0", "\uebe4", "\uebd6", "\uebe1", "\ue1ba"]
 
     readonly property string connectionName: {
         switch (link) {
         case NetworkService.Link.Wired:
-            return wiredDevice.connection || "Ethernet";
+            return "Ethernet";
         case NetworkService.Link.Wireless:
-            return wirelessDevice.connection || "Wi-Fi";
+            return activeNetwork ? activeNetwork.name : "Wi-Fi";
         default:
             return "Network";
         }
@@ -77,11 +61,11 @@ Singleton {
             return "Connecting...";
         if (link === NetworkService.Link.Down)
             return wifiAvailable ? "Not connected" : wirelessDevice ? "Wi-Fi off" : "No network";
-        switch (reach) {
-        case NetworkService.Reach.Portal:
+        switch (Networking.connectivity) {
+        case NetworkConnectivity.Portal:
             return "Sign-in required";
-        case NetworkService.Reach.Limited:
-        case NetworkService.Reach.Offline:
+        case NetworkConnectivity.Limited:
+        case NetworkConnectivity.None:
             return "No internet access";
         default:
             return link === NetworkService.Link.Wired ? "Connected" : `Connected - ${Math.round(signalLevel * 100)}%`;
@@ -95,286 +79,79 @@ Singleton {
         return wirelessIcons[Math.max(0, Math.min(steps, Math.ceil(level * steps)))];
     }
 
-    function pickDevice(kind) {
-        const matches = devices.filter(device => device.kind === kind);
-        return matches.find(device => device.connected) || matches.find(device => device.connecting) || matches[0] || null;
+    function pickDevice(type) {
+        const matches = devices.filter(device => device.type === type);
+        return matches.find(device => device.connected) || matches.find(device => device.state === ConnectionState.Connecting) || matches[0] || null;
     }
 
-    function splitEscaped(line) {
-        const fields = [];
-        let field = "";
-        let escaped = false;
-        for (let index = 0; index < line.length; index++) {
-            const character = line[index];
-            if (escaped) {
-                field += character;
-                escaped = false;
-            } else if (character === "\\") {
-                escaped = true;
-            } else if (character === ":") {
-                fields.push(field);
-                field = "";
-            } else {
-                field += character;
-            }
-        }
-        fields.push(field);
-        return fields;
-    }
-
-    function parseNetworks(text) {
-        const parsed = [];
-        for (const line of text.trim().split("\n")) {
-            if (!line)
-                continue;
-            const fields = splitEscaped(line);
-            if (fields.length < 4 || !fields[1])
-                continue;
-            const candidate = {
-                active: fields[0].trim() === "*",
-                name: fields[1],
-                signal: Number(fields[2]) || 0,
-                security: fields.slice(3).join(":")
-            };
-            const existing = parsed.find(item => item.name === candidate.name);
-            if (!existing) {
-                parsed.push(candidate);
-            } else if (candidate.active || candidate.signal > existing.signal) {
-                Object.assign(existing, candidate);
-            }
-        }
-        rawNetworks = parsed;
-        rebuildNetworks();
-    }
-
-    function parseDevices(text) {
-        const parsed = [];
-        for (const line of text.trim().split("\n")) {
-            if (!line)
-                continue;
-            const fields = splitEscaped(line);
-            if (fields.length < 4 || fields[1] === "loopback")
-                continue;
-            const state = fields[2];
-            parsed.push({
-                available: state !== "unmanaged" && state !== "unavailable",
-                connected: state.startsWith("connected"),
-                connecting: state.startsWith("connecting"),
-                connection: fields[3],
-                kind: fields[1],
-                name: fields[0]
-            });
-        }
-        devices = parsed;
-    }
-
-    function parseReach(text) {
-        switch (text.trim()) {
-        case "full":
-            reach = NetworkService.Reach.Online;
-            return;
-        case "limited":
-            reach = NetworkService.Reach.Limited;
-            return;
-        case "portal":
-            reach = NetworkService.Reach.Portal;
-            return;
-        case "none":
-            reach = NetworkService.Reach.Offline;
-            return;
-        default:
-            reach = NetworkService.Reach.Unknown;
-        }
-    }
-
-    function parseSaved(text) {
-        const parsed = [];
-        for (const line of text.trim().split("\n")) {
-            if (!line)
-                continue;
-            const fields = splitEscaped(line);
-            if (fields.length >= 2 && fields[1] === "802-11-wireless")
-                parsed.push(fields[0]);
-        }
-        savedNames = parsed;
-        rebuildNetworks();
-    }
-
-    function rebuildNetworks() {
-        const merged = rawNetworks.map(network => ({
-                    active: network.active,
-                    known: savedNames.includes(network.name),
-                    name: network.name,
-                    secured: network.security.length > 0 && network.security !== "--",
-                    security: network.security,
-                    signal: network.signal
-                }));
-        merged.sort((a, b) => {
-            if (a.active !== b.active)
-                return a.active ? -1 : 1;
-            if (a.name === connectingName)
-                return -1;
-            if (b.name === connectingName)
-                return 1;
+    function sortNetworks(values) {
+        return Array.from(values).sort((a, b) => {
+            if (a.connected !== b.connected)
+                return a.connected ? -1 : 1;
+            if (a.stateChanging !== b.stateChanging)
+                return a.stateChanging ? -1 : 1;
             if (a.known !== b.known)
                 return a.known ? -1 : 1;
-            return b.signal - a.signal;
+            return b.signalStrength - a.signalStrength;
         });
-        networks = merged;
-        activeNetwork = merged.find(network => network.active) || null;
     }
 
-    function refresh(rescan) {
-        if (rescan)
-            forceRescan = true;
-        if (!deviceProcess.running)
-            deviceProcess.running = true;
-        if (!reachProcess.running)
-            reachProcess.running = true;
-        if (!radioProcess.running)
-            radioProcess.running = true;
-        if (!savedProcess.running)
-            savedProcess.running = true;
-        if (wifiAvailable && !scanProcess.running)
-            scanProcess.running = true;
+    function isOpen(network) {
+        return [WifiSecurityType.Open, WifiSecurityType.Owe].includes(network.security);
     }
 
-    onWifiAvailableChanged: {
-        if (wifiAvailable) {
-            refresh(true);
-            return;
+    function requiresPassword(network) {
+        return !network.known && [WifiSecurityType.WpaPsk, WifiSecurityType.Wpa2Psk, WifiSecurityType.Sae].includes(network.security);
+    }
+
+    function failureText(reason) {
+        switch (reason) {
+        case ConnectionFailReason.NoSecrets:
+            return "Wrong or missing password";
+        case ConnectionFailReason.WifiAuthTimeout:
+            return "Authentication timed out";
+        case ConnectionFailReason.WifiNetworkLost:
+            return "Network out of range";
+        default:
+            return "Could not connect";
         }
-        rawNetworks = [];
-        rebuildNetworks();
     }
 
     function setWifi(enabled) {
-        if (actionProcess.running)
-            return;
-        wifiEnabled = enabled;
-        actionKind = "radio";
-        actionProcess.exec(["nmcli", "radio", "wifi", enabled ? "on" : "off"]);
+        Networking.wifiEnabled = enabled;
     }
 
     function connectNetwork(network, password) {
-        if (actionProcess.running || !network)
-            return;
         lastError = "";
-        connectingName = network.name;
-        rebuildNetworks();
-        if (network.known) {
-            actionKind = "connect";
-            actionProcess.exec(["nmcli", "connection", "up", "id", network.name]);
-        } else if (network.secured) {
-            actionKind = "connect-password";
-            pendingPassword = password;
-            actionProcess.exec(["nmcli", "--ask", "device", "wifi", "connect", network.name]);
-        } else {
-            actionKind = "connect";
-            actionProcess.exec(["nmcli", "device", "wifi", "connect", network.name]);
-        }
+        connectingNetwork = network;
+        if (password.length > 0)
+            network.connectWithPsk(password);
+        else
+            network.connect();
     }
 
     function disconnectNetwork(network) {
-        if (actionProcess.running || !network)
-            return;
-        lastError = "";
-        actionKind = "disconnect";
-        actionProcess.exec(["nmcli", "connection", "down", "id", network.name]);
+        network.disconnect();
     }
 
-    function forgetNetwork(network) {
-        if (actionProcess.running || !network)
-            return;
-        lastError = "";
-        actionKind = "forget";
-        actionProcess.exec(["nmcli", "connection", "delete", "id", network.name]);
-    }
+    Connections {
+        target: root.connectingNetwork
 
-    Process {
-        id: deviceProcess
+        function onConnectionFailed(reason) {
+            root.lastError = root.failureText(reason);
+            root.connectingNetwork = null;
+        }
 
-        command: ["nmcli", "--terse", "--escape", "yes", "--fields", "DEVICE,TYPE,STATE,CONNECTION", "device", "status",]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: root.parseDevices(text)
+        function onConnectedChanged() {
+            if (root.connectingNetwork.connected)
+                root.connectingNetwork = null;
         }
     }
 
-    Process {
-        id: reachProcess
-
-        command: ["nmcli", "--terse", "--fields", "CONNECTIVITY", "general", "status",]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: root.parseReach(text)
-        }
-    }
-
-    Process {
-        id: scanProcess
-
-        command: ["nmcli", "--terse", "--escape", "yes", "--fields", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", root.forceRescan ? "yes" : "auto",]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: root.parseNetworks(text)
-        }
-        onExited: root.forceRescan = false
-    }
-
-    Process {
-        id: savedProcess
-
-        command: ["nmcli", "--terse", "--escape", "yes", "--fields", "NAME,TYPE", "connection", "show",]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: root.parseSaved(text)
-        }
-    }
-
-    Process {
-        id: radioProcess
-
-        command: ["nmcli", "--terse", "radio", "wifi"]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: root.wifiEnabled = text.trim() === "enabled"
-        }
-    }
-
-    Process {
-        id: actionProcess
-
-        stdinEnabled: true
-        stdout: StdioCollector {}
-        stderr: StdioCollector {
-            id: actionError
-        }
-        onStarted: {
-            if (root.actionKind === "connect-password") {
-                write(root.pendingPassword + "\n");
-                root.pendingPassword = "";
-            }
-        }
-        onExited: function (exitCode) {
-            root.lastError = exitCode === 0 ? "" : actionError.text.trim();
-            root.connectingName = "";
-            root.actionKind = "";
-            delayedRefresh.restart();
-        }
-    }
-
-    Timer {
-        interval: 5000
-        repeat: true
-        running: true
-        onTriggered: root.refresh(false)
-    }
-
-    Timer {
-        id: delayedRefresh
-
-        interval: 600
-        onTriggered: root.refresh(true)
+    Binding {
+        target: root.wirelessDevice
+        property: "scannerEnabled"
+        value: root.scanning
+        when: root.wirelessDevice !== null
     }
 }

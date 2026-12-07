@@ -41,7 +41,8 @@ Item {
         NetworkService.connectNetwork(pendingNetwork, password);
     }
 
-    Component.onCompleted: NetworkService.refresh(true)
+    Component.onCompleted: NetworkService.scanning = true
+    Component.onDestruction: NetworkService.scanning = false
 
     Keys.onEscapePressed: {
         if (pendingNetwork)
@@ -60,7 +61,7 @@ Item {
         target: NetworkService
 
         function onActiveNetworkChanged() {
-            if (root.pendingNetwork && NetworkService.activeNetwork && root.pendingNetwork.name === NetworkService.activeNetwork.name)
+            if (root.pendingNetwork && root.pendingNetwork === NetworkService.activeNetwork)
                 root.cancelPassword();
         }
 
@@ -128,7 +129,7 @@ Item {
 
                         Text {
                             Layout.fillWidth: true
-                            text: NetworkService.wiredConnected ? NetworkService.status : NetworkService.wiredDevice.available ? "Not connected" : "Cable unplugged"
+                            text: NetworkService.wiredConnected ? NetworkService.status : NetworkService.wiredDevice && NetworkService.wiredDevice.hasLink ? "Not connected" : "Cable unplugged"
                             textFormat: Text.PlainText
                             color: ShellPalette.foregroundMuted
                             elide: Text.ElideRight
@@ -179,13 +180,6 @@ Item {
                             font.family: Theme.font.plain
                             font.pixelSize: Theme.font.bodySmallSize
                         }
-                    }
-
-                    MenuIconButton {
-                        icon: "\ue5d5"
-                        busy: NetworkService.scanning
-                        enabled: NetworkService.wifiAvailable
-                        onActivated: NetworkService.refresh(true)
                     }
 
                     ToggleSwitch {
@@ -327,7 +321,7 @@ Item {
 
                 Text {
                     anchors.centerIn: parent
-                    text: root.pendingNetwork && NetworkService.connectingName === root.pendingNetwork.name ? "Connecting..." : "Connect"
+                    text: root.pendingNetwork && NetworkService.connectingNetwork === root.pendingNetwork ? "Connecting..." : "Connect"
                     color: root.password.length >= 8 ? ShellPalette.background : ShellPalette.foregroundMuted
                     font.family: Theme.font.plain
                     font.pixelSize: Theme.font.labelLargeSize
@@ -336,7 +330,7 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
-                    enabled: root.password.length >= 8 && root.pendingNetwork && NetworkService.connectingName !== root.pendingNetwork.name
+                    enabled: root.password.length >= 8 && root.pendingNetwork && NetworkService.connectingNetwork !== root.pendingNetwork
                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: root.connectPending()
                 }

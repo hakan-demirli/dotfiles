@@ -2,15 +2,16 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Networking
 
 Item {
     id: root
 
     required property var network
 
-    readonly property real signalLevel: Math.max(0, Math.min(1, network.signal / 100))
+    readonly property real signalLevel: Math.max(0, Math.min(1, network.signalStrength))
     readonly property int bars: Math.max(1, Math.ceil(signalLevel * Theme.metrics.signalBarCount))
-    readonly property bool passwordRequired: !network.known && network.secured
+    readonly property bool passwordRequired: NetworkService.requiresPassword(network)
 
     signal passwordRequested(var network)
 
@@ -19,7 +20,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: Theme.shape.large
-        color: root.network.active ? ShellPalette.indicator : area.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : area.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+        color: root.network.connected ? ShellPalette.indicator : area.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : area.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
 
         Behavior on color {
             ColorAnimation {
@@ -65,23 +66,23 @@ Item {
                 elide: Text.ElideRight
                 font.family: Theme.font.plain
                 font.pixelSize: Theme.font.bodyLargeSize
-                font.weight: root.network.active ? Theme.font.titleMediumWeight : Theme.font.bodyLargeWeight
+                font.weight: root.network.connected ? Theme.font.titleMediumWeight : Theme.font.bodyLargeWeight
             }
 
             Text {
                 Layout.fillWidth: true
                 text: {
-                    if (NetworkService.connectingName === root.network.name)
+                    if (root.network.state === ConnectionState.Connecting)
                         return "Connecting...";
-                    if (root.network.active)
+                    if (root.network.connected)
                         return "Connected";
                     if (root.network.known)
                         return "Saved";
-                    if (!root.network.secured)
+                    if (NetworkService.isOpen(root.network))
                         return "Open";
                     return "Secured";
                 }
-                color: root.network.active ? ShellPalette.foreground : ShellPalette.foregroundMuted
+                color: root.network.connected ? ShellPalette.foreground : ShellPalette.foregroundMuted
                 elide: Text.ElideRight
                 font.family: Theme.font.plain
                 font.pixelSize: Theme.font.bodySmallSize
@@ -90,8 +91,8 @@ Item {
 
         Text {
             Layout.alignment: Qt.AlignVCenter
-            text: root.network.active ? "\ue5ca" : root.passwordRequired ? "\ue897" : "\ue5cc"
-            color: root.network.active ? ShellPalette.foreground : ShellPalette.foregroundMuted
+            text: root.network.connected ? "\ue5ca" : root.passwordRequired ? "\ue897" : "\ue5cc"
+            color: root.network.connected ? ShellPalette.foreground : ShellPalette.foregroundMuted
             font.family: Theme.font.symbols
             font.pixelSize: Theme.icon.small
         }
@@ -104,7 +105,7 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: {
-            if (root.network.active)
+            if (root.network.connected)
                 NetworkService.disconnectNetwork(root.network);
             else if (root.passwordRequired)
                 root.passwordRequested(root.network);
