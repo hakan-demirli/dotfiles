@@ -24,8 +24,6 @@ let
   rdStartScript = pkgs.writeShellScript "remotedesktop-session" ''
     set -u
     export XDG_RUNTIME_DIR="/run/user/${uid}"
-    export WLR_BACKENDS=drm
-    export WLR_DRM_DEVICES=${cfg.drmDevice}
     export XDG_SESSION_TYPE=wayland
     export PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native
     export PULSE_COOKIE=$HOME/.config/pulse/cookie
