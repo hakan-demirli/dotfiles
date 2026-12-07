@@ -7,25 +7,44 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    readonly property bool available: capacityFile.loaded
-    readonly property int percentage: available ? readInteger(capacityFile) : -1
-    readonly property string status: statusFile.loaded ? statusFile.text().trim() : "Unavailable"
+    property string device: ""
+    readonly property var supply: ueventFile.loaded ? parseUevent(ueventFile.text()) : ({})
+
+    readonly property bool available: "CAPACITY" in supply
+    readonly property int percentage: available ? readInteger("CAPACITY") : -1
+    readonly property string status: supply.STATUS || "Unavailable"
     readonly property bool charging: status === "Charging" || status === "Full"
 
-    readonly property int power: readInteger(powerFile)
-    readonly property int energy: readInteger(energyFile)
-    readonly property int energyFull: readInteger(energyFullFile)
-    readonly property int energyFullDesign: readInteger(energyDesignFile)
-    readonly property int health: energyFull > 0 && energyFullDesign > 0 ? Math.round(energyFull * 100 / energyFullDesign) : -1
+    readonly property string quantity: "ENERGY_NOW" in supply ? "ENERGY" : "CHARGE"
+    readonly property int rate: Math.abs(readInteger(quantity === "ENERGY" ? "POWER_NOW" : "CURRENT_NOW"))
+    readonly property int amount: readInteger(`${quantity}_NOW`)
+    readonly property int amountFull: readInteger(`${quantity}_FULL`)
+    readonly property int amountFullDesign: readInteger(`${quantity}_FULL_DESIGN`)
+    readonly property int health: amountFull > 0 && amountFullDesign > 0 ? Math.round(amountFull * 100 / amountFullDesign) : -1
 
-    readonly property int remainingMinutes: power > 0 && (status === "Charging" || status === "Discharging") ? Math.round((status === "Charging" ? Math.max(0, energyFull - energy) : energy) * 60 / power) : -1
+    readonly property int remainingMinutes: rate > 0 && (status === "Charging" || status === "Discharging") ? Math.round((status === "Charging" ? Math.max(0, amountFull - amount) : amount) * 60 / rate) : -1
     readonly property string remainingTime: remainingMinutes >= 0 ? formatDuration(remainingMinutes) : ""
     readonly property string detail: remainingTime.length > 0 ? remainingTime : status
 
-    function readInteger(file) {
-        if (!file.loaded)
-            return 0;
-        const value = Number(file.text().trim());
+    function parseUevent(text) {
+        const prefix = "POWER_SUPPLY_";
+        const fields = {};
+        for (const line of text.split("\n")) {
+            const separator = line.indexOf("=");
+            if (line.startsWith(prefix) && separator > prefix.length)
+                fields[line.slice(prefix.length, separator)] = line.slice(separator + 1).trim();
+        }
+        return fields;
+    }
+
+    function pickBattery(text) {
+        const names = text.trim().split("\n").map(line => line.split("/")[0]).filter(name => name.length > 0 && !name.startsWith("hid-"));
+        names.sort();
+        return names[0] || "";
+    }
+
+    function readInteger(key) {
+        const value = Number(supply[key]);
         return Number.isFinite(value) ? value : 0;
     }
 
@@ -35,50 +54,18 @@ Singleton {
         return hours > 0 ? `${hours}h${minutes}m` : `${minutes}m`;
     }
 
-    FileView {
-        id: capacityFile
-
-        path: "/sys/class/power_supply/BAT0/capacity"
-        preload: true
-        printErrors: false
+    Process {
+        command: ["sh", "-c", "cd /sys/class/power_supply && grep -lx Battery -- */type"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: root.device = root.pickBattery(text)
+        }
     }
 
     FileView {
-        id: statusFile
+        id: ueventFile
 
-        path: "/sys/class/power_supply/BAT0/status"
-        preload: true
-        printErrors: false
-    }
-
-    FileView {
-        id: energyFile
-
-        path: "/sys/class/power_supply/BAT0/energy_now"
-        preload: true
-        printErrors: false
-    }
-
-    FileView {
-        id: energyFullFile
-
-        path: "/sys/class/power_supply/BAT0/energy_full"
-        preload: true
-        printErrors: false
-    }
-
-    FileView {
-        id: energyDesignFile
-
-        path: "/sys/class/power_supply/BAT0/energy_full_design"
-        preload: true
-        printErrors: false
-    }
-
-    FileView {
-        id: powerFile
-
-        path: "/sys/class/power_supply/BAT0/power_now"
+        path: root.device.length > 0 ? `/sys/class/power_supply/${root.device}/uevent` : ""
         preload: true
         printErrors: false
     }
@@ -86,14 +73,7 @@ Singleton {
     Timer {
         interval: 5000
         repeat: true
-        running: true
-        onTriggered: {
-            capacityFile.reload();
-            statusFile.reload();
-            energyFile.reload();
-            energyFullFile.reload();
-            energyDesignFile.reload();
-            powerFile.reload();
-        }
+        running: root.device.length > 0
+        onTriggered: ueventFile.reload()
     }
 }
