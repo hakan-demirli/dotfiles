@@ -43,12 +43,12 @@ Rectangle {
                 return batteryComponent;
             case "clock":
                 return clockComponent;
+            case "deadlines":
+                return deadlinesComponent;
             case "notifications":
                 return notificationsComponent;
             case "recording":
                 return recordingComponent;
-            case "tablet":
-                return tabletComponent;
             case "power":
                 return powerComponent;
             default:
@@ -101,7 +101,8 @@ Rectangle {
     Component {
         id: microphoneComponent
 
-        MicrophonePanel {
+        AudioPanel {
+            input: true
             onRequestClose: root.requestClose()
         }
     }
@@ -119,6 +120,15 @@ Rectangle {
 
         ClockPanel {
             onRequestClose: root.requestClose()
+            onRequestMenu: menu => root.requestMenu(menu)
+        }
+    }
+
+    Component {
+        id: deadlinesComponent
+
+        DeadlinePanel {
+            onRequestClose: root.requestClose()
         }
     }
 
@@ -134,14 +144,6 @@ Rectangle {
         id: recordingComponent
 
         ScreenRecordPanel {
-            onRequestClose: root.requestClose()
-        }
-    }
-
-    Component {
-        id: tabletComponent
-
-        TabletPanel {
             onRequestClose: root.requestClose()
         }
     }

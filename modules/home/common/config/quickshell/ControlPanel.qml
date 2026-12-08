@@ -6,6 +6,11 @@ import Quickshell.Services.Pipewire
 Item {
     id: root
 
+    readonly property var sink: Pipewire.defaultAudioSink
+    readonly property var source: Pipewire.defaultAudioSource
+    readonly property bool microphoneAvailable: root.source && root.source.audio
+    readonly property bool microphoneMuted: !root.microphoneAvailable || root.source.audio.muted
+
     signal requestClose
     signal requestMenu(string menu)
 
@@ -29,8 +34,74 @@ Item {
         MenuHeader {
             Layout.fillWidth: true
             title: "Control center"
-            subtitle: "System controls"
             onClose: root.requestClose()
+            actions: [
+                HeaderButton {
+                    icon: NotificationService.doNotDisturb ? "\ue644" : "\ue7f4"
+                    badge: NotificationService.unseen > 0 ? String(NotificationService.unseen) : ""
+                    tooltip: NotificationService.unseen > 0 ? `${NotificationService.unseen} new notifications` : "Notifications"
+                    onActivated: root.requestMenu("notifications")
+                },
+                HeaderButton {
+                    icon: "\ue8ac"
+                    tooltip: "Power"
+                    onActivated: root.requestMenu("power")
+                }
+            ]
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.space.small
+
+            QuickToggle {
+                Layout.fillWidth: true
+                icon: "\ue644"
+                checked: NotificationService.doNotDisturb
+                tooltip: NotificationService.doNotDisturb ? "Do not disturb: on" : "Do not disturb: off"
+                onActivated: NotificationService.toggleDoNotDisturb()
+            }
+
+            QuickToggle {
+                Layout.fillWidth: true
+                enabled: root.microphoneAvailable
+                icon: root.microphoneMuted ? "\ue02b" : "\ue029"
+                checked: !root.microphoneMuted
+                tooltip: !root.microphoneAvailable ? "No microphone" : root.microphoneMuted ? "Microphone: muted" : "Microphone: on"
+                onActivated: root.source.audio.muted = !root.source.audio.muted
+            }
+
+            QuickToggle {
+                Layout.fillWidth: true
+                icon: SystemActions.rotationLocked ? "\ue1c0" : "\ue1c1"
+                checked: SystemActions.rotationLocked
+                tooltip: SystemActions.rotationLocked ? "Rotation: locked" : "Rotation: auto"
+                onActivated: SystemActions.toggleRotationLock()
+            }
+
+            QuickToggle {
+                Layout.fillWidth: true
+                icon: "\ue312"
+                checked: KeyboardService.active
+                tooltip: KeyboardService.active ? "On-screen keyboard: on" : "On-screen keyboard: off"
+                onActivated: KeyboardService.toggle()
+            }
+
+            QuickToggle {
+                Layout.fillWidth: true
+                icon: "\ue541"
+                checked: SystemActions.awake
+                tooltip: SystemActions.awake ? "Stay awake: on" : "Stay awake: off"
+                onActivated: SystemActions.toggleAwake()
+            }
+
+            QuickToggle {
+                Layout.fillWidth: true
+                icon: "\ue922"
+                checked: DeadlineService.timelineVisible
+                tooltip: DeadlineService.timelineVisible ? "Deadline timeline: on" : "Deadline timeline: off"
+                onActivated: DeadlineService.toggleTimeline()
+            }
         }
 
         GridLayout {
@@ -58,24 +129,19 @@ Item {
             ControlTile {
                 Layout.fillWidth: true
                 icon: "\ue32d"
-                title: "Sound"
-                subtitle: Pipewire.defaultAudioSink ? Pipewire.defaultAudioSink.description : "No output"
+                title: "Audio"
+                subtitle: {
+                    const output = root.sink ? root.sink.description : "No output";
+                    return root.microphoneAvailable && root.microphoneMuted ? `${output} - mic muted` : output;
+                }
                 onActivated: root.requestMenu("audio")
-            }
-
-            ControlTile {
-                Layout.fillWidth: true
-                icon: Pipewire.defaultAudioSource && Pipewire.defaultAudioSource.audio && Pipewire.defaultAudioSource.audio.muted ? "\ue02b" : "\ue029"
-                title: "Microphone"
-                subtitle: Pipewire.defaultAudioSource ? Pipewire.defaultAudioSource.description : "No input"
-                onActivated: root.requestMenu("microphone")
             }
 
             ControlTile {
                 Layout.fillWidth: true
                 icon: "\ue3ac"
                 title: "Display"
-                subtitle: `${SystemActions.refreshRate} Hz`
+                subtitle: SystemActions.refreshRate > 0 ? `${Math.max(BrightnessService.percent, 0)}% - ${SystemActions.refreshRate} Hz` : `${Math.max(BrightnessService.percent, 0)}%`
                 onActivated: root.requestMenu("brightness")
             }
 
@@ -93,30 +159,6 @@ Item {
                 title: "Record"
                 subtitle: SystemActions.recordingState
                 onActivated: root.requestMenu("recording")
-            }
-
-            ControlTile {
-                Layout.fillWidth: true
-                icon: "\ue32f"
-                title: "Tablet"
-                subtitle: SystemActions.rotationLocked ? "Rotation locked" : "Auto rotate"
-                onActivated: root.requestMenu("tablet")
-            }
-
-            ControlTile {
-                Layout.fillWidth: true
-                icon: NotificationService.doNotDisturb ? "\ue51d" : "\ue7f4"
-                title: "Notifications"
-                subtitle: NotificationService.doNotDisturb ? "Do not disturb" : NotificationService.unseen > 0 ? `${NotificationService.unseen} new` : NotificationService.count > 0 ? "Nothing new" : "Nothing waiting"
-                onActivated: root.requestMenu("notifications")
-            }
-
-            ControlTile {
-                Layout.fillWidth: true
-                icon: "\ue8ac"
-                title: "Power"
-                subtitle: "Session and system"
-                onActivated: root.requestMenu("power")
             }
         }
     }

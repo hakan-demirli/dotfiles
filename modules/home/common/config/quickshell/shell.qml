@@ -183,6 +183,37 @@ ShellRoot {
     }
 
     PanelWindow {
+        id: deadlineWindow
+
+        screen: panel.screen
+        visible: DeadlineService.timelineVisible
+
+        anchors.bottom: true
+        anchors.left: true
+        anchors.right: true
+        margins.bottom: Theme.space.extraSmall
+        margins.left: Theme.space.small
+        margins.right: Theme.space.small + (panel.visible ? panel.armLength : 0)
+
+        implicitHeight: timeline.implicitHeight
+
+        color: "transparent"
+
+        mask: Region {}
+
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.namespace: "quickshell-deadlines"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        DeadlineTimeline {
+            id: timeline
+
+            anchors.fill: parent
+        }
+    }
+
+    PanelWindow {
         id: toastWindow
 
         screen: panel.screen
@@ -234,6 +265,22 @@ ShellRoot {
             shell.barVisible = !shell.barVisible;
             if (!shell.barVisible)
                 shell.activeMenu = "";
+        }
+    }
+
+    IpcHandler {
+        target: "deadlines"
+
+        function toggle(): void {
+            DeadlineService.toggleTimeline();
+        }
+
+        function refresh(): void {
+            DeadlineService.refresh();
+        }
+
+        function next(): string {
+            return DeadlineService.summary;
         }
     }
 

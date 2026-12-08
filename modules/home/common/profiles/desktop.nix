@@ -22,6 +22,7 @@ in
 
     (import ../pkgs/nix/firefox.nix { username = "emre"; })
     ../pkgs/nix/cmf_headphoned.nix
+    ../pkgs/nix/deadlines.nix
     ../pkgs/nix/nwg-displays.nix
     ../pkgs/nix/screen-record.nix
   ]

@@ -56,7 +56,7 @@ Item {
 
         MenuHeader {
             Layout.fillWidth: true
-            title: "Brightness"
+            title: "Display"
             subtitle: `${root.shownPercent}%`
             onClose: root.requestClose()
         }
@@ -144,6 +144,54 @@ Item {
                 text: `${SystemActions.refreshMaxRate} Hz`
                 checked: SystemActions.refreshPolicy === "max"
                 onActivated: SystemActions.setRefreshPolicy("max")
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: Theme.metrics.controlRowHeight
+            radius: Theme.shape.large
+            color: ShellPalette.surface
+            border.width: Theme.metrics.stroke
+            border.color: ShellPalette.indicator
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.space.medium
+                anchors.rightMargin: Theme.space.medium
+                spacing: Theme.space.medium
+
+                Text {
+                    text: "\ue32f"
+                    color: SystemActions.tabletLocked ? ShellPalette.foreground : ShellPalette.foregroundMuted
+                    font.family: Theme.font.symbols
+                    font.pixelSize: Theme.icon.medium
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    Text {
+                        text: "Tablet mode"
+                        color: ShellPalette.foreground
+                        font.family: Theme.font.plain
+                        font.pixelSize: Theme.font.bodyLargeSize
+                        font.weight: Theme.font.titleMediumWeight
+                    }
+
+                    Text {
+                        text: SystemActions.tabletLocked ? "Locked" : "Automatic"
+                        color: ShellPalette.foregroundMuted
+                        font.family: Theme.font.plain
+                        font.pixelSize: Theme.font.bodySmallSize
+                    }
+                }
+
+                ToggleSwitch {
+                    checked: SystemActions.tabletLocked
+                    onToggled: SystemActions.toggleTabletLock()
+                }
             }
         }
     }

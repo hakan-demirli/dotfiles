@@ -7,6 +7,7 @@ Item {
     property string title: ""
     property string subtitle: ""
     property bool showBack: false
+    property alias actions: actionRow.data
 
     signal back
     signal close
@@ -17,29 +18,10 @@ Item {
         anchors.fill: parent
         spacing: Theme.space.small
 
-        Rectangle {
+        HeaderButton {
             visible: root.showBack
-            implicitWidth: Theme.metrics.headerButtonSize
-            implicitHeight: Theme.metrics.headerButtonSize
-            radius: Theme.shape.full
-            color: backArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : backArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
-
-            Text {
-                anchors.centerIn: parent
-                text: "\ue5c4"
-                color: ShellPalette.foreground
-                font.family: Theme.font.symbols
-                font.pixelSize: Theme.icon.small
-            }
-
-            MouseArea {
-                id: backArea
-
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.back()
-            }
+            icon: "\ue5c4"
+            onActivated: root.back()
         }
 
         Text {
@@ -53,28 +35,15 @@ Item {
             font.weight: Theme.font.titleMediumWeight
         }
 
-        Rectangle {
-            implicitWidth: Theme.metrics.headerButtonSize
-            implicitHeight: Theme.metrics.headerButtonSize
-            radius: Theme.shape.full
-            color: closeArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : closeArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+        RowLayout {
+            id: actionRow
 
-            Text {
-                anchors.centerIn: parent
-                text: "\ue5cd"
-                color: ShellPalette.foreground
-                font.family: Theme.font.symbols
-                font.pixelSize: Theme.icon.small
-            }
+            spacing: Theme.space.extraSmall
+        }
 
-            MouseArea {
-                id: closeArea
-
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.close()
-            }
+        HeaderButton {
+            icon: "\ue5cd"
+            onActivated: root.close()
         }
     }
 }

@@ -9,8 +9,10 @@ Item {
     id: root
 
     property bool tuning: false
+    property bool input: false
 
     readonly property var sink: Pipewire.defaultAudioSink
+    readonly property var source: Pipewire.defaultAudioSource
     readonly property bool available: sink && sink.audio
     readonly property real volume: available ? sink.audio.volume : 0
     readonly property var sinkProperties: sink ? sink.properties || ({}) : ({})
@@ -35,7 +37,7 @@ Item {
     signal requestClose
 
     implicitWidth: Theme.metrics.menuWidth
-    implicitHeight: tuning ? Theme.metrics.panelDialogHeight : Theme.metrics.panelListHeight
+    implicitHeight: tuning ? Theme.metrics.panelDialogHeight : Theme.metrics.panelTallHeight
     focus: true
 
     onTunableChanged: {
@@ -75,16 +77,48 @@ Item {
         MenuHeader {
             Layout.fillWidth: true
             title: root.tuning ? "Headphones" : "Sound"
-            subtitle: root.tuning ? CmfService.status : root.sink ? root.sink.description : "No output device"
+            subtitle: {
+                if (root.tuning)
+                    return CmfService.status;
+                if (root.input)
+                    return root.source ? root.source.description : "No input device";
+                return root.sink ? root.sink.description : "No output device";
+            }
             showBack: root.tuning
             onBack: root.tuning = false
             onClose: root.requestClose()
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !root.tuning
+            spacing: Theme.space.small
+
+            ChoiceButton {
+                Layout.fillWidth: true
+                text: "Output"
+                checked: !root.input
+                onActivated: root.input = false
+            }
+
+            ChoiceButton {
+                Layout.fillWidth: true
+                text: "Input"
+                checked: root.input
+                onActivated: root.input = true
+            }
+        }
+
+        AudioInput {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !root.tuning && root.input
+        }
+
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !root.tuning
+            visible: !root.tuning && !root.input
             spacing: Theme.space.small
 
             Rectangle {

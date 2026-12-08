@@ -119,6 +119,10 @@ in
           path = "${cfgHome}/secrets/cliproxyapi/api-key";
           mode = "0400";
         };
+        "calendar/deadlines" = {
+          path = "${cfgHome}/secrets/calendar/deadlines";
+          mode = "0400";
+        };
       };
 
       templates = {

@@ -105,7 +105,7 @@ Item {
         radius: root.blockRadius
         icon: "\ue5c3"
 
-        badgeIcon: NotificationService.doNotDisturb ? "\ue51d" : NotificationService.unseen > 0 ? "\ue7f4" : ""
+        badgeIcon: NotificationService.doNotDisturb ? "\ue644" : NotificationService.unseen > 0 ? "\ue7f4" : ""
         active: true
         tooltip: NotificationService.doNotDisturb ? "Do not disturb" : NotificationService.unseen > 0 ? `${NotificationService.unseen} new notifications` : "Control centre"
         tooltipPlacement: "top"

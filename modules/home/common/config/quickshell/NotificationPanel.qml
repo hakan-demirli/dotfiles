@@ -68,7 +68,7 @@ Item {
                 spacing: Theme.space.medium
 
                 Text {
-                    text: NotificationService.doNotDisturb ? "\ue51d" : "\ue7f4"
+                    text: NotificationService.doNotDisturb ? "\ue644" : "\ue7f4"
                     color: NotificationService.doNotDisturb ? ShellPalette.foreground : ShellPalette.foregroundMuted
                     font.family: Theme.font.symbols
                     font.pixelSize: Theme.icon.medium
