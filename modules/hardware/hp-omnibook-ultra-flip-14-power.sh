@@ -5,6 +5,8 @@ set -o pipefail
 RAPL=/sys/class/powercap/intel-rapl:0
 MMIO=/sys/class/powercap/intel-rapl-mmio:0
 PLATFORM_PROFILE=/sys/firmware/acpi/platform_profile
+DMI=/sys/class/dmi/id
+FIRMWARE_PINNED="board 8CDE BIOS 'W75 Ver. 01.05.00' 04/13/2026 EC 48.52"
 EC_IO=/sys/kernel/debug/ec/ec0/io
 EC_AFAN_OFFSET=45
 EC_AFAN_VALID="00 08 11 18 22 28 33 44 55 66 77 88"
@@ -81,7 +83,28 @@ set_platform_profile() {
   return 1
 }
 
+firmware_id() {
+  printf "board %s BIOS '%s' %s EC %s" \
+    "$(cat "$DMI/board_name" 2> /dev/null)" \
+    "$(cat "$DMI/bios_version" 2> /dev/null)" \
+    "$(cat "$DMI/bios_date" 2> /dev/null)" \
+    "$(cat "$DMI/ec_firmware_release" 2> /dev/null)"
+}
+
+check_firmware() {
+  local id
+  id=$(firmware_id)
+  [ "$id" = "$FIRMWARE_PINNED" ] && return 0
+  if [ "${HP_POWER_FIRMWARE_ALLOW_ANY:-0}" = "1" ]; then
+    echo "  WARN unpinned firmware: $id (HP_POWER_FIRMWARE_ALLOW_ANY=1)" >&2
+    return 0
+  fi
+  echo "  ABORT unpinned firmware: $id (need $FIRMWARE_PINNED). Override with HP_POWER_FIRMWARE_ALLOW_ANY=1" >&2
+  return 99
+}
+
 ensure_ec_sys() {
+  check_firmware || return $?
   [ -e "$EC_IO" ] || modprobe ec_sys write_support=1 2> /dev/null || true
   [ -w "$EC_IO" ] || {
     echo "  FAIL $EC_IO not writable (need ec_sys.write_support=1)" >&2
@@ -115,7 +138,7 @@ set_afan() {
     }
   fi
   echo "EC AFAN (0x2D) <- 0x$hex:"
-  ensure_ec_sys || return 1
+  ensure_ec_sys || return $?
   before=$(read_afan)
   [[ $before =~ ^[0-9a-f]{2}$ ]] || {
     echo "  ABORT can't read current AFAN ('$before')" >&2
@@ -209,10 +232,13 @@ read_fan_rpm() {
 }
 
 cmd_status() {
-  local ac hwp lo hmin hmax hepp mhz pp peak gt
+  local ac hwp lo hmin hmax hepp mhz pp peak gt pinned
   ac=$(cat /sys/class/power_supply/AC*/online 2> /dev/null | head -1)
   : "${ac:=?}"
   pp=$(cat "$PLATFORM_PROFILE" 2> /dev/null) || pp="(readback broken)"
+  pinned="pinned"
+  [ "$(firmware_id)" = "$FIRMWARE_PINNED" ] || pinned="NOT PINNED, apply and EC writes refused"
+  echo "Firmware             : $(firmware_id) ($pinned)"
   echo "AC online            : $ac"
   echo "RAPL PL1 / PL2 (W)   : $(read_w $RAPL/constraint_0_power_limit_uw) / $(read_w $RAPL/constraint_1_power_limit_uw)"
   if [ -d "$MMIO" ]; then
@@ -245,6 +271,7 @@ cmd_status() {
 
 apply() {
   local mode=$1 pl1=$2 pl2=$3 gov=$4 epp=$5 profile=$6 afan=$7 hwp_max=$8 fail=0
+  check_firmware || return $?
   echo "==> $mode: PL=${pl1}/${pl2}W gov=$gov EPP=$epp profile=$profile AFAN=0x$afan HWP=0x$hwp_max"
   set_rapl "$pl1" "$pl2" || fail=1
   set_governor "$gov" || fail=1
@@ -369,7 +396,7 @@ probe_row() {
 }
 
 cmd_probe() {
-  ensure_ec_sys || return 1
+  ensure_ec_sys || return $?
 
   local lo=0 hi=0x88 settle=4
   if [[ ${1:-} == "--all" ]]; then
@@ -408,7 +435,7 @@ cmd_probe() {
 }
 
 cmd_monitor() {
-  ensure_ec_sys || return 1
+  ensure_ec_sys || return $?
 
   local hex
   hex=$(parse_hex2 "${1:-88}") || return $?
@@ -430,6 +457,9 @@ cmd_monitor() {
 cmd_help() {
   cat << 'EOF'
 Board: HP OmniBook Ultra Flip 14 (Lunar Lake)
+Needs board 8CDE, BIOS "W75 Ver. 01.05.00" 04/13/2026 and EC 48.52 (hp-bioscfg 30.34.00).
+The EC map, dsdt.aml and the ISH firmware come from it. apply, afan, probe and monitor
+refuse other firmware. To check a new BIOS: HP_POWER_FIRMWARE_ALLOW_ANY=1.
 
   turbo                   PL=37/95W perf perf perf  AFAN=0x00 HWP=0x37 (~5.5GHz)
   balanced                PL=28/55W perf perf bal   AFAN=0x44 HWP=0x1a (~2.6GHz)
@@ -455,7 +485,7 @@ Persistence:
   RAPL/governor/EPP/HWP  reset on reboot, sometimes on S3 resume.
   TLP may stomp governor/EPP on AC plug events. Just re-run.
 
-Bypass allowlists: HP_POWER_AFAN_ALLOW_ANY=1 / HP_POWER_HWP_ALLOW_ANY=1
+Bypass checks: HP_POWER_AFAN_ALLOW_ANY=1 / HP_POWER_HWP_ALLOW_ANY=1 / HP_POWER_FIRMWARE_ALLOW_ANY=1
 EOF
 }
 
