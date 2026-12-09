@@ -48,7 +48,7 @@
     },
     {
       "action": "external_directory",
-      "resource": "/scratch/opencode/*",
+      "resource": "/scratch/*",
       "effect": "allow"
     },
     {
