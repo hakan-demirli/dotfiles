@@ -120,6 +120,8 @@ nix build .#diagrams-tailnet
 sudo headscale nodes tag -i <id> -t tag:first,tag:second
 ```
 
+To retire a host, set `state = "retired"` in its inventory file. Headscale then expires its node. Do not delete the node.
+
 A guest device gets its own short-lived key:
 
 ```bash
