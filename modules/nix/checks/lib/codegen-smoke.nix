@@ -88,6 +88,7 @@ let
   metricsTag = "tag:metrics";
   nixCacheTag = "tag:nix-binary-cache";
   peerRelayTag = "tag:peer-relay";
+  exitNodeTag = "tag:exit-node";
   controllerTags = map (cid: "tag:${baseTag cid}-controller") (
     lib.filter (cid: (inventory.controllerNodesOfCluster.${cid} or [ ]) != [ ]) activeClusterIds
   );
@@ -116,6 +117,7 @@ assert
     metricsTag
   ];
 assert lib.elem peerRelayTag intent.hostPolicyTags."vps-oracle-0";
+assert lib.elem exitNodeTag intent.hostPolicyTags."vps-oracle-0";
 assert intent.canHostReach "laptop-1" "vps-oracle-0" "22";
 assert intent.canHostReach "vps-oracle-0" "laptop-1" "9100";
 assert intent.canHostReach "vps-oracle-0" "laptop-1" "9633";
