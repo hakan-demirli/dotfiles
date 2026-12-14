@@ -154,6 +154,11 @@ in
       retentionPeriod = "2y";
     };
 
+    cluster-victorialogs = {
+      retentionPeriod = "1y";
+      maxDiskSpaceUsage = "20GiB";
+    };
+
     cluster-forgejo = {
       domain = tailnet.fqdn host.id;
       listenPort = config.cluster.services.forgejo.port;
