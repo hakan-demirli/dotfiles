@@ -28,9 +28,9 @@ router_captive_gateway_url() (
 router_captive_probe() (
   raw=$(curl -s -o /dev/null -m "$2" \
     -w '%{http_code} %{redirect_url}' "$1" 2> /dev/null) || {
-    printf 'offline '
-    return 0
-  }
+      printf 'offline '
+      return 0
+    }
 
   code=${raw%% *}
   redirect=${raw#* }

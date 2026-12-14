@@ -67,9 +67,9 @@ fzf --ansi -d $'\t' "${fzf_bind_args[@]}" \
   --bind 'alt-o:pos(3)+execute(tmux switch-client -t {1})+accept' \
   --bind 'alt-p:pos(4)+execute(tmux switch-client -t {1})+accept' \
   <<< "$sessions" || {
-  status=$?
-  case $status in
-    1 | 130) ;;
-    *) exit "$status" ;;
-  esac
-}
+    status=$?
+    case $status in
+      1 | 130) ;;
+      *) exit "$status" ;;
+    esac
+  }

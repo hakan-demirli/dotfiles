@@ -61,10 +61,10 @@ current_line_number=0
 while IFS=':,' read -r tmux_window_e tmux_command_e buffer_name_e _cursor_row_e _cursor_col_e buffer_dir_e _tmux_pane_path_e; do
   ((++current_line_number))
 
-  if [[ $tmux_window_e == "$tmux_window_current" &&
-    $tmux_command_e == "$tmux_command_current" &&
-    $buffer_dir_e == "$buffer_dir_current" &&
-    $buffer_name_e == "$buffer_name_current" ]]; then
+  if [[ $tmux_window_e == "$tmux_window_current"
+    && $tmux_command_e == "$tmux_command_current"
+    && $buffer_dir_e == "$buffer_dir_current"
+    && $buffer_name_e == "$buffer_name_current" ]]; then
 
     found_line_number=$current_line_number
     break
