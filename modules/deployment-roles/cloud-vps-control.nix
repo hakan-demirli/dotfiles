@@ -156,7 +156,10 @@ in
       };
     };
 
-    cluster-victoriametrics.targetDomain = "ts.sshr.polarbearvuzi.com";
+    cluster-victoriametrics = {
+      targetDomain = "ts.sshr.polarbearvuzi.com";
+      retentionPeriod = "2y";
+    };
 
     cluster-forgejo = {
       domain = forgeDomain;
