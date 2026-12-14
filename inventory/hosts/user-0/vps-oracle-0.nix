@@ -63,4 +63,8 @@
   };
 
   tailnet_exit_node = true;
+  tailnet_peer_relay = {
+    port = 443;
+    public_ipv4 = "144.24.241.121";
+  };
 }

@@ -95,6 +95,7 @@ let
   fleetAdminTag = "tag:fleet-admin-client";
   metricsTag = "tag:metrics";
   nixCacheTag = "tag:nix-binary-cache";
+  peerRelayTag = "tag:peer-relay";
   controllerTags = map (cid: "tag:${baseTag cid}-controller") (
     lib.filter (cid: (inventory.controllerNodesOfCluster.${cid} or [ ]) != [ ]) activeClusterIds
   );
@@ -122,6 +123,7 @@ assert
     "tag:cluster-router-0"
     metricsTag
   ];
+assert lib.elem peerRelayTag intent.hostPolicyTags."vps-oracle-0";
 assert intent.canHostReach "laptop-1" "vps-oracle-0" "22";
 assert intent.canHostReach "vps-oracle-0" "laptop-1" "9100";
 assert intent.canHostReach "vps-oracle-0" "laptop-1" "9633";
@@ -166,7 +168,12 @@ pkgs.runCommand "codegen-smoke"
     userAclPairs = lib.concatStringsSep " " userAclPairs;
     adminAclDestinations = lib.concatStringsSep " " adminAclDestinations;
     controllerTags = lib.concatStringsSep " " controllerTags;
-    inherit fleetAdminTag metricsTag nixCacheTag;
+    inherit
+      fleetAdminTag
+      metricsTag
+      nixCacheTag
+      peerRelayTag
+      ;
   }
   ''
     set -euo pipefail
@@ -263,6 +270,15 @@ pkgs.runCommand "codegen-smoke"
     echo "$body" | jq -e --arg tag "$nixCacheTag" \
       '.tagOwners[$tag] == ["group:admin"]' >/dev/null \
       || fail "headscale-acl: nix binary cache tag ownership missing"
+
+    echo "$body" | jq -e --arg tag "$peerRelayTag" \
+      '.tagOwners[$tag] == ["group:admin"]' >/dev/null \
+      || fail "headscale-acl: peer relay tag ownership missing"
+
+    echo "$body" | jq -e --arg tag "$peerRelayTag" \
+      '.grants | any(.dst == [$tag] and ((.src | index("tag:cluster-user-0-fleet")) != null) and (.app | has("tailscale.com/cap/relay")))' >/dev/null \
+      || fail "headscale-acl: fleet hosts cannot use the peer relay"
+    pass "headscale-acl: fleet hosts can use the peer relay"
 
     echo "$body" | jq -e \
       '.acls | all((.src | index("group:admin")) == null)' >/dev/null \
