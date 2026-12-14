@@ -62,6 +62,12 @@
     nix_cache_public_key = "binary-cache-key:YUqGpOpjoO0zIREJVH0PAdjy9L3DWi917Z8/eFqQqy8=";
   };
 
+  oci = {
+    region = "eu-zurich-1";
+    security_list = "ocid1.securitylist.oc1.eu-zurich-1.aaaaaaaaa3b4i7iatvp7ftiot5il2jakvzjo6sopyjhc26bpxijry2bgq3ya";
+    vcn_cidr = "10.0.0.0/16";
+  };
+
   tailnet_exit_node = true;
   tailnet_peer_relay = {
     port = 443;

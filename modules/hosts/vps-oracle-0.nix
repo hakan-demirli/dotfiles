@@ -1,41 +1,18 @@
-{ config, lib, ... }:
-let
-  inherit (config.networking) firewall;
-  rulesOutsideTailnet = [
-    firewall
-  ]
-  ++ lib.attrValues (removeAttrs firewall.interfaces [ config.services.tailscale.interfaceName ]);
-  openedOutsideTailnet =
-    protocol:
-    lib.sort lib.lessThan (
-      lib.unique (
-        lib.concatMap (
-          rules:
-          rules."allowed${protocol}Ports"
-          ++ lib.concatMap (range: lib.range range.from range.to) rules."allowed${protocol}PortRanges"
-        ) rulesOutsideTailnet
-      )
-    );
-  ociSecurityList = {
-    TCP = [
-      22
-      80
-      443
-    ];
-    UDP = [
-      443
-      3478
-      41641
-    ];
-  };
-in
 {
-  assertions = map (protocol: {
-    assertion = openedOutsideTailnet protocol == ociSecurityList.${protocol};
-    message = "vps-oracle-0 opens ${protocol} ports [${toString (openedOutsideTailnet protocol)}] outside the tailnet, but the OCI security list allows [${
-      toString ociSecurityList.${protocol}
-    }]. Change both together.";
-  }) (lib.attrNames ociSecurityList);
+  config,
+  lib,
+  host,
+  ...
+}:
+{
+  assertions = [
+    {
+      assertion = lib.any (
+        range: range.from <= 22 && 22 <= range.to
+      ) config.cluster.firewall.openOutsideTailnet.TCP;
+      message = "${host.id} must keep TCP 22 open outside the tailnet. Public SSH is the way in when the tailnet is down.";
+    }
+  ];
 
   time.timeZone = "Europe/Zurich";
 

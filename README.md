@@ -42,6 +42,8 @@ Open pull requests into `unstable` on Forgejo. GitHub is a backup copy.
 sudo nixos-rebuild switch --flake .#<host>
 ```
 
+The OCI security list of vps-oracle-0 follows its NixOS firewall: `nix run .#vps-oracle-0-security-list` shows the drift and `-- --apply` removes it.
+
 ### Fresh Install
 
 1. Boot a NixOS ISO, clone this repository, and verify the target disk with
