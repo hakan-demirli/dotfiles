@@ -776,6 +776,23 @@ let
   buildbarnByHost =
     quantile: metric: selector:
     "histogram_quantile(${quantile}, sum by (le, host) (${withHost "rate(${metric}_bucket{${selector}}[5m])"}))";
+  harmoniaAlertLinks = [
+    (mkAlertmanagerLink {
+      title = "Show the binary cache alerts";
+      matchers = ''alertgroup="harmonia"'';
+    })
+    (mkDashboardLink {
+      uid = fleetLogsUid;
+      title = "Show binary cache messages";
+      manager = "system";
+      unit = lib.escapeURL "harmonia.service";
+    })
+  ];
+  harmoniaRequests = selector: ''harmonia_http_requests_total{job="harmonia",${selector}}'';
+  harmoniaNars = status: ''path=~"/nar/.+",status=~"${status}"'';
+  harmoniaNarinfos = status: ''path=~".+[.]narinfo",status=~"${status}"'';
+  harmoniaIncrease = selector: window: "sum(increase(${harmoniaRequests selector}[${window}]))";
+  harmoniaRate = selector: "sum(rate(${harmoniaRequests selector}[5m]))";
   fleetDashboardLinks = [
     {
       asDropdown = false;
@@ -2584,6 +2601,125 @@ let
               expression =
                 buildbarnByHost "0.95" "buildbarn_builder_build_executor_posix_maximum_resident_set_size"
                   ''job="buildbarn-worker"'';
+              legend = "{{host}}";
+              refId = "A";
+            })
+          ];
+        })
+        (mkRow {
+          id = 60;
+          title = "Binary Caches";
+          y = 137;
+        })
+        (mkStat {
+          id = 61;
+          title = "Caches";
+          description = "Whether every binary cache answers its metrics scrape. Click for the cache alerts.";
+          expression = ''min(up{job="harmonia"}) or on() vector(0)'';
+          x = 0;
+          y = 138;
+          w = 6;
+          thresholds = healthyThresholds;
+          mappings = upMappings;
+          links = harmoniaAlertLinks;
+        })
+        (mkStat {
+          id = 62;
+          title = "Missing NARs";
+          description = "NAR requests in the last 6 hours that got 404. The client knew the path from the narinfo, but the cache did not have the NAR. Click for the cache alerts.";
+          expression = harmoniaIncrease (harmoniaNars "404") "6h";
+          x = 6;
+          y = 138;
+          w = 6;
+          thresholds = alertWarningThresholds;
+          mappings = clearMappings;
+          links = harmoniaAlertLinks;
+        })
+        (mkStat {
+          id = 63;
+          title = "NARs Served";
+          description = "NARs that the caches sent in the last hour.";
+          expression = harmoniaIncrease (harmoniaNars "200") "1h";
+          x = 12;
+          y = 138;
+          w = 6;
+          colorMode = "none";
+          links = [
+            (mkPanelLink {
+              uid = fleetUid;
+              panel = 65;
+              title = "Show request history";
+            })
+          ];
+        })
+        (mkStat {
+          id = 64;
+          title = "Narinfo Hits";
+          description = "Narinfo lookups in the last hour that found the path. A miss is normal when the cache never built the path.";
+          expression = "${harmoniaIncrease (harmoniaNarinfos "200") "1h"} / ${harmoniaIncrease (harmoniaNarinfos "200|404") "1h"}";
+          x = 18;
+          y = 138;
+          w = 6;
+          unit = "percentunit";
+          colorMode = "none";
+          links = [
+            (mkPanelLink {
+              uid = fleetUid;
+              panel = 65;
+              title = "Show request history";
+            })
+          ];
+        })
+        (mkTimeSeries {
+          id = 65;
+          title = "Cache Requests";
+          x = 0;
+          y = 142;
+          w = 12;
+          unit = "reqps";
+          min = 0;
+          overrides = [
+            (mkSeriesColor "NAR served" "green")
+            (mkSeriesColor "NAR missing" "red")
+            (mkSeriesColor "Narinfo hit" "blue")
+            (mkSeriesColor "Narinfo miss" "orange")
+          ];
+          targets = [
+            (mkTarget {
+              expression = harmoniaRate (harmoniaNars "200");
+              legend = "NAR served";
+              refId = "A";
+            })
+            (mkTarget {
+              expression = harmoniaRate (harmoniaNars "404");
+              legend = "NAR missing";
+              refId = "B";
+            })
+            (mkTarget {
+              expression = harmoniaRate (harmoniaNarinfos "200");
+              legend = "Narinfo hit";
+              refId = "C";
+            })
+            (mkTarget {
+              expression = harmoniaRate (harmoniaNarinfos "404");
+              legend = "Narinfo miss";
+              refId = "D";
+            })
+          ];
+        })
+        (mkTimeSeries {
+          id = 66;
+          title = "Missing NARs by Host";
+          description = "NAR requests that got 404, per cache host.";
+          x = 12;
+          y = 142;
+          w = 12;
+          unit = "reqps";
+          min = 0;
+          links = harmoniaAlertLinks;
+          targets = [
+            (mkTarget {
+              expression = "sum by (host) (${withHost "rate(${harmoniaRequests (harmoniaNars "404")}[5m])"})";
               legend = "{{host}}";
               refId = "A";
             })
