@@ -1,3 +1,6 @@
+let
+  inherit (import ./_templates.nix) host;
+in
 {
   groups = [
     {
@@ -7,15 +10,13 @@
         {
           alert = "VictoriaMetricsDataGrowingFast";
           expr = ''
-            predict_linear(vm_data_size_bytes[6h], 7 * 24 * 3600)
-            > (
-                node_filesystem_size_bytes{mountpoint="/",instance=~"vps-oracle-0.*"}
-              )
+            sum by (instance) (deriv(vm_data_size_bytes{job="victoriametrics"}[6h])) * 7 * 24 * 3600
+            > sum by (instance) (vm_free_disk_space_bytes{job="victoriametrics"})
           '';
           for = "1h";
           labels.severity = "warning";
           annotations = {
-            summary = "VictoriaMetrics will fill the disk within 7 days";
+            summary = "VictoriaMetrics on ${host} will fill the disk within 7 days";
             description = "Lower the retention or filter ingest.";
           };
         }
