@@ -227,6 +227,14 @@ pkgs.runCommand "codegen-smoke"
       pass "headscale-acl: group:admin contains all Tailnet admins"
     fi
 
+    grep -qx shared-server-1 "$headscaleAcl/retired-hosts" \
+      || fail "headscale-acl: retired host shared-server-1 missing from retired-hosts"
+    for h in $hostIds; do
+      ! grep -qx "$h" "$headscaleAcl/retired-hosts" \
+        || fail "headscale-acl: active host $h listed in retired-hosts"
+    done
+    pass "headscale-acl: retired-hosts lists only retired hosts"
+
     for pair in $teamMemberPairs; do
       team="''${pair%=*}"
       user="''${pair#*=}"
