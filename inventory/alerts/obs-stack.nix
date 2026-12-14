@@ -39,6 +39,31 @@ in
         }
 
         {
+          alert = "ServiceMetricsDown";
+          expr = ''up{job=~"harmonia|victorialogs|victoriametrics"} == 0'';
+          for = "15m";
+          labels.severity = "warning";
+          annotations = {
+            summary = "{{ $labels.job }} on ${host} does not answer scrapes";
+            description = "Its alerts and dashboard panels get no data. Check the service and the tailnet path from VictoriaMetrics.";
+          };
+        }
+
+        {
+          alert = "VictoriaLogsIngestSurge";
+          expr = ''
+            sum by (instance) (rate(vl_rows_ingested_total{job="victorialogs"}[6h]))
+            > 5 * median_over_time(sum by (instance) (rate(vl_rows_ingested_total{job="victorialogs"}[6h]))[30d:6h])
+          '';
+          for = "1h";
+          labels.severity = "warning";
+          annotations = {
+            summary = "VictoriaLogs on ${host} receives five times more log lines than usual";
+            description = "A unit probably logs in a loop. Find it with the LogsQL query: _time:1h | stats by (host, unit) count() rows | sort by (rows desc) | limit 10";
+          };
+        }
+
+        {
           alert = "Watchdog";
           expr = "vector(1)";
           for = "0m";
