@@ -25,6 +25,7 @@
         "server-dev-2"
         "server-dev-3"
         "server-dev-4"
+        "server-dev-5"
       ];
       default = true;
       max_time = "24:00:00";
@@ -49,6 +50,7 @@
       "server-dev-2"
       "server-dev-3"
       "server-dev-4"
+      "server-dev-5"
       "vps-oracle-0"
     ];
     deployment_roles = [ ];

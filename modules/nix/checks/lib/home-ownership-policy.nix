@@ -18,6 +18,7 @@ let
   borrowedNames = [
     "server-dev-2"
     "server-dev-4"
+    "server-dev-5"
   ];
   homes = self.homeConfigurations;
   futureHost = self.lib.inventory.hosts.server-dev-1 // {
