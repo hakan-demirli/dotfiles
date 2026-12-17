@@ -13,6 +13,13 @@ Singleton {
         Wireless
     }
 
+    enum Band {
+        Unknown,
+        TwoPointFour,
+        Five,
+        Six
+    }
+
     property bool scanning: false
     property string lastError: ""
     property WifiNetwork connectingNetwork: null
@@ -100,8 +107,67 @@ Singleton {
         return [WifiSecurityType.Open, WifiSecurityType.Owe].includes(network.security);
     }
 
+    function usesPassword(network) {
+        return [WifiSecurityType.WpaPsk, WifiSecurityType.Wpa2Psk, WifiSecurityType.Sae].includes(network.security);
+    }
+
     function requiresPassword(network) {
-        return !network.known && [WifiSecurityType.WpaPsk, WifiSecurityType.Wpa2Psk, WifiSecurityType.Sae].includes(network.security);
+        return !network.known && usesPassword(network);
+    }
+
+    function shareable(network) {
+        return network.known && (usesPassword(network) || isOpen(network));
+    }
+
+    function securityName(security) {
+        switch (security) {
+        case WifiSecurityType.Open:
+            return "Open";
+        case WifiSecurityType.Owe:
+            return "Enhanced Open";
+        case WifiSecurityType.StaticWep:
+        case WifiSecurityType.DynamicWep:
+            return "WEP";
+        case WifiSecurityType.Leap:
+            return "LEAP";
+        case WifiSecurityType.WpaPsk:
+            return "WPA Personal";
+        case WifiSecurityType.WpaEap:
+            return "WPA Enterprise";
+        case WifiSecurityType.Wpa2Psk:
+            return "WPA2 Personal";
+        case WifiSecurityType.Wpa2Eap:
+            return "WPA2 Enterprise";
+        case WifiSecurityType.Sae:
+            return "WPA3 Personal";
+        case WifiSecurityType.Wpa3SuiteB192:
+            return "WPA3 Enterprise 192-bit";
+        default:
+            return "Unknown";
+        }
+    }
+
+    function bandOf(frequency) {
+        if (frequency >= 2400 && frequency < 2500)
+            return NetworkService.Band.TwoPointFour;
+        if (frequency >= 4900 && frequency < 5925)
+            return NetworkService.Band.Five;
+        if (frequency >= 5925 && frequency < 7125)
+            return NetworkService.Band.Six;
+        return NetworkService.Band.Unknown;
+    }
+
+    function bandName(band) {
+        switch (band) {
+        case NetworkService.Band.TwoPointFour:
+            return "2.4 GHz";
+        case NetworkService.Band.Five:
+            return "5 GHz";
+        case NetworkService.Band.Six:
+            return "6 GHz";
+        default:
+            return "Unknown";
+        }
     }
 
     function failureText(reason) {

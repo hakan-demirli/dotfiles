@@ -14,6 +14,7 @@ Item {
     readonly property bool passwordRequired: NetworkService.requiresPassword(network)
 
     signal passwordRequested(var network)
+    signal detailsRequested(var network)
 
     implicitHeight: Theme.metrics.controlRowHeight
 
@@ -26,6 +27,22 @@ Item {
             ColorAnimation {
                 duration: Theme.duration.short3
             }
+        }
+    }
+
+    MouseArea {
+        id: area
+
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+            if (root.network.connected)
+                NetworkService.disconnectNetwork(root.network);
+            else if (root.passwordRequired)
+                root.passwordRequested(root.network);
+            else
+                NetworkService.connectNetwork(root.network, "");
         }
     }
 
@@ -96,21 +113,11 @@ Item {
             font.family: Theme.font.symbols
             font.pixelSize: Theme.icon.small
         }
-    }
 
-    MouseArea {
-        id: area
-
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: {
-            if (root.network.connected)
-                NetworkService.disconnectNetwork(root.network);
-            else if (root.passwordRequired)
-                root.passwordRequested(root.network);
-            else
-                NetworkService.connectNetwork(root.network, "");
+        MenuIconButton {
+            Layout.alignment: Qt.AlignVCenter
+            icon: "\ue8b8"
+            onActivated: root.detailsRequested(root.network)
         }
     }
 }

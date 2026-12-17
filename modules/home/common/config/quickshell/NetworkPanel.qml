@@ -3,11 +3,20 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Networking
 
 Item {
     id: root
 
-    property var pendingNetwork: null
+    enum Page {
+        List,
+        Password,
+        Details,
+        Share
+    }
+
+    property int page: NetworkPanel.Page.List
+    property WifiNetwork selectedNetwork: null
     property string password: ""
     property bool passwordVisible: false
     property string errorMessage: ""
@@ -17,38 +26,67 @@ Item {
     signal requestClose
 
     implicitWidth: Theme.metrics.menuWidth
-    implicitHeight: pendingNetwork ? Theme.metrics.panelDialogHeight : Theme.metrics.panelTallHeight
+    implicitHeight: {
+        switch (page) {
+        case NetworkPanel.Page.Password:
+            return Theme.metrics.panelDialogHeight;
+        case NetworkPanel.Page.Details:
+        case NetworkPanel.Page.Share:
+            return Theme.metrics.panelExtraTallHeight;
+        default:
+            return Theme.metrics.panelTallHeight;
+        }
+    }
     focus: true
 
-    function beginPassword(network) {
-        pendingNetwork = network;
-        password = "";
-        errorMessage = "";
-        Qt.callLater(() => passwordInput.forceActiveFocus());
-    }
-
-    function cancelPassword() {
-        pendingNetwork = null;
+    function showList() {
+        page = NetworkPanel.Page.List;
+        selectedNetwork = null;
         password = "";
         errorMessage = "";
         forceActiveFocus();
     }
 
+    function beginPassword(network) {
+        selectedNetwork = network;
+        page = NetworkPanel.Page.Password;
+        password = "";
+        errorMessage = "";
+        Qt.callLater(() => passwordInput.forceActiveFocus());
+    }
+
+    function showDetails(network) {
+        selectedNetwork = network;
+        page = NetworkPanel.Page.Details;
+    }
+
+    function back() {
+        if (page === NetworkPanel.Page.Share)
+            page = NetworkPanel.Page.Details;
+        else
+            showList();
+    }
+
     function connectPending() {
-        if (!pendingNetwork || password.length < 8)
+        if (page !== NetworkPanel.Page.Password || !selectedNetwork || password.length < 8)
             return;
         errorMessage = "";
-        NetworkService.connectNetwork(pendingNetwork, password);
+        NetworkService.connectNetwork(selectedNetwork, password);
+    }
+
+    onSelectedNetworkChanged: {
+        if (!selectedNetwork && page !== NetworkPanel.Page.List)
+            showList();
     }
 
     Component.onCompleted: NetworkService.scanning = true
     Component.onDestruction: NetworkService.scanning = false
 
     Keys.onEscapePressed: {
-        if (pendingNetwork)
-            cancelPassword();
-        else
+        if (page === NetworkPanel.Page.List)
             requestClose();
+        else
+            back();
     }
 
     ScriptModel {
@@ -61,8 +99,8 @@ Item {
         target: NetworkService
 
         function onActiveNetworkChanged() {
-            if (root.pendingNetwork && root.pendingNetwork === NetworkService.activeNetwork)
-                root.cancelPassword();
+            if (root.page === NetworkPanel.Page.Password && root.selectedNetwork === NetworkService.activeNetwork)
+                root.showList();
         }
 
         function onLastErrorChanged() {
@@ -77,17 +115,28 @@ Item {
 
         MenuHeader {
             Layout.fillWidth: true
-            title: root.pendingNetwork ? root.pendingNetwork.name : "Network"
-            subtitle: root.pendingNetwork ? "Enter the network password" : NetworkService.status
-            showBack: root.pendingNetwork !== null
-            onBack: root.cancelPassword()
+            title: root.page === NetworkPanel.Page.List || !root.selectedNetwork ? "Network" : root.selectedNetwork.name || "Hidden network"
+            subtitle: {
+                switch (root.page) {
+                case NetworkPanel.Page.Password:
+                    return "Enter the network password";
+                case NetworkPanel.Page.Details:
+                    return "Network details";
+                case NetworkPanel.Page.Share:
+                    return "Share the network";
+                default:
+                    return NetworkService.status;
+                }
+            }
+            showBack: root.page !== NetworkPanel.Page.List
+            onBack: root.back()
             onClose: root.requestClose()
         }
 
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: root.pendingNetwork === null
+            visible: root.page === NetworkPanel.Page.List
             spacing: Theme.space.small
 
             Rectangle {
@@ -229,6 +278,7 @@ Item {
                     width: networkList.width
                     network: modelData
                     onPasswordRequested: network => root.beginPassword(network)
+                    onDetailsRequested: network => root.showDetails(network)
                 }
             }
         }
@@ -236,7 +286,7 @@ Item {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: root.pendingNetwork !== null
+            visible: root.page === NetworkPanel.Page.Password
             spacing: Theme.space.medium
 
             Item {
@@ -321,7 +371,7 @@ Item {
 
                 Text {
                     anchors.centerIn: parent
-                    text: root.pendingNetwork && NetworkService.connectingNetwork === root.pendingNetwork ? "Connecting..." : "Connect"
+                    text: root.selectedNetwork && NetworkService.connectingNetwork === root.selectedNetwork ? "Connecting..." : "Connect"
                     color: root.password.length >= 8 ? ShellPalette.background : ShellPalette.foregroundMuted
                     font.family: Theme.font.plain
                     font.pixelSize: Theme.font.labelLargeSize
@@ -330,7 +380,7 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
-                    enabled: root.password.length >= 8 && root.pendingNetwork && NetworkService.connectingNetwork !== root.pendingNetwork
+                    enabled: root.password.length >= 8 && root.selectedNetwork && NetworkService.connectingNetwork !== root.selectedNetwork
                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: root.connectPending()
                 }
@@ -339,6 +389,39 @@ Item {
             Item {
                 Layout.fillHeight: true
             }
+        }
+
+        Loader {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: sourceComponent !== null
+            sourceComponent: {
+                switch (root.page) {
+                case NetworkPanel.Page.Details:
+                    return detailsComponent;
+                case NetworkPanel.Page.Share:
+                    return shareComponent;
+                default:
+                    return null;
+                }
+            }
+        }
+    }
+
+    Component {
+        id: detailsComponent
+
+        NetworkDetails {
+            network: root.selectedNetwork
+            onShareRequested: root.page = NetworkPanel.Page.Share
+        }
+    }
+
+    Component {
+        id: shareComponent
+
+        NetworkShare {
+            network: root.selectedNetwork
         }
     }
 }

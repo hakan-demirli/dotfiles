@@ -112,6 +112,7 @@ rec {
       playerctl
       pulseaudio
       qalculate-qt
+      qrencode
       quickshell
       roboto
       sioyek
