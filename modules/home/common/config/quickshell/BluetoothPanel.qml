@@ -168,10 +168,19 @@ Item {
 
                 required property var modelData
 
+                readonly property string name: modelData ? modelData.name || modelData.deviceName || "Unknown device" : ""
+                readonly property bool headset: modelData ? /headset|headphones|audio/.test(modelData.icon || "") : false
+                readonly property bool connected: modelData ? modelData.connected : false
+                readonly property bool paired: modelData ? modelData.paired : false
+                readonly property bool pairing: modelData ? modelData.pairing : false
+                readonly property bool connecting: modelData ? modelData.state === BluetoothDeviceState.Connecting : false
+                readonly property bool busy: modelData ? modelData.pairing || modelData.state === BluetoothDeviceState.Connecting || modelData.state === BluetoothDeviceState.Disconnecting : true
+                readonly property int battery: modelData && modelData.batteryAvailable ? Math.round((modelData.battery > 1 ? modelData.battery / 100 : modelData.battery) * 100) : -1
+
                 width: deviceList.width
                 height: Theme.metrics.controlRowHeight
                 radius: Theme.shape.large
-                color: device.modelData.connected ? ShellPalette.indicator : deviceArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : deviceArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+                color: device.connected ? ShellPalette.indicator : deviceArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : deviceArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
 
                 RowLayout {
                     anchors.fill: parent
@@ -180,7 +189,7 @@ Item {
                     spacing: Theme.space.medium
 
                     Text {
-                        text: device.modelData.icon && /headset|headphones|audio/.test(device.modelData.icon) ? "\ue310" : "\ue1a7"
+                        text: device.headset ? "\ue310" : "\ue1a7"
                         color: ShellPalette.foreground
                         font.family: Theme.font.symbols
                         font.pixelSize: Theme.icon.medium
@@ -192,27 +201,27 @@ Item {
 
                         Text {
                             Layout.fillWidth: true
-                            text: device.modelData.name || device.modelData.deviceName || "Unknown device"
+                            text: device.name
                             textFormat: Text.PlainText
                             color: ShellPalette.foreground
                             elide: Text.ElideRight
                             font.family: Theme.font.plain
                             font.pixelSize: Theme.font.bodyLargeSize
-                            font.weight: device.modelData.connected ? Theme.font.titleMediumWeight : Theme.font.bodyLargeWeight
+                            font.weight: device.connected ? Theme.font.titleMediumWeight : Theme.font.bodyLargeWeight
                         }
 
                         Text {
                             Layout.fillWidth: true
                             text: {
-                                if (device.modelData.pairing)
+                                if (device.pairing)
                                     return "Pairing...";
-                                if (device.modelData.state === BluetoothDeviceState.Connecting)
+                                if (device.connecting)
                                     return "Connecting...";
-                                if (device.modelData.connected)
-                                    return device.modelData.batteryAvailable ? `Connected - ${Math.round((device.modelData.battery > 1 ? device.modelData.battery / 100 : device.modelData.battery) * 100)}%` : "Connected";
-                                return device.modelData.paired ? "Paired" : "Available";
+                                if (device.connected)
+                                    return device.battery >= 0 ? `Connected - ${device.battery}%` : "Connected";
+                                return device.paired ? "Paired" : "Available";
                             }
-                            color: device.modelData.connected ? ShellPalette.foreground : ShellPalette.foregroundMuted
+                            color: device.connected ? ShellPalette.foreground : ShellPalette.foregroundMuted
                             elide: Text.ElideRight
                             font.family: Theme.font.plain
                             font.pixelSize: Theme.font.bodySmallSize
@@ -220,8 +229,8 @@ Item {
                     }
 
                     Text {
-                        text: device.modelData.connected ? "\ue5ca" : "\ue5cc"
-                        color: device.modelData.connected ? ShellPalette.foreground : ShellPalette.foregroundMuted
+                        text: device.connected ? "\ue5ca" : "\ue5cc"
+                        color: device.connected ? ShellPalette.foreground : ShellPalette.foregroundMuted
                         font.family: Theme.font.symbols
                         font.pixelSize: Theme.icon.small
                     }
@@ -231,13 +240,13 @@ Item {
                     id: deviceArea
 
                     anchors.fill: parent
-                    enabled: !device.modelData.pairing && device.modelData.state !== BluetoothDeviceState.Connecting && device.modelData.state !== BluetoothDeviceState.Disconnecting
+                    enabled: !device.busy
                     hoverEnabled: true
                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: {
-                        if (device.modelData.connected)
+                        if (device.connected)
                             device.modelData.disconnect();
-                        else if (device.modelData.paired)
+                        else if (device.paired)
                             device.modelData.connect();
                         else
                             device.modelData.pair();

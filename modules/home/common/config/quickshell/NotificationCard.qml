@@ -14,23 +14,21 @@ Item {
     property bool showApplication: true
     property int bodyLineLimit: Theme.metrics.notificationBodyLineLimit
 
-    readonly property bool live: notification !== null
-
-    readonly property int tier: live ? NotificationPolicy.tier(notification) : NotificationPolicy.Tier.Active
+    readonly property int tier: notification ? NotificationPolicy.tier(notification) : NotificationPolicy.Tier.Active
     readonly property bool critical: tier === NotificationPolicy.Tier.Critical
     readonly property bool passive: tier === NotificationPolicy.Tier.Passive
-    readonly property var record: live ? NotificationService.record(notification) : null
+    readonly property var record: notification ? NotificationService.record(notification) : null
     readonly property bool unseen: record !== null && !record.seen && tier >= NotificationPolicy.Tier.Active
     readonly property int repeats: record !== null ? record.repeats : 1
-    readonly property string summary: live ? notification.summary : ""
-    readonly property string body: live ? notification.body : ""
-    readonly property string image: live ? notification.image : ""
-    readonly property string icon: live && notification.appIcon.length > 0 ? Quickshell.iconPath(notification.appIcon, true) : ""
-    readonly property string application: live ? NotificationService.applicationName(notification) : ""
-    readonly property string age: live ? NotificationService.relativeTime(notification, now) : ""
-    readonly property string code: live ? NotificationPolicy.code(notification) : ""
-    readonly property var actions: live ? NotificationService.buttonActions(notification) : []
-    readonly property bool activatable: live && NotificationService.activatable(notification)
+    readonly property string summary: notification ? notification.summary : ""
+    readonly property string body: notification ? notification.body : ""
+    readonly property string image: notification ? notification.image : ""
+    readonly property string icon: notification && notification.appIcon.length > 0 ? Quickshell.iconPath(notification.appIcon, true) : ""
+    readonly property string application: notification ? NotificationService.applicationName(notification) : ""
+    readonly property string age: notification ? NotificationService.relativeTime(notification, now) : ""
+    readonly property string code: notification ? NotificationPolicy.code(notification) : ""
+    readonly property var actions: notification ? NotificationService.buttonActions(notification) : []
+    readonly property bool activatable: notification ? NotificationService.activatable(notification) : false
 
     signal closeRequested
 

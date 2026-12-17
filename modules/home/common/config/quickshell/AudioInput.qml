@@ -143,7 +143,7 @@ ColumnLayout {
 
                 Text {
                     Layout.fillWidth: true
-                    text: input.modelData.description
+                    text: input.modelData ? input.modelData.description : ""
                     textFormat: Text.PlainText
                     color: ShellPalette.foreground
                     elide: Text.ElideRight
