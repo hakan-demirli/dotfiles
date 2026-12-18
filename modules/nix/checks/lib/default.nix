@@ -31,6 +31,7 @@
   intent = import ./intent.nix { inherit pkgs self; };
   inventory-eval = import ./inventory-eval.nix { inherit pkgs self lib; };
   installers = import ./installers.nix { inherit pkgs self; };
+  input-profiles = import ./input-profiles.nix { inherit pkgs self; };
   home-profile-policy = import ./home-profile-policy.nix {
     inherit
       inputs
