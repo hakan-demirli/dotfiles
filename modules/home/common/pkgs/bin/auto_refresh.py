@@ -28,6 +28,7 @@ POWER_SUPPLY_ROOT = Path(
 MONITOR_UPDATE_LOCK = RUNTIME_DIR / "hypr-monitor-update.lock"
 
 MODE_RE = re.compile(r"^(\d+)x(\d+)@([\d.]+)Hz$")
+BUILT_IN_CONNECTORS = ("eDP-", "DSI-", "LVDS-", "DPI-")
 RATE_TOLERANCE = 0.1
 POLICIES = ("auto", "min", "max")
 HYPRLAND_TRIGGERS = frozenset({"monitoradded", "configreloaded"})
@@ -75,7 +76,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--monitor",
-        help="Monitor connector to manage (defaults to the first eDP-* output).",
+        help="Monitor connector to manage "
+        "(defaults to the first eDP-*, DSI-*, LVDS-* or DPI-* output).",
     )
     parser.add_argument(
         "--min-rate",
@@ -199,13 +201,13 @@ def select_monitor(name: str | None) -> dict[str, Any]:
             (
                 item
                 for item in available
-                if str(item.get("name", "")).startswith("eDP-")
+                if str(item.get("name", "")).startswith(BUILT_IN_CONNECTORS)
             ),
             None,
         )
 
     if selected is None:
-        target = name or "an eDP-* output"
+        target = name or "a built-in display output"
         raise AutoRefreshError(f"could not find {target}")
     return selected
 
