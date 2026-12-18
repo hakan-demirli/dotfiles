@@ -10,7 +10,7 @@ let
     package: lib.getName package == "send-to-laptop"
   ) null self.homeConfigurations."user-0@headless".config.home.packages;
   sendPackage = self.packages.${pkgs.stdenv.hostPlatform.system}.send-to-laptop;
-  gtransfer = self + /modules/home/common/pkgs/bin/gtransfer.sh;
+  gtransfer = ../../../home/common/pkgs/bin/gtransfer.sh;
   mockFzf = pkgs.writeShellScriptBin "fzf" ''
     menu=$(cat)
     grep -qx laptop-1-inbox <<< "$menu"

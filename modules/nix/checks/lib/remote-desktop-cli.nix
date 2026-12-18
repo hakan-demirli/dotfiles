@@ -1,9 +1,6 @@
-{
-  pkgs,
-  self,
-}:
+{ pkgs }:
 let
-  cli = self + /modules/services/remotedesktop-cli.sh;
+  cli = ../../../services/remotedesktop-cli.sh;
   rdPackage = pkgs.runCommand "remote-desktop-cli" { } ''
     mkdir -p "$out/bin"
     install -m 0755 ${cli} "$out/bin/rd.sh"

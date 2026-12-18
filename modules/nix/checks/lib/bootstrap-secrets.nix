@@ -320,7 +320,7 @@ pkgs.runCommand "bootstrap-secrets-contract"
     ];
     failureCount = toString (lib.length failures);
     failureNames = lib.concatStringsSep "," failures;
-    passwordEnvelope = self + /secrets/bootstrap/password.yaml;
+    passwordEnvelope = ../../../../secrets/bootstrap/password.yaml;
     sopsYaml = self.lib.codegen.sopsYaml { inherit pkgs; };
     inherit expectedPasswordAccounts hostScopedKeys;
     passAsFile = [ "hostScopedKeys" ];

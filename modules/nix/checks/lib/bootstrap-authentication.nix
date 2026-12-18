@@ -7,7 +7,7 @@ let
   testKeys = import (inputs.infra-lib + "/modules/nix/checks/lib/fixtures/test-ed25519-keys.nix") {
     inherit pkgs;
   };
-  passwordFixture = self + /modules/nix/checks/fixtures/bootstrap-password.yaml;
+  passwordFixture = ../fixtures/bootstrap-password.yaml;
   ageIdentity = inputs.sops-nix + "/pkgs/sops-install-secrets/test-assets/age-keys.txt";
 
   testCluster = {

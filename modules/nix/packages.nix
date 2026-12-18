@@ -9,10 +9,14 @@
         kexecRootKeys
         ;
 
-      passwordBootstrapPubFile = inputs.self + "/secrets/bootstrap/password.age.pub";
-      tailscaleBootstrapPubFile = inputs.self + "/secrets/bootstrap/tailscale.age.pub";
-      passwordBootstrapIdentityFile = inputs.self + "/secrets/bootstrap/password.age.key.enc";
-      tailscaleBootstrapIdentityFile = inputs.self + "/secrets/bootstrap/tailscale.age.key.enc";
+      passwordBootstrapPubFile = ../../secrets/bootstrap/password.age.pub;
+      tailscaleBootstrapPubFile = ../../secrets/bootstrap/tailscale.age.pub;
+      passwordBootstrapIdentityFile = builtins.path {
+        path = ../../secrets/bootstrap/password.age.key.enc;
+      };
+      tailscaleBootstrapIdentityFile = builtins.path {
+        path = ../../secrets/bootstrap/tailscale.age.key.enc;
+      };
       passwordBootstrapRecipient = lib.removeSuffix "\n" (builtins.readFile passwordBootstrapPubFile);
       tailscaleBootstrapRecipient = lib.removeSuffix "\n" (builtins.readFile tailscaleBootstrapPubFile);
       sendToLaptop = pkgs.callPackage ../home/common/pkgs/nix/send-to-laptop.nix { };
@@ -190,7 +194,7 @@
         tailscaleIdentityFile = tailscaleBootstrapIdentityFile;
         tailscaleRecipient = tailscaleBootstrapRecipient;
       };
-      testIdentityFile = inputs.self + /modules/nix/checks/fixtures/bootstrap-age.key.enc;
+      testIdentityFile = builtins.path { path = ./checks/fixtures/bootstrap-age.key.enc; };
       testRecipient = "age1yt3tfqlfrwdwx0z0ynwplcr6qxcxfaqycuprpmy89nr83ltx74tqdpszlw";
       testBootstrapDeploy = mkBootstrapDeploy {
         name = "bootstrap-deploy-test";
@@ -314,11 +318,8 @@
 
         inventory-dump = pkgs.writeShellApplication {
           name = "inventory-dump";
-          runtimeInputs = [
-            pkgs.jq
-            pkgs.nix
-          ];
-          text = ''nix eval --json --no-warn-dirty "${inputs.self}#lib.inventory" | jq .'';
+          runtimeInputs = [ pkgs.jq ];
+          text = "jq . ${pkgs.writeText "inventory.json" (builtins.toJSON inputs.self.lib.inventory)}";
         };
       }
       // lib.optionalAttrs (lib.hasSuffix "-linux" system) {

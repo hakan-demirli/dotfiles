@@ -61,8 +61,8 @@
   fleet-home-upgrade = import ./fleet-home-upgrade.nix { inherit pkgs self inputs; };
   memory-policy = import ./memory-policy.nix { inherit pkgs self lib; };
   pegasus-library = import ./pegasus-library.nix { inherit pkgs self; };
-  remote-desktop-cli = import ./remote-desktop-cli.nix { inherit pkgs self; };
+  remote-desktop-cli = import ./remote-desktop-cli.nix { inherit pkgs; };
   rp6-power-profile = import ./rp6-power-profile.nix { inherit pkgs self; };
   sleep-report = import ./sleep-report.nix { inherit pkgs self; };
-  ssh-targets = import ./ssh-targets.nix { inherit pkgs self; };
+  ssh-targets = import ./ssh-targets.nix { inherit pkgs; };
 }

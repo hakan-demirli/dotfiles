@@ -6,6 +6,10 @@
 }:
 let
   cfg = config.services.wifiProfiles;
+  sopsFile = builtins.path {
+    path = cfg.sopsFile;
+    name = "wifi-networks.yaml";
+  };
 
   installProfiles = pkgs.writeShellApplication {
     name = "install-wifi-profiles";
@@ -21,7 +25,7 @@ let
       umask 077
 
       key_file=${lib.escapeShellArg cfg.keyFile}
-      sops_file=${lib.escapeShellArg cfg.sopsFile}
+      sops_file=${lib.escapeShellArg sopsFile}
       output_dir=${lib.escapeShellArg cfg.profilesDirectory}
 
       if [[ ! -s "$key_file" ]]; then
@@ -86,7 +90,7 @@ in
       wantedBy = [ "multi-user.target" ];
       requires = [ "NetworkManager.service" ];
       after = [ "NetworkManager.service" ];
-      restartTriggers = [ cfg.sopsFile ];
+      restartTriggers = [ sopsFile ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;

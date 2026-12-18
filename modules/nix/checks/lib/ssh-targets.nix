@@ -1,9 +1,6 @@
-{
-  pkgs,
-  self,
-}:
+{ pkgs }:
 let
-  sshTargets = self + /modules/home/common/pkgs/bin/ssh-targets.sh;
+  sshTargets = ../../../home/common/pkgs/bin/ssh-targets.sh;
   tailscaleStatus = pkgs.writeText "tailscale-status.json" (
     builtins.toJSON {
       Peer = {
