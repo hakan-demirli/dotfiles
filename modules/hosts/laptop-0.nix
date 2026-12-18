@@ -1,4 +1,5 @@
 {
+  config,
   pkgs,
   lib,
   inputs,
@@ -38,9 +39,11 @@
       "fs.inotify.max_queued_events" = "20480000";
       "kernel.perf_event_paranoid" = 1;
     };
-    kernelPackages = pkgs.linuxPackages_latest;
+    kernelPackages = pkgs.linuxPackages_6_18;
     supportedFilesystems = [ "ntfs" ];
   };
+
+  hardware.nvidia.package = lib.mkForce config.boot.kernelPackages.nvidiaPackages.legacy_580;
 
   fileSystems."/mnt/second" = {
     device = "/dev/disk/by-uuid/120CC7A90CC785E7";
