@@ -64,12 +64,10 @@ Rectangle {
         }
     }
 
-    MouseArea {
+    ActionArea {
         id: area
 
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.activated()
+        cornerRadius: root.radius
+        onActivated: root.activated()
     }
 }

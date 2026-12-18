@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
 Singleton {
     id: root
@@ -10,16 +11,34 @@ Singleton {
 
     property string recordingState: "idle"
     property string powerProfile: "unknown"
+    property bool powerProfileAvailable: false
+    property bool fanAvailable: false
     property int fanRpm: 0
+    property int temperature: 0
+    property var boardCommands: []
+    property string joystickLeds: ""
+    property var inputProfiles: []
+    property string inputProfile: ""
+    readonly property bool deviceAvailable: powerProfileAvailable || inputProfiles.length > 0 || boardCommands.includes("leds")
     property string refreshPolicy: "unknown"
     property int refreshRate: 0
     property int refreshMinRate: 0
     property int refreshMaxRate: 0
     property bool awake: false
+    property bool rotationLockAvailable: false
     property bool rotationLocked: false
+    property bool tabletLockAvailable: false
     property bool tabletLocked: false
+    property bool canSuspend: true
+    property bool canHibernate: false
     property bool polling: false
     property string queuedRecordingMode: ""
+
+    function logindAllows(text) {
+        const reply = parseJson(text);
+        const answer = Array.isArray(reply.data) ? reply.data[0] : "";
+        return answer === "yes" || answer === "challenge";
+    }
 
     function parseJson(text) {
         try {
@@ -30,7 +49,12 @@ Singleton {
     }
 
     function run(command) {
-        Quickshell.execDetached(command);
+        Quickshell.execDetached({
+            command: command,
+            environment: {
+                QT_SCALE_FACTOR: null
+            }
+        });
     }
 
     function toggleRecording(mode) {
@@ -54,6 +78,21 @@ Singleton {
 
     function setPowerProfile(profile) {
         run(["power-profile", profile]);
+    }
+
+    function setJoystickLeds(color) {
+        joystickLeds = color;
+        run(["power-profile", "leds", color]);
+    }
+
+    function setInputProfile(profile) {
+        inputProfile = profile;
+        run(["input-profile", "set", profile]);
+    }
+
+    function setChargeLimit(limit) {
+        chargeLimitProcess.command = ["power-profile", "charge-limit", limit];
+        chargeLimitProcess.running = true;
     }
 
     function setRefreshPolicy(policy) {
@@ -91,6 +130,12 @@ Singleton {
         }
     }
 
+    Process {
+        id: chargeLimitProcess
+
+        onExited: BatteryService.refresh()
+    }
+
     PollingCommand {
         id: recordingStatus
 
@@ -108,8 +153,12 @@ Singleton {
         active: root.polling
         onOutput: text => {
             const status = root.parseJson(text);
+            root.powerProfileAvailable = "profile" in status;
             root.powerProfile = status.profile || "unknown";
+            root.fanAvailable = typeof status.rpm === "number";
             root.fanRpm = status.rpm || 0;
+            root.temperature = status.temperature || 0;
+            root.boardCommands = status.commands || [];
         }
     }
 
@@ -129,6 +178,19 @@ Singleton {
     }
 
     PollingCommand {
+        id: inputProfileStatus
+
+        command: ["input-profile", "json"]
+        interval: 3000
+        active: root.polling
+        onOutput: text => {
+            const status = root.parseJson(text);
+            root.inputProfiles = status.profiles || [];
+            root.inputProfile = status.selected || "";
+        }
+    }
+
+    PollingCommand {
         id: awakeStatus
 
         command: [root.home + "/.local/bin/caffeinate-toggle.sh", "status"]
@@ -138,20 +200,42 @@ Singleton {
     }
 
     PollingCommand {
+        command: ["busctl", "--json=short", "call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "CanSuspend"]
+        interval: 10000
+        active: root.polling
+        onOutput: text => root.canSuspend = root.logindAllows(text)
+    }
+
+    PollingCommand {
+        command: ["busctl", "--json=short", "call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "CanHibernate"]
+        interval: 10000
+        active: root.polling
+        onOutput: text => root.canHibernate = root.logindAllows(text)
+    }
+
+    PollingCommand {
         id: rotationStatus
 
-        command: [root.home + "/.local/bin/rotation-lock-toggle.sh", "status"]
+        command: [root.home + "/.local/bin/rotation-lock-toggle.sh", "json"]
         interval: 3000
         active: root.polling
-        onOutput: text => root.rotationLocked = text.trim() === "true"
+        onOutput: text => {
+            const lock = root.parseJson(text);
+            root.rotationLockAvailable = lock.available === true;
+            root.rotationLocked = lock.locked === true;
+        }
     }
 
     PollingCommand {
         id: tabletStatus
 
-        command: [root.home + "/.local/bin/tablet-lock-toggle.sh", "status"]
+        command: [root.home + "/.local/bin/tablet-lock-toggle.sh", "json"]
         interval: 3000
         active: root.polling
-        onOutput: text => root.tabletLocked = text.trim() === "true"
+        onOutput: text => {
+            const lock = root.parseJson(text);
+            root.tabletLockAvailable = lock.available === true;
+            root.tabletLocked = lock.locked === true;
+        }
     }
 }

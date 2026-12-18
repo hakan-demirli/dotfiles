@@ -102,40 +102,44 @@ Item {
             }
         }
 
-        RowLayout {
+        Text {
             Layout.fillWidth: true
-
-            Text {
-                Layout.fillWidth: true
-                text: "Performance"
-                color: ShellPalette.foreground
-                font.family: Theme.font.plain
-                font.pixelSize: Theme.font.titleSmallSize
-                font.weight: Theme.font.titleSmallWeight
-            }
-
-            Text {
-                text: SystemActions.fanRpm > 0 ? `${SystemActions.fanRpm} RPM` : "Fan idle"
-                color: ShellPalette.foregroundMuted
-                font.family: Theme.font.mono
-                font.pixelSize: Theme.font.bodySmallSize
-            }
+            visible: SystemActions.boardCommands.includes("charge-limit") && BatteryService.chargeLimit > 0
+            text: "Charge limit"
+            color: ShellPalette.foreground
+            font.family: Theme.font.plain
+            font.pixelSize: Theme.font.titleSmallSize
+            font.weight: Theme.font.titleSmallWeight
         }
 
         RowLayout {
             Layout.fillWidth: true
+            visible: SystemActions.boardCommands.includes("charge-limit") && BatteryService.chargeLimit > 0
             spacing: Theme.space.small
 
             Repeater {
-                model: ["turbo", "balanced", "silent"]
+                model: [
+                    {
+                        name: "80%",
+                        limit: 80
+                    },
+                    {
+                        name: "90%",
+                        limit: 90
+                    },
+                    {
+                        name: "Off",
+                        limit: 100
+                    }
+                ]
 
                 ChoiceButton {
-                    required property string modelData
+                    required property var modelData
 
                     Layout.fillWidth: true
-                    text: modelData.charAt(0).toUpperCase() + modelData.slice(1)
-                    checked: SystemActions.powerProfile === modelData
-                    onActivated: SystemActions.setPowerProfile(modelData)
+                    text: modelData.name
+                    checked: BatteryService.chargeLimit === modelData.limit
+                    onActivated: SystemActions.setChargeLimit(String(modelData.limit))
                 }
             }
         }

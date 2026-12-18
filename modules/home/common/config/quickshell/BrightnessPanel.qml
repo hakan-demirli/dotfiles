@@ -149,6 +149,7 @@ Item {
 
         Rectangle {
             Layout.fillWidth: true
+            visible: SystemActions.tabletLockAvailable
             implicitHeight: Theme.metrics.controlRowHeight
             radius: Theme.shape.large
             color: ShellPalette.surface

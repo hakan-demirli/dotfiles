@@ -42,11 +42,10 @@ Item {
         border.color: root.critical ? Theme.palette.m3error : ShellPalette.indicator
     }
 
-    MouseArea {
-        anchors.fill: parent
+    ActionArea {
         enabled: root.activatable
-        cursorShape: Qt.PointingHandCursor
-        onClicked: NotificationService.activate(root.notification)
+        cornerRadius: Theme.shape.large
+        onActivated: NotificationService.activate(root.notification)
     }
 
     RowLayout {
@@ -171,7 +170,7 @@ Item {
                 maximumLineCount: root.bodyLineLimit
                 font.family: Theme.font.plain
                 font.pixelSize: Theme.font.bodyMediumSize
-                onLinkActivated: link => Quickshell.execDetached(["xdg-open", link])
+                onLinkActivated: link => SystemActions.run(["xdg-open", link])
             }
 
             RowLayout {

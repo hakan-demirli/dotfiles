@@ -155,6 +155,8 @@ Item {
         ListView {
             id: deviceList
 
+            keyNavigationEnabled: false
+
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.adapter && root.adapter.enabled && count > 0
@@ -236,14 +238,12 @@ Item {
                     }
                 }
 
-                MouseArea {
+                ActionArea {
                     id: deviceArea
 
-                    anchors.fill: parent
                     enabled: !device.busy
-                    hoverEnabled: true
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: {
+                    cornerRadius: device.radius
+                    onActivated: {
                         if (device.connected)
                             device.modelData.disconnect();
                         else if (device.paired)

@@ -45,10 +45,8 @@ Rectangle {
         }
     }
 
-    MouseArea {
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.toggled(!root.checked)
+    ActionArea {
+        cornerRadius: root.radius
+        onActivated: root.toggled(!root.checked)
     }
 }

@@ -4,6 +4,7 @@ launcher = "pkill tofi || tofi-drun --drun-launch=true"
 filemanager = "yazi_cd_desktop.sh"
 editor = "hx"
 locker = "loginctl lock-session"
+shellScale = 1
 
 hl.on("hyprland.start", function()
   hl.exec_cmd("xremap ~/.config/xremap/config.yml")
@@ -11,7 +12,7 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("swayosd-server")
   hl.exec_cmd("nm-applet --indicator")
   hl.exec_cmd("blueman-applet")
-  hl.exec_cmd("qs -n")
+  hl.exec_cmd("QT_SCALE_FACTOR=" .. shellScale .. " qs -n")
   hl.exec_cmd("awww-daemon")
   hl.exec_cmd("gtk-applet-script-menu")
   hl.exec_cmd("sh -c 'mkdir -p ~/.local/state && exec auto_refresh >>~/.local/state/auto_refresh.log 2>&1'")

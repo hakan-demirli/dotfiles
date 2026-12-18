@@ -24,13 +24,10 @@ Rectangle {
         font.weight: Theme.font.labelMediumWeight
     }
 
-    MouseArea {
+    ActionArea {
         id: area
 
-        anchors.fill: parent
-        enabled: root.enabled
-        hoverEnabled: true
-        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: root.activated()
+        cornerRadius: root.radius
+        onActivated: root.activated()
     }
 }

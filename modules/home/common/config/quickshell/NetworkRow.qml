@@ -35,13 +35,11 @@ Item {
         }
     }
 
-    MouseArea {
+    ActionArea {
         id: area
 
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: {
+        cornerRadius: Theme.shape.large
+        onActivated: {
             if (root.connected)
                 NetworkService.disconnectNetwork(root.network);
             else if (root.passwordRequired)

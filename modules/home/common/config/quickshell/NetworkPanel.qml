@@ -264,6 +264,8 @@ Item {
             ListView {
                 id: networkList
 
+                keyNavigationEnabled: false
+
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: NetworkService.wifiAvailable && count > 0
@@ -342,11 +344,10 @@ Item {
                     font.family: Theme.font.symbols
                     font.pixelSize: Theme.icon.small
 
-                    MouseArea {
-                        anchors.fill: parent
+                    ActionArea {
                         anchors.margins: -Theme.space.medium
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.passwordVisible = !root.passwordVisible
+                        cornerRadius: Theme.shape.full
+                        onActivated: root.passwordVisible = !root.passwordVisible
                     }
                 }
             }
@@ -378,11 +379,10 @@ Item {
                     font.weight: Theme.font.labelLargeWeight
                 }
 
-                MouseArea {
-                    anchors.fill: parent
+                ActionArea {
                     enabled: root.password.length >= 8 && root.selectedNetwork && NetworkService.connectingNetwork !== root.selectedNetwork
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: root.connectPending()
+                    cornerRadius: parent.radius
+                    onActivated: root.connectPending()
                 }
             }
 

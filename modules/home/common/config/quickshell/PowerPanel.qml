@@ -94,6 +94,7 @@ Item {
 
         ControlTile {
             Layout.fillWidth: true
+            visible: SystemActions.canSuspend
             icon: "\ue1a6"
             title: "Suspend"
             onActivated: root.pendingAction = "suspend"
@@ -101,6 +102,7 @@ Item {
 
         ControlTile {
             Layout.fillWidth: true
+            visible: SystemActions.canHibernate
             icon: "\ue897"
             title: "Hibernate"
             onActivated: root.pendingAction = "hibernate"

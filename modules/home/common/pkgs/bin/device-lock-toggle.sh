@@ -3,7 +3,7 @@ set -euo pipefail
 
 MODE=${1:-}
 if [[ -z $MODE ]]; then
-  echo "Usage: ${0##*/} {rotation|tablet} [toggle|on|off|status|swaync|true|false]" >&2
+  echo "Usage: ${0##*/} {rotation|tablet} [toggle|on|off|status|json|swaync|true|false]" >&2
   exit 2
 fi
 shift
@@ -105,6 +105,13 @@ status() {
   fi
 }
 
+json() {
+  local available=false locked=false
+  watcher_running && available=true
+  [[ $(read_state) == on ]] && locked=true
+  printf '{"available":%s,"locked":%s}\n' "$available" "$locked"
+}
+
 from_toggle_state() {
   case "${SWAYNC_TOGGLE_STATE:-}" in
     true | TRUE | 1) lock_on ;;
@@ -124,9 +131,10 @@ case "${1:-toggle}" in
   on | lock) lock_on ;;
   off | unlock) lock_off ;;
   status) status ;;
+  json) json ;;
   toggle) toggle ;;
   *)
-    printf 'Usage: %s [toggle|on|off|status|swaync|true|false]\n' "$0" >&2
+    printf 'Usage: %s [toggle|on|off|status|json|swaync|true|false]\n' "$0" >&2
     exit 2
     ;;
 esac

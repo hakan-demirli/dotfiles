@@ -67,14 +67,12 @@ ColumnLayout {
                     font.pixelSize: Theme.icon.medium
                 }
 
-                MouseArea {
+                ActionArea {
                     id: muteArea
 
-                    anchors.fill: parent
                     enabled: root.available
-                    hoverEnabled: true
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: root.source.audio.muted = !root.source.audio.muted
+                    cornerRadius: parent.radius
+                    onActivated: root.source.audio.muted = !root.source.audio.muted
                 }
             }
 
@@ -110,6 +108,8 @@ ColumnLayout {
 
     ListView {
         id: inputList
+
+        keyNavigationEnabled: false
 
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -161,13 +161,11 @@ ColumnLayout {
                 }
             }
 
-            MouseArea {
+            ActionArea {
                 id: inputArea
 
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: Pipewire.preferredDefaultAudioSource = input.modelData
+                cornerRadius: input.radius
+                onActivated: Pipewire.preferredDefaultAudioSource = input.modelData
             }
         }
     }

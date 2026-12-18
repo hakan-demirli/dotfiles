@@ -21,6 +21,7 @@ Singleton {
     readonly property int amountFull: readInteger(`${quantity}_FULL`)
     readonly property int amountFullDesign: readInteger(`${quantity}_FULL_DESIGN`)
     readonly property int health: amountFull > 0 && amountFullDesign > 0 ? Math.round(amountFull * 100 / amountFullDesign) : -1
+    readonly property int chargeLimit: "CHARGE_CONTROL_END_THRESHOLD" in supply ? readInteger("CHARGE_CONTROL_END_THRESHOLD") : -1
 
     readonly property int remainingMinutes: rate > 0 && (status === "Charging" || status === "Discharging") ? Math.round((status === "Charging" ? Math.max(0, amountFull - amount) : amount) * 60 / rate) : -1
     readonly property string remainingTime: remainingMinutes >= 0 ? formatDuration(remainingMinutes) : ""
@@ -41,6 +42,10 @@ Singleton {
         const names = text.trim().split("\n").map(line => line.split("/")[0]).filter(name => name.length > 0 && !name.startsWith("hid-"));
         names.sort();
         return names[0] || "";
+    }
+
+    function refresh() {
+        ueventFile.reload();
     }
 
     function readInteger(key) {

@@ -111,7 +111,7 @@ Singleton {
     function copyCode(notification) {
         const value = NotificationPolicy.code(notification);
         if (value.length > 0)
-            Quickshell.execDetached(["wl-copy", "--", value]);
+            SystemActions.run(["wl-copy", "--", value]);
     }
 
     function defaultAction(notification) {
@@ -135,7 +135,7 @@ Singleton {
 
         const url = NotificationPolicy.url(notification);
         if (url.length > 0) {
-            Quickshell.execDetached(["xdg-open", url]);
+            SystemActions.run(["xdg-open", url]);
             root.dismiss(notification);
         }
     }
@@ -241,7 +241,7 @@ Singleton {
         root.overflow = overflow;
 
         if (sound.length > 0)
-            Quickshell.execDetached(["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-af", "volume=2.0", sound]);
+            SystemActions.run(["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-af", "volume=2.0", sound]);
     }
 
     function show(notification) {

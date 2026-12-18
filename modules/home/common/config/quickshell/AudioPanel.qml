@@ -149,14 +149,12 @@ Item {
                             font.pixelSize: Theme.icon.medium
                         }
 
-                        MouseArea {
+                        ActionArea {
                             id: muteArea
 
-                            anchors.fill: parent
                             enabled: root.available
-                            hoverEnabled: true
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: root.sink.audio.muted = !root.sink.audio.muted
+                            cornerRadius: parent.radius
+                            onActivated: root.sink.audio.muted = !root.sink.audio.muted
                         }
                     }
 
@@ -198,6 +196,8 @@ Item {
 
             ListView {
                 id: outputList
+
+                keyNavigationEnabled: false
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -249,13 +249,11 @@ Item {
                         }
                     }
 
-                    MouseArea {
+                    ActionArea {
                         id: outputArea
 
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: Pipewire.preferredDefaultAudioSink = output.modelData
+                        cornerRadius: output.radius
+                        onActivated: Pipewire.preferredDefaultAudioSink = output.modelData
                     }
                 }
             }

@@ -8,9 +8,24 @@ ShellRoot {
 
     property string activeMenu: ""
     property bool barVisible: true
+    property bool navigating: false
 
     function toggleMenu(menu) {
         activeMenu = activeMenu === menu ? "" : menu;
+    }
+
+    function navigate(menu) {
+        if (activeMenu.length > 0) {
+            activeMenu = "";
+            return;
+        }
+        navigating = true;
+        activeMenu = menu;
+    }
+
+    onActiveMenuChanged: {
+        if (activeMenu.length === 0)
+            navigating = false;
     }
 
     PanelWindow {
@@ -84,7 +99,7 @@ ShellRoot {
         focusable: true
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "quickshell-menu"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: shell.navigating ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
 
         onVisibleChanged: {
             if (!visible)
@@ -104,6 +119,7 @@ ShellRoot {
             width: implicitWidth
             height: Math.min(implicitHeight, parent.height)
             menu: shell.activeMenu
+            navigating: shell.navigating
             onRequestClose: shell.activeMenu = ""
             onRequestMenu: menu => shell.activeMenu = menu
         }
@@ -113,6 +129,11 @@ ShellRoot {
         target: SystemActions
         property: "polling"
         value: menuWindow.visible
+    }
+
+    Process {
+        command: ["input-profile", "hold", "navigate"]
+        running: shell.navigating && menuWindow.visible && SystemActions.inputProfiles.length > 0
     }
 
     PanelWindow {
@@ -255,6 +276,10 @@ ShellRoot {
 
         function menu(name: string): void {
             shell.toggleMenu(name);
+        }
+
+        function navigate(name: string): void {
+            shell.navigate(name);
         }
 
         function close(): void {

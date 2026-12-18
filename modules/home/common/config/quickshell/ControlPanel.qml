@@ -73,6 +73,7 @@ Item {
 
             QuickToggle {
                 Layout.fillWidth: true
+                visible: SystemActions.rotationLockAvailable
                 icon: SystemActions.rotationLocked ? "\ue1c0" : "\ue1c1"
                 checked: SystemActions.rotationLocked
                 tooltip: SystemActions.rotationLocked ? "Rotation: locked" : "Rotation: auto"
@@ -147,10 +148,24 @@ Item {
 
             ControlTile {
                 Layout.fillWidth: true
+                visible: BatteryService.available
                 icon: BatteryService.charging ? "\ue1a3" : "\ue1a4"
                 title: "Battery"
                 subtitle: BatteryService.percentage >= 0 ? `${BatteryService.percentage}% - ${BatteryService.detail}` : "Unavailable"
                 onActivated: root.requestMenu("battery")
+            }
+
+            ControlTile {
+                Layout.fillWidth: true
+                visible: SystemActions.deviceAvailable
+                icon: "\ue429"
+                title: "Device"
+                subtitle: {
+                    const profile = SystemActions.powerProfileAvailable ? SystemActions.powerProfile.charAt(0).toUpperCase() + SystemActions.powerProfile.slice(1) : "";
+                    const temperature = SystemActions.temperature > 0 ? `${SystemActions.temperature} °C` : "";
+                    return [profile, temperature].filter(part => part.length > 0).join(" - ") || "Controls";
+                }
+                onActivated: root.requestMenu("device")
             }
 
             ControlTile {

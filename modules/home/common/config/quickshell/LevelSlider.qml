@@ -9,6 +9,10 @@ Item {
 
     readonly property real boundedValue: Math.max(0, Math.min(1, value))
 
+    activeFocusOnTab: root.enabled
+    Keys.onLeftPressed: root.moved(Math.max(0, root.boundedValue - 0.05))
+    Keys.onRightPressed: root.moved(Math.min(1, root.boundedValue + 0.05))
+
     implicitHeight: Theme.metrics.sliderHeight
 
     Rectangle {
@@ -40,6 +44,10 @@ Item {
         color: ShellPalette.foreground
         border.width: Theme.metrics.focusStroke
         border.color: ShellPalette.indicator
+    }
+
+    FocusRing {
+        cornerRadius: Theme.shape.full
     }
 
     MouseArea {

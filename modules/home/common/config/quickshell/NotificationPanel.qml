@@ -116,6 +116,8 @@ Item {
         ListView {
             id: groupList
 
+            keyNavigationEnabled: false
+
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: count > 0

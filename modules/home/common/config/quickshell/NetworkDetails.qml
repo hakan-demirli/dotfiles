@@ -200,6 +200,8 @@ ColumnLayout {
         ListView {
             id: detailList
 
+            keyNavigationEnabled: false
+
             anchors.fill: parent
             anchors.margins: Theme.space.small
             clip: true
@@ -258,10 +260,9 @@ ColumnLayout {
             font.weight: Theme.font.labelLargeWeight
         }
 
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.shareRequested()
+        ActionArea {
+            cornerRadius: parent.radius
+            onActivated: root.shareRequested()
         }
     }
 }
