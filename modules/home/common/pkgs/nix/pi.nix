@@ -31,18 +31,18 @@ let
     chmod -R u+w $out
     cp ${models} $out/models.json
   '';
-  pi = pkgs.symlinkJoin {
-    name = "pi-coding-agent-${pkgs.pi-coding-agent.version}";
-    inherit (pkgs.pi-coding-agent) meta;
-    paths = [ pkgs.pi-coding-agent ];
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    postBuild = ''
-      wrapProgram $out/bin/pi \
-        --set-default PI_CODING_AGENT_DIR ${lib.escapeShellArg cfg.configDir} \
-        --set-default PI_WEB_ACCESS_CACHE_ROOT ${lib.escapeShellArg cacheDir} \
-        --suffix PATH : ${lib.makeBinPath [ pkgs.nodejs ]}
-    '';
-  };
+  pi =
+    pkgs.runCommand "pi-coding-agent-${pkgs.pi-coding-agent.version}"
+      {
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        inherit (pkgs.pi-coding-agent) meta;
+      }
+      ''
+        makeWrapper ${lib.getExe pkgs.pi-coding-agent} $out/bin/pi \
+          --set-default PI_CODING_AGENT_DIR ${lib.escapeShellArg cfg.configDir} \
+          --set-default PI_WEB_ACCESS_CACHE_ROOT ${lib.escapeShellArg cacheDir} \
+          --suffix PATH : ${lib.makeBinPath [ pkgs.nodejs ]}
+      '';
 in
 {
   home = {
