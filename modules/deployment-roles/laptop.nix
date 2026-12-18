@@ -14,6 +14,8 @@ in
 
     openssh.settings.PermitRootLogin = lib.mkForce "no";
 
+    speechd.enable = false;
+
     pipewire.wireplumber.extraConfig."10-bluetooth-policy" = {
       "wireplumber.settings" = {
         "bluetooth.autoswitch-to-headset-profile" = false;
