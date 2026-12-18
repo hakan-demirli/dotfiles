@@ -41,6 +41,7 @@ let
     in
     if
       lib.any (role: lib.elem role deploymentRoles) [
+        "handheld"
         "laptop"
         "shared-server"
       ]

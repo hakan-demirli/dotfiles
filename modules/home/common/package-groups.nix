@@ -124,10 +124,8 @@ rec {
       transmission_4-qt
       ttf-wps-fonts
       udiskie
-      umu-launcher
       wayscriber
       winetricks
-      wineWow64Packages.wayland
       wl-clipboard
       wttrbar
       xdg-terminal-exec
@@ -135,6 +133,10 @@ rec {
       xwayland-satellite
       (pickNur "youtube-sync")
       (pickNur "gtk-applet")
+    ]
+    ++ lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
+      umu-launcher
+      wineWow64Packages.wayland
       (pickNur "umu-fzf")
     ];
 

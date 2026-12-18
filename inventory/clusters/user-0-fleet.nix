@@ -44,6 +44,7 @@
 
   members = {
     hosts = [
+      "handheld-0"
       "laptop-0"
       "laptop-1"
       "server-dev-1"

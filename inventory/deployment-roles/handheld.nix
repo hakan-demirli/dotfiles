@@ -1,0 +1,28 @@
+{
+  id = "handheld";
+  description = "Handheld game console (battery, touch and gamepad, tailnet-attached)";
+  kind = "nixos";
+  modules = [
+    "infra:system/base"
+    "infra:system/laptop-base"
+    "infra:system/fonts"
+    "infra:system/locale"
+    "infra:system/sound"
+    "infra:system/bluetooth"
+    "infra:system/polkit"
+    "infra:system/gnupg"
+    "infra:system/automount"
+    "self:system/nix-settings"
+    "self:services/journal-labels"
+    "self:services/vector-offline-buffer"
+    "self:services/sleep-report"
+    "self:system/user-managed-home"
+    "self:system/fleet-deploy"
+    "infra:services/desktop/hyprland"
+    "infra:services/tailscale"
+    "self:services/sops"
+    "self:services/input-profiles"
+    "infra:system/x86-emulation"
+    "self:deployment-roles/handheld"
+  ];
+}

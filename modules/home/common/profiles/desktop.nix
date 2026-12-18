@@ -26,7 +26,12 @@ in
     ../pkgs/nix/nwg-displays.nix
     ../pkgs/nix/screen-record.nix
   ]
-  ++ lib.optional ((facts.location.kind or null) == "laptop") ../pkgs/nix/low_battery_notify.nix;
+  ++ lib.optional ((facts.location.kind or null) == "laptop") ../pkgs/nix/low_battery_notify.nix
+  ++ lib.optionals (lib.elem "handheld" (facts.deploymentRoles or [ ])) [
+    ../pkgs/nix/gamepad_idle_inhibit.nix
+    ../pkgs/nix/input_profile.nix
+    ../pkgs/nix/pegasus.nix
+  ];
 
   home = {
     pointerCursor = {

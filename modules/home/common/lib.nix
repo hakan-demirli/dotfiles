@@ -98,7 +98,12 @@ let
             (_: host: {
               inherit host;
               profile =
-                if lib.elem "laptop" host.deployment_roles then
+                if
+                  lib.any (role: lib.elem role host.deployment_roles) [
+                    "handheld"
+                    "laptop"
+                  ]
+                then
                   "desktop"
                 else if host.location.kind == "cloud-vm" then
                   "headless-minimal"
