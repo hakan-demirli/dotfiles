@@ -1,6 +1,7 @@
-_: {
+{ lib, ... }:
+{
   perSystem =
-    { pkgs, ... }:
+    { config, pkgs, ... }:
     {
       devShells.default = pkgs.mkShellNoCC {
         packages = with pkgs; [
@@ -25,5 +26,7 @@ _: {
           gitMinimal
         ];
       };
+
+      checks = lib.mapAttrs' (name: lib.nameValuePair "devshell-${name}") config.devShells;
     };
 }
