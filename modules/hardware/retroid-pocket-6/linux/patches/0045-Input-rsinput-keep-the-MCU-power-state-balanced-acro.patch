@@ -1,0 +1,188 @@
+From f6defff0b9aedfccaf20c8c3f229657127098da4 Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 01:06:32 +0100
+Subject: [PATCH 45/56] Input: rsinput - keep the MCU power state balanced
+ across system sleep
+
+The MCU supply and the UART are released at suspend and taken again at
+resume. When the resume fails part way, the supply or the port stays in
+a state that the next suspend or remove does not expect: remove then
+disables the supply a second time or closes a port that is not open.
+
+Track whether the MCU is powered. Undo a partial power-on in resume,
+and power off at suspend and at remove only an MCU that is powered. The
+result of serdev_device_set_baudrate() is the new speed, not an error,
+so it is no longer checked as one.
+
+Port: this driver already drops the MCU supply at suspend, so the port
+keeps only the state tracking, and extends it to the UART.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/1007-input-rsinput-drop-the-mcu-supply-across-system-sleep.patch
+---
+ drivers/input/joystick/rsinput.c | 101 +++++++++++++++++--------------
+ 1 file changed, 56 insertions(+), 45 deletions(-)
+
+diff --git a/drivers/input/joystick/rsinput.c b/drivers/input/joystick/rsinput.c
+index e9871a747e..b796f2c102 100644
+--- a/drivers/input/joystick/rsinput.c
++++ b/drivers/input/joystick/rsinput.c
+@@ -56,6 +56,7 @@ struct rsinput_driver {
+     struct serdev_device *serdev;
+     struct input_dev *input;
+ 	struct regulator *vdd;
++	bool powered;
+     struct gpio_desc *boot_gpio;
+     struct gpio_desc *enable_gpio;
+     struct gpio_desc *reset_gpio;
+@@ -389,6 +390,7 @@ static int rsinput_probe(struct serdev_device *serdev) {
+         return dev_err_probe(&serdev->dev, error, "Unable to open UART device\n");
+ 
+     drv->serdev = serdev;
++	drv->powered = true;
+     drv->sequence_number = 0;
+     
+     serdev_device_set_drvdata(serdev, drv);
+@@ -455,70 +457,84 @@ static int rsinput_probe(struct serdev_device *serdev) {
+     return 0;
+ }
+ 
+-static int rsinput_suspend(struct device *dev)
++static void rsinput_quiesce(struct rsinput_driver *drv)
+ {
+-	struct serdev_device *serdev = to_serdev_device(dev);
+-	struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
+-
+-	/*
+-	 * The MCU sends reports all the time. Stop it before the UART
+-	 * closes, so that no frame arrives while the port shuts down.
+-	 */
+ 	if (drv->enable_gpio)
+ 		gpiod_set_value_cansleep(drv->enable_gpio, 0);
+ 
+ 	if (drv->reset_gpio)
+ 		gpiod_set_value_cansleep(drv->reset_gpio, 0);
++}
+ 
+-	serdev_device_close(serdev);
++static void rsinput_power_off(struct rsinput_driver *drv)
++{
++	/*
++	 * The MCU sends reports all the time. Stop it before the UART
++	 * closes, so that no frame arrives while the port shuts down.
++	 */
++	rsinput_quiesce(drv);
++	serdev_device_close(drv->serdev);
+ 	regulator_disable(drv->vdd);
++	drv->powered = false;
++}
++
++static int rsinput_suspend(struct device *dev)
++{
++	struct serdev_device *serdev = to_serdev_device(dev);
++	struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
++
++	if (drv->powered)
++		rsinput_power_off(drv);
+ 
+ 	return 0;
+ }
+ 
+ static int rsinput_resume(struct device *dev)
+ {
+-    struct serdev_device *serdev = to_serdev_device(dev);
+-    struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
+-    int error;
++	struct serdev_device *serdev = to_serdev_device(dev);
++	struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
++	int error;
+ 
+-    error = regulator_enable(drv->vdd);
+-	if (error < 0) {
++	error = regulator_enable(drv->vdd);
++	if (error) {
++		dev_err(dev, "Failed to enable the MCU supply: %d\n", error);
+ 		return error;
+ 	}
+ 
+-    if (drv->reset_gpio)
+-        gpiod_set_value_cansleep(drv->reset_gpio, 0);
+-
+-    if (drv->enable_gpio)
+-        gpiod_set_value_cansleep(drv->enable_gpio, 1);
++	if (drv->reset_gpio)
++		gpiod_set_value_cansleep(drv->reset_gpio, 0);
+ 
+-    if (drv->reset_gpio)
+-        gpiod_set_value_cansleep(drv->reset_gpio, 1);
++	if (drv->enable_gpio)
++		gpiod_set_value_cansleep(drv->enable_gpio, 1);
+ 
+-    msleep(50);
++	if (drv->reset_gpio)
++		gpiod_set_value_cansleep(drv->reset_gpio, 1);
+ 
+-    error = serdev_device_open(serdev);
+-    if (error)
+-        return dev_err_probe(dev, error, "Failed to reopen UART on resume\n");
++	msleep(50);
+ 
+-    error = serdev_device_set_baudrate(serdev, 115200);
+-    if (error < 0)
+-        return dev_err_probe(dev, error, "Failed to restore baud rate on resume\n");
++	error = serdev_device_open(serdev);
++	if (error) {
++		dev_err(dev, "Failed to reopen UART on resume: %d\n", error);
++		rsinput_quiesce(drv);
++		regulator_disable(drv->vdd);
++		return error;
++	}
++	drv->powered = true;
+ 
+-    serdev_device_set_flow_control(serdev, false);
++	serdev_device_set_baudrate(serdev, 115200);
++	serdev_device_set_flow_control(serdev, false);
+ 
+-    drv->resume_time = ktime_get();
+-    drv->resuming = true;
+-    drv->sequence_number = 0;
++	drv->resume_time = ktime_get();
++	drv->resuming = true;
++	drv->sequence_number = 0;
+ 
+-    error = rsinput_init_commands(drv);
+-    if (error < 0) {
+-        serdev_device_close(serdev);
+-        return error;
+-    }
++	error = rsinput_init_commands(drv);
++	if (error < 0) {
++		rsinput_power_off(drv);
++		return error;
++	}
+ 
+-    return 0;
++	return 0;
+ }
+ 
+ static DEFINE_SIMPLE_DEV_PM_OPS(rsinput_pm_ops, rsinput_suspend, rsinput_resume);
+@@ -527,15 +543,10 @@ static void rsinput_remove(struct serdev_device *serdev)
+ {
+ 	struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
+ 
+-	if (drv->enable_gpio)
+-		gpiod_set_value_cansleep(drv->enable_gpio, 0);
++	if (drv->powered)
++		rsinput_power_off(drv);
+ 
+-	if (drv->reset_gpio)
+-		gpiod_set_value_cansleep(drv->reset_gpio, 0);
+-
+-	serdev_device_close(serdev);
+ 	input_unregister_device(drv->input);
+-	regulator_disable(drv->vdd);
+ }
+ 
+ static const struct of_device_id rsinput_of_match[] = {
+-- 
+2.56.1
+

@@ -1,0 +1,141 @@
+From b9351173517549b7ef24b1f5e5f68ec8ebe1ca10 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Fri, 18 Dec 2026 00:41:34 +0100
+Subject: [PATCH 19/19] drm/panel: visionox-vtdr6130: Add the 60 Hz mode of the
+ Retroid Pocket 6 panel
+
+The panel runs at 60 or 120 Hz, as the vendor kernel describes it. The
+0x6c register selects the entry of the 0xb1 frame length table, which
+already holds both rates.
+
+Report both modes and select the entry from the mode of the CRTC when
+the panel is turned on. The 60 Hz mode keeps the pixel clock and makes
+the vertical back porch longer, so the DSI link and DSC settings do not
+change.
+---
+ .../gpu/drm/panel/panel-visionox-vtdr6130.c   | 65 ++++++++++++++++---
+ 1 file changed, 55 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130.c b/drivers/gpu/drm/panel/panel-visionox-vtdr6130.c
+index d0db128cda..73d05e51fe 100644
+--- a/drivers/gpu/drm/panel/panel-visionox-vtdr6130.c
++++ b/drivers/gpu/drm/panel/panel-visionox-vtdr6130.c
+@@ -10,6 +10,8 @@
+ 
+ #include <drm/display/drm_dsc.h>
+ #include <drm/display/drm_dsc_helper.h>
++#include <drm/drm_connector.h>
++#include <drm/drm_crtc.h>
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_of.h>
+ #include <drm/drm_modes.h>
+@@ -20,6 +22,7 @@
+ struct visionox_vtdr6130 {
+ 	struct drm_panel panel;
+ 	struct mipi_dsi_device *dsi;
++	struct drm_connector *connector;
+ 	struct gpio_desc *reset_gpio;
+ 	struct regulator_bulk_data *supplies;
+ 	enum drm_panel_orientation orientation;
+@@ -60,11 +63,33 @@ static void visionox_vtdr6130_reset(struct visionox_vtdr6130 *ctx)
+ 	usleep_range(10000, 11000);
+ }
+ 
++static unsigned int visionox_vtdr6130_get_current_mode(struct visionox_vtdr6130 *ctx)
++{
++	struct drm_connector *connector = ctx->connector;
++	struct drm_crtc_state *crtc_state;
++	unsigned int i;
++
++	if (!connector || !connector->state || !connector->state->crtc)
++		return 0;
++
++	crtc_state = connector->state->crtc->state;
++
++	for (i = 0; i < ctx->desc->num_modes; i++) {
++		if (drm_mode_match(&crtc_state->mode, &ctx->desc->modes[i],
++				   DRM_MODE_MATCH_TIMINGS | DRM_MODE_MATCH_CLOCK))
++			return i;
++	}
++
++	return 0;
++}
++
+ static int retroidpocket_rp6_on(struct visionox_vtdr6130 *ctx)
+ {
+ 	struct mipi_dsi_device *dsi = ctx->dsi;
+ 	struct mipi_dsi_multi_context dsi_ctx = { .dsi = dsi };
+ 	struct drm_dsc_picture_parameter_set pps;
++	/* The modes are in the order of the 0xb1 frame length table */
++	u8 rate[] = { 0x6c, visionox_vtdr6130_get_current_mode(ctx) };
+ 
+ 	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
+ 
+@@ -76,7 +101,7 @@ static int retroidpocket_rp6_on(struct visionox_vtdr6130 *ctx)
+ 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x6f, 0x02);
+ 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_SET_ADDRESS_MODE, 0x02);
+ 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x59, 0x00);
+-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x6c, 0x00);
++	mipi_dsi_dcs_write_buffer_multi(&dsi_ctx, rate, ARRAY_SIZE(rate));
+ 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x6d, 0x00);
+ 
+ 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0x70, 0x11, 0x00, 0x00, 0x89,
+@@ -290,6 +315,19 @@ static const struct drm_display_mode retroidpocket_rp6_modes[] = {
+ 		.width_mm = 69,
+ 		.height_mm = 122,
+ 	},
++	{
++		.clock = (1080 + 22 + 2 + 16) * (1920 + 16 + 2 + 1978) * 60 / 1000,
++		.hdisplay = 1080,
++		.hsync_start = 1080 + 22,
++		.hsync_end = 1080 + 22 + 2,
++		.htotal = 1080 + 22 + 2 + 16,
++		.vdisplay = 1920,
++		.vsync_start = 1920 + 16,
++		.vsync_end = 1920 + 16 + 2,
++		.vtotal = 1920 + 16 + 2 + 1978,
++		.width_mm = 69,
++		.height_mm = 122,
++	},
+ };
+ 
+ static struct visionox_vtdr6130_desc retroidpocket_rp6_panel_desc = {
+@@ -355,19 +393,26 @@ static int visionox_vtdr6130_get_modes(struct drm_panel *panel,
+ {
+ 	struct visionox_vtdr6130 *ctx = to_visionox_vtdr6130(panel);
+ 	struct drm_display_mode *mode;
++	unsigned int i;
+ 
+-	mode = drm_mode_duplicate(connector->dev, ctx->desc->modes);
+-	if (!mode)
+-		return -ENOMEM;
++	for (i = 0; i < ctx->desc->num_modes; i++) {
++		mode = drm_mode_duplicate(connector->dev, &ctx->desc->modes[i]);
++		if (!mode)
++			return -ENOMEM;
+ 
+-	drm_mode_set_name(mode);
++		drm_mode_set_name(mode);
++
++		mode->type = DRM_MODE_TYPE_DRIVER;
++		if (i == 0)
++			mode->type |= DRM_MODE_TYPE_PREFERRED;
++		drm_mode_probed_add(connector, mode);
++	}
+ 
+-	mode->type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED;
+-	connector->display_info.width_mm = mode->width_mm;
+-	connector->display_info.height_mm = mode->height_mm;
+-	drm_mode_probed_add(connector, mode);
++	connector->display_info.width_mm = ctx->desc->modes[0].width_mm;
++	connector->display_info.height_mm = ctx->desc->modes[0].height_mm;
++	ctx->connector = connector;
+ 
+-	return 1;
++	return ctx->desc->num_modes;
+ }
+ 
+ static enum drm_panel_orientation visionox_vtdr6130_get_orientation(struct drm_panel *panel)
+-- 
+2.56.1
+

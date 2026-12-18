@@ -1,0 +1,35 @@
+From a91aa93473d512a6e6c5e4af7d4f307ddfd217e6 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Fri, 18 Dec 2026 02:39:17 +0100
+Subject: [PATCH 61/79] dt-bindings: input: ayntec,rsinput: Add rumble-haptics
+
+On the AYN and Retroid handhelds, the rumble motor connects to the
+haptics module of the PMIC, not to the gamepad MCU. Add a property that
+tells the gamepad driver to send its force-feedback effects to that
+module.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/1002-input-rsinput-sm8750-ff.patch
+---
+ Documentation/devicetree/bindings/input/ayntec,rsinput.yaml | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/input/ayntec,rsinput.yaml b/Documentation/devicetree/bindings/input/ayntec,rsinput.yaml
+index 876c8d26d1..df24d075e0 100644
+--- a/Documentation/devicetree/bindings/input/ayntec,rsinput.yaml
++++ b/Documentation/devicetree/bindings/input/ayntec,rsinput.yaml
+@@ -96,6 +96,12 @@ properties:
+     description:
+       The triggers are switches. Report them as buttons instead of axes.
+ 
++  rumble-haptics:
++    type: boolean
++    description:
++      The haptics module of the PMIC drives the rumble motor of the gamepad.
++      Send the force-feedback effects of the gamepad to it.
++
+ required:
+   - compatible
+   - vdd-supply
+-- 
+2.56.1
+

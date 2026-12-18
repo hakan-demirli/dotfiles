@@ -1,0 +1,52 @@
+From fdbaa64dd83d712f696cf0031b1cacaa74073af1 Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 01:09:06 +0100
+Subject: [PATCH 56/56] arm64: dts: qcom: qcs8550-retroidpocket-rp6: Idle the
+ codec rails in LPM in suspend
+
+The WCD9385 codec keeps L15B and BOB1 enabled through suspend-to-idle,
+in high power mode. Keep them on in suspend, but in low power mode, so
+that the PMIC draws less while the system sleeps.
+
+Port: the source makes this change in the shared AYN dtsi; this makes
+it for the Retroid Pocket 6 only, the board on which this kernel runs
+it.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/dts/qcs8550-ayn-common.dtsi.patch
+---
+ .../boot/dts/qcom/qcs8550-retroidpocket-rp6.dts   | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+index 357c9115da..b5ff4832b9 100644
+--- a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
++++ b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+@@ -9,6 +9,7 @@
+ #include <dt-bindings/input/input.h>
+ #include <dt-bindings/interrupt-controller/irq.h>
+ #include <dt-bindings/leds/common.h>
++#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+ #include "qcs8550-ayntec-common.dtsi"
+ 
+ &{/} {
+@@ -440,3 +441,17 @@ mcu {
+ &vdd_mcu_3v3 {
+ 	/delete-property/ regulator-always-on;
+ };
++
++&vreg_bob1 {
++	regulator-state-mem {
++		regulator-on-in-suspend;
++		regulator-mode = <RPMH_REGULATOR_MODE_LPM>;
++	};
++};
++
++&vreg_l15b_1p8 {
++	regulator-state-mem {
++		regulator-on-in-suspend;
++		regulator-mode = <RPMH_REGULATOR_MODE_LPM>;
++	};
++};
+-- 
+2.56.1
+

@@ -1,0 +1,68 @@
+From e9d68398b495d4e1ffe5e706257068429d5a8b28 Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 00:59:13 +0100
+Subject: [PATCH 23/56] clk: qcom: gcc-sm8550: let the PCIe GDSCs collapse in
+ suspend
+
+Undo the effect of upstream 967e011013ed ("clk: qcom: gcc-sm8550: Do
+not turn off PCIe GDSCs during gdsc_disable()"). With PWRSTS_RET_ON,
+gdsc_disable() returns without touching the hardware, so the PCIe
+controllers and PHYs stay powered through s2idle. A powered controller
+still needs its system-NoC path, so the sleep set has to keep a NoC
+bandwidth vote or the system-level low power mode never returns, and
+that vote in turn keeps DDR out of self-refresh.
+
+The RET_ON change dates from when pcie-qcom kept the link in L1ss across
+non-S2RAM suspend. pcie-qcom now turns the link off (PME_Turn_Off, host
+deinit, pwrctrl power-off) whenever D3cold is possible and retrains it on
+resume, so the GDSCs can collapse. The Qualcomm downstream driver
+(pci-msm) also disables both PCIe GDSCs in its clock deinit.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0566-clk-qcom-gcc-sm8550-let-the-pcie-gdscs-collapse-in-suspend.patch
+---
+ drivers/clk/qcom/gcc-sm8550.c | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/clk/qcom/gcc-sm8550.c b/drivers/clk/qcom/gcc-sm8550.c
+index 80a44ff7d2..5889199dd3 100644
+--- a/drivers/clk/qcom/gcc-sm8550.c
++++ b/drivers/clk/qcom/gcc-sm8550.c
+@@ -3003,7 +3003,7 @@ static struct gdsc pcie_0_gdsc = {
+ 	.pd = {
+ 		.name = "pcie_0_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_RET_ON,
++	.pwrsts = PWRSTS_OFF_ON,
+ 	.flags = VOTABLE | POLL_CFG_GDSCR | RETAIN_FF_ENABLE,
+ };
+ 
+@@ -3014,7 +3014,7 @@ static struct gdsc pcie_0_phy_gdsc = {
+ 	.pd = {
+ 		.name = "pcie_0_phy_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_RET_ON,
++	.pwrsts = PWRSTS_OFF_ON,
+ 	.flags = VOTABLE | POLL_CFG_GDSCR | RETAIN_FF_ENABLE,
+ };
+ 
+@@ -3025,7 +3025,7 @@ static struct gdsc pcie_1_gdsc = {
+ 	.pd = {
+ 		.name = "pcie_1_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_RET_ON,
++	.pwrsts = PWRSTS_OFF_ON,
+ 	.flags = VOTABLE | POLL_CFG_GDSCR | RETAIN_FF_ENABLE,
+ };
+ 
+@@ -3036,7 +3036,7 @@ static struct gdsc pcie_1_phy_gdsc = {
+ 	.pd = {
+ 		.name = "pcie_1_phy_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_RET_ON,
++	.pwrsts = PWRSTS_OFF_ON,
+ 	.flags = VOTABLE | POLL_CFG_GDSCR | RETAIN_FF_ENABLE,
+ };
+ 
+-- 
+2.56.1
+

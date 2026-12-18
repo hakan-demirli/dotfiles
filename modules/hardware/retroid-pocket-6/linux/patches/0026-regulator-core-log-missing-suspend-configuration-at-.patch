@@ -1,0 +1,39 @@
+From 728167c663cfe2687337f67e13606c3e1ca6124e Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 00:59:21 +0100
+Subject: [PATCH 26/56] regulator: core: log missing suspend configuration at
+ debug level
+
+With rpmh-regulator implementing set_suspend_mode, every rail without a
+regulator-state-mem node logs "No configuration" at each system suspend.
+That is the normal case for most rails, so log it at debug level.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0525-regulator-core-log-missing-suspend-configuration-at-debug.patch
+---
+ drivers/regulator/core.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/regulator/core.c b/drivers/regulator/core.c
+index 56bca647eb..f741d6c371 100644
+--- a/drivers/regulator/core.c
++++ b/drivers/regulator/core.c
+@@ -598,14 +598,14 @@ regulator_get_suspend_state_check(struct regulator_dev *rdev, suspend_state_t st
+ 		return NULL;
+ 
+ 	/* If we have no suspend mode configuration don't set anything;
+-	 * only warn if the driver implements set_suspend_voltage or
++	 * only log if the driver implements set_suspend_voltage or
+ 	 * set_suspend_mode callback.
+ 	 */
+ 	if (rstate->enabled != ENABLE_IN_SUSPEND &&
+ 	    rstate->enabled != DISABLE_IN_SUSPEND) {
+ 		if (rdev->desc->ops->set_suspend_voltage ||
+ 		    rdev->desc->ops->set_suspend_mode)
+-			rdev_warn(rdev, "No configuration\n");
++			rdev_dbg(rdev, "No configuration\n");
+ 		return NULL;
+ 	}
+ 
+-- 
+2.56.1
+

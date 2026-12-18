@@ -1,0 +1,95 @@
+From caf62a07ee99333e9d19516277dff6ec72ce5baa Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 01:05:44 +0100
+Subject: [PATCH 44/56] Input: rsinput - quiesce the MCU before the UART closes
+
+The MCU streams input reports continuously and is told nothing at
+suspend. The driver closes the UART first and only then drops the MCU
+enable and reset lines, so reports still arrive while the GENI UART
+shuts down its receive path.
+
+Quiesce the MCU before the port closes by dropping its enable and reset
+lines first, in suspend and in remove. rsinput_resume() already performs
+the full power-on and re-initialisation.
+
+Port: this driver closes the UART at suspend, so the change moves the
+MCU quiesce in front of the close instead of adding it to a suspend
+callback that keeps the port open.
+
+Originally-by: Luke Johnson <jaewun@me.com>
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/1005-input-rsinput-quiesce-the-mcu-across-system-sleep.patch
+---
+ drivers/input/joystick/rsinput.c | 44 +++++++++++++++++---------------
+ 1 file changed, 24 insertions(+), 20 deletions(-)
+
+diff --git a/drivers/input/joystick/rsinput.c b/drivers/input/joystick/rsinput.c
+index 00c4653657..e9871a747e 100644
+--- a/drivers/input/joystick/rsinput.c
++++ b/drivers/input/joystick/rsinput.c
+@@ -457,20 +457,23 @@ static int rsinput_probe(struct serdev_device *serdev) {
+ 
+ static int rsinput_suspend(struct device *dev)
+ {
+-    struct serdev_device *serdev = to_serdev_device(dev);
+-    struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
++	struct serdev_device *serdev = to_serdev_device(dev);
++	struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
+ 
+-    serdev_device_close(serdev);
++	/*
++	 * The MCU sends reports all the time. Stop it before the UART
++	 * closes, so that no frame arrives while the port shuts down.
++	 */
++	if (drv->enable_gpio)
++		gpiod_set_value_cansleep(drv->enable_gpio, 0);
+ 
+-    if (drv->enable_gpio)
+-        gpiod_set_value_cansleep(drv->enable_gpio, 0);
++	if (drv->reset_gpio)
++		gpiod_set_value_cansleep(drv->reset_gpio, 0);
+ 
+-    if (drv->reset_gpio)
+-        gpiod_set_value_cansleep(drv->reset_gpio, 0);
+-    
+-    regulator_disable(drv->vdd);
++	serdev_device_close(serdev);
++	regulator_disable(drv->vdd);
+ 
+-    return 0;
++	return 0;
+ }
+ 
+ static int rsinput_resume(struct device *dev)
+@@ -520,18 +523,19 @@ static int rsinput_resume(struct device *dev)
+ 
+ static DEFINE_SIMPLE_DEV_PM_OPS(rsinput_pm_ops, rsinput_suspend, rsinput_resume);
+ 
+-static void rsinput_remove(struct serdev_device *serdev) {
+-    struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
++static void rsinput_remove(struct serdev_device *serdev)
++{
++	struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
+ 
+-    serdev_device_close(serdev);
+-    input_unregister_device(drv->input);
+-    if (drv->enable_gpio)
+-        gpiod_set_value_cansleep(drv->enable_gpio, 0);
++	if (drv->enable_gpio)
++		gpiod_set_value_cansleep(drv->enable_gpio, 0);
+ 
+-    if (drv->reset_gpio)
+-        gpiod_set_value_cansleep(drv->reset_gpio, 0);
+-    
+-    regulator_disable(drv->vdd);
++	if (drv->reset_gpio)
++		gpiod_set_value_cansleep(drv->reset_gpio, 0);
++
++	serdev_device_close(serdev);
++	input_unregister_device(drv->input);
++	regulator_disable(drv->vdd);
+ }
+ 
+ static const struct of_device_id rsinput_of_match[] = {
+-- 
+2.56.1
+

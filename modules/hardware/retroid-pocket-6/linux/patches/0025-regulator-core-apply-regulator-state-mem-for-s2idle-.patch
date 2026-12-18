@@ -1,0 +1,45 @@
+From da9a86dc208ed50bdac91893287359f5ad002a37 Mon Sep 17 00:00:00 2001
+From: Luke Johnson <jaewun@me.com>
+Date: Fri, 18 Dec 2026 00:59:21 +0100
+Subject: [PATCH 25/56] regulator: core: apply regulator-state-mem for s2idle
+ too
+
+On SM8550 the default suspend mode is s2idle, which converges on the same
+RPMh RSC sleep/wake handoff as deep suspend. Map PM_SUSPEND_TO_IDLE to the
+regulator-state-mem constraints so suspend sleep votes apply on the default
+path (upstream has no TO_IDLE devicetree binding).
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0524-regulator-core-apply-mem-state-for-s2idle.patch
+---
+ drivers/regulator/core.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/regulator/core.c b/drivers/regulator/core.c
+index 14422cfe80..56bca647eb 100644
+--- a/drivers/regulator/core.c
++++ b/drivers/regulator/core.c
+@@ -467,7 +467,7 @@ EXPORT_SYMBOL_GPL(regulator_check_voltage);
+ /* return 0 if the state is valid */
+ static int regulator_check_states(suspend_state_t state)
+ {
+-	return (state > PM_SUSPEND_MAX || state == PM_SUSPEND_TO_IDLE);
++	return (state > PM_SUSPEND_MAX);
+ }
+ 
+ /* Make sure we select a voltage that suits the needs of all
+@@ -573,6 +573,12 @@ regulator_get_suspend_state(struct regulator_dev *rdev, suspend_state_t state)
+ 	switch (state) {
+ 	case PM_SUSPEND_STANDBY:
+ 		return &rdev->constraints->state_standby;
++	/*
++	 * SM8550 s2idle reaches the same RSC sleep/wake handoff as deep,
++	 * so apply the regulator-state-mem configuration there too (upstream
++	 * has no PM_SUSPEND_TO_IDLE devicetree binding).
++	 */
++	case PM_SUSPEND_TO_IDLE:
+ 	case PM_SUSPEND_MEM:
+ 		return &rdev->constraints->state_mem;
+ 	case PM_SUSPEND_MAX:
+-- 
+2.56.1
+

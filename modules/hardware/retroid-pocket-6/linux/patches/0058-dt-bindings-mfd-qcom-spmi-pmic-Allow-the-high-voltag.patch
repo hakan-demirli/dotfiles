@@ -1,0 +1,33 @@
+From df5180ad4d8e48dbd99e8d59549b2a4decce3156 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Fri, 18 Dec 2026 02:35:35 +0100
+Subject: [PATCH 58/79] dt-bindings: mfd: qcom,spmi-pmic: Allow the
+ high-voltage haptics
+
+A haptics node of the PMIC can now also be the high-voltage haptics
+module of the PM8550B and similar PMICs. Refer to its binding next to
+the PMIH0108 haptics binding.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/dts/qcs8550-ayn-common.dtsi
+---
+ Documentation/devicetree/bindings/mfd/qcom,spmi-pmic.yaml | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/Documentation/devicetree/bindings/mfd/qcom,spmi-pmic.yaml b/Documentation/devicetree/bindings/mfd/qcom,spmi-pmic.yaml
+index 7a889d8883..571cb05f16 100644
+--- a/Documentation/devicetree/bindings/mfd/qcom,spmi-pmic.yaml
++++ b/Documentation/devicetree/bindings/mfd/qcom,spmi-pmic.yaml
+@@ -171,7 +171,9 @@ patternProperties:
+ 
+   "^haptics@[0-9a-f]+$":
+     type: object
+-    $ref: /schemas/input/qcom,spmi-haptics.yaml#
++    oneOf:
++      - $ref: /schemas/input/qcom,hv-haptics.yaml#
++      - $ref: /schemas/input/qcom,spmi-haptics.yaml#
+ 
+   "^led-controller@[0-9a-f]+$":
+     type: object
+-- 
+2.56.1
+

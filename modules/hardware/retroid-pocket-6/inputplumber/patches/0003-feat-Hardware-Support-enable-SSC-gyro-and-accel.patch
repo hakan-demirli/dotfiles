@@ -1,0 +1,207 @@
+From ba37f861f46bb384d6648215090ffe10c064c068 Mon Sep 17 00:00:00 2001
+From: Radical <radical@radical.fun>
+Date: Sun, 13 Sep 2026 21:36:48 +0200
+Subject: [PATCH 3/5] feat(Hardware Support): enable SSC gyro and accel
+
+Add the FastRPC IMU source with each board's mount matrix and turn on
+gyro auto calibration for: AYANEO Pocket DS, AYANEO Pocket S2, AYN Odin 2
+family, AYN Odin 3, AYN Thor, KONKR Pocket FIT, Retroid Pocket 6,
+Retroid Pocket Nova.
+
+Co-authored-by: virtudude <virtudude@protonmail.com>
+Assisted-by: LLM
+---
+ .../inputplumber/devices/50-ayaneo_pocket_ds.yaml    | 12 ++++++++++++
+ .../inputplumber/devices/50-ayaneo_pocket_s2.yaml    | 12 ++++++++++++
+ .../usr/share/inputplumber/devices/50-ayn_odin2.yaml | 12 ++++++++++++
+ .../usr/share/inputplumber/devices/50-ayn_odin3.yaml | 12 ++++++++++++
+ .../usr/share/inputplumber/devices/50-ayn_thor.yaml  | 12 ++++++++++++
+ .../inputplumber/devices/50-konkr_pocket_fit.yaml    | 12 ++++++++++++
+ .../inputplumber/devices/50-retroid_pocket6.yaml     | 12 ++++++++++++
+ .../inputplumber/devices/50-retroid_pocket_nova.yaml | 12 ++++++++++++
+ 8 files changed, 96 insertions(+)
+
+diff --git a/rootfs/usr/share/inputplumber/devices/50-ayaneo_pocket_ds.yaml b/rootfs/usr/share/inputplumber/devices/50-ayaneo_pocket_ds.yaml
+index 0a1bdc2..af3e005 100644
+--- a/rootfs/usr/share/inputplumber/devices/50-ayaneo_pocket_ds.yaml
++++ b/rootfs/usr/share/inputplumber/devices/50-ayaneo_pocket_ds.yaml
+@@ -43,6 +43,18 @@ source_devices:
+           product_id: 0002
+           handler: event*
+ 
++    - group: imu
++      fastrpc:
++          name: fastrpc-adsp
++      config:
++          imu:
++              # ICM-4x6xx orientation
++              mount_matrix:
++                  x: [0, -1, 0]
++                  y: [0, 0, 1]
++                  z: [-1, 0, 0]
++              gyro_auto_calibration: true
++
+ target_devices:
+     - xbox-elite
+     - keyboard
+diff --git a/rootfs/usr/share/inputplumber/devices/50-ayaneo_pocket_s2.yaml b/rootfs/usr/share/inputplumber/devices/50-ayaneo_pocket_s2.yaml
+index 333b536..1a00174 100644
+--- a/rootfs/usr/share/inputplumber/devices/50-ayaneo_pocket_s2.yaml
++++ b/rootfs/usr/share/inputplumber/devices/50-ayaneo_pocket_s2.yaml
+@@ -43,6 +43,18 @@ source_devices:
+           product_id: 0002
+           handler: event*
+ 
++    - group: imu
++      fastrpc:
++          name: fastrpc-adsp
++      config:
++          imu:
++              # ICM-4x6xx orientation
++              mount_matrix:
++                  x: [0, -1, 0]
++                  y: [0, 0, 1]
++                  z: [-1, 0, 0]
++              gyro_auto_calibration: true
++
+ target_devices:
+     - xbox-elite
+     - keyboard
+diff --git a/rootfs/usr/share/inputplumber/devices/50-ayn_odin2.yaml b/rootfs/usr/share/inputplumber/devices/50-ayn_odin2.yaml
+index d052351..c795a3d 100644
+--- a/rootfs/usr/share/inputplumber/devices/50-ayn_odin2.yaml
++++ b/rootfs/usr/share/inputplumber/devices/50-ayn_odin2.yaml
+@@ -46,5 +46,17 @@ source_devices:
+       name: gpio-keys-paddles
+       handler: event*
+ 
++  - group: imu
++    fastrpc:
++      name: fastrpc-adsp
++    config:
++      imu:
++        # ICM-426xx orientation; an SH5001 unit may need another matrix
++        mount_matrix:
++          x: [0, -1, 0]
++          y: [0, 0, 1]
++          z: [-1, 0, 0]
++        gyro_auto_calibration: true
++
+ target_devices:
+   - xbox-elite
+diff --git a/rootfs/usr/share/inputplumber/devices/50-ayn_odin3.yaml b/rootfs/usr/share/inputplumber/devices/50-ayn_odin3.yaml
+index 3c83459..9a3a09a 100644
+--- a/rootfs/usr/share/inputplumber/devices/50-ayn_odin3.yaml
++++ b/rootfs/usr/share/inputplumber/devices/50-ayn_odin3.yaml
+@@ -42,5 +42,17 @@ source_devices:
+       phys_path: gpio-keys/input0
+       handler: event*
+ 
++  - group: imu
++    fastrpc:
++      name: fastrpc-adsp-secure
++    config:
++      imu:
++        # QMI8658 orientation; an LSM6DSO unit may need another matrix
++        mount_matrix:
++          x: [0, -1, 0]
++          y: [0, 0, 1]
++          z: [-1, 0, 0]
++        gyro_auto_calibration: true
++
+ target_devices:
+   - xbox-elite
+diff --git a/rootfs/usr/share/inputplumber/devices/50-ayn_thor.yaml b/rootfs/usr/share/inputplumber/devices/50-ayn_thor.yaml
+index b964c9d..b9cfd3a 100644
+--- a/rootfs/usr/share/inputplumber/devices/50-ayn_thor.yaml
++++ b/rootfs/usr/share/inputplumber/devices/50-ayn_thor.yaml
+@@ -37,5 +37,17 @@ source_devices:
+       phys_path: gpio-keys/input0
+       handler: event*
+ 
++  - group: imu
++    fastrpc:
++      name: fastrpc-adsp
++    config:
++      imu:
++        # SH5001 orientation
++        mount_matrix:
++          x: [0, -1, 0]
++          y: [0, 0, 1]
++          z: [-1, 0, 0]
++        gyro_auto_calibration: true
++
+ target_devices:
+   - xbox-elite
+diff --git a/rootfs/usr/share/inputplumber/devices/50-konkr_pocket_fit.yaml b/rootfs/usr/share/inputplumber/devices/50-konkr_pocket_fit.yaml
+index 8d0c5ba..ca7a5a5 100644
+--- a/rootfs/usr/share/inputplumber/devices/50-konkr_pocket_fit.yaml
++++ b/rootfs/usr/share/inputplumber/devices/50-konkr_pocket_fit.yaml
+@@ -45,6 +45,18 @@ source_devices:
+           product_id: 0002
+           handler: event*
+ 
++    - group: imu
++      fastrpc:
++          name: fastrpc-adsp
++      config:
++          imu:
++              # ICM-4x6xx orientation
++              mount_matrix:
++                  x: [0, -1, 0]
++                  y: [0, 0, 1]
++                  z: [-1, 0, 0]
++              gyro_auto_calibration: true
++
+ target_devices:
+     - xbox-elite
+     - keyboard
+diff --git a/rootfs/usr/share/inputplumber/devices/50-retroid_pocket6.yaml b/rootfs/usr/share/inputplumber/devices/50-retroid_pocket6.yaml
+index 4e427c4..ff2c2a8 100644
+--- a/rootfs/usr/share/inputplumber/devices/50-retroid_pocket6.yaml
++++ b/rootfs/usr/share/inputplumber/devices/50-retroid_pocket6.yaml
+@@ -30,6 +30,18 @@ source_devices:
+       handler: event*
+     capability_map_id: rsinput1
+ 
++  - group: imu
++    fastrpc:
++      name: fastrpc-adsp
++    config:
++      imu:
++        # QMI8658 orientation
++        mount_matrix:
++          x: [0, -1, 0]
++          y: [0, 0, 1]
++          z: [-1, 0, 0]
++        gyro_auto_calibration: true
++
+ target_devices:
+   - xbox-elite
+   # gpio-keys node is shared between gamepad and volume up key,
+diff --git a/rootfs/usr/share/inputplumber/devices/50-retroid_pocket_nova.yaml b/rootfs/usr/share/inputplumber/devices/50-retroid_pocket_nova.yaml
+index 3648820..1a55c7e 100644
+--- a/rootfs/usr/share/inputplumber/devices/50-retroid_pocket_nova.yaml
++++ b/rootfs/usr/share/inputplumber/devices/50-retroid_pocket_nova.yaml
+@@ -30,6 +30,18 @@ source_devices:
+       phys_path: gpio-keys/input0
+       handler: event*
+ 
++  - group: imu
++    fastrpc:
++      name: fastrpc-adsp
++    config:
++      imu:
++        # QMI8658 orientation
++        mount_matrix:
++          x: [0, -1, 0]
++          y: [0, 0, 1]
++          z: [-1, 0, 0]
++        gyro_auto_calibration: true
++
+ target_devices:
+   - xbox-elite
+   # gpio-keys node is shared between gamepad and volume up key,
+-- 
+2.56.1
+

@@ -1,0 +1,108 @@
+From b83761e5ab1a6a80c7b0e30e79e72c77b249aaa6 Mon Sep 17 00:00:00 2001
+From: Gianni Spadoni <me@gio.blue>
+Date: Tue, 21 Jul 2026 18:00:00 +0800
+Subject: [PATCH 62/79] Input: rsinput - send force feedback to the PMIC
+ haptics
+
+The rumble motor of the AYN and Retroid handhelds connects to the
+haptics module of the PMIC. When the gamepad node has the rumble-haptics
+property, give the gamepad input device force feedback, and send the
+uploaded effects and the play requests to the haptics driver through
+its bridge. The input core emulates FF_RUMBLE with the periodic effect.
+The rumble_enable module parameter stops the forwarding.
+
+Port: the bridge is rebased onto this driver with tab indentation, and
+the Kconfig entry prevents a built-in driver that uses a modular
+haptics driver.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/1002-input-rsinput-sm8750-ff.patch
+Link: https://github.com/ROCKNIX/distribution/commit/81a31e3d0f0f2b7c7f5e5f77022f51778397db01
+---
+ drivers/input/joystick/Kconfig   |  1 +
+ drivers/input/joystick/rsinput.c | 37 ++++++++++++++++++++++++++++++++
+ 2 files changed, 38 insertions(+)
+
+diff --git a/drivers/input/joystick/Kconfig b/drivers/input/joystick/Kconfig
+index c9d69897ed..6f0fbacd2b 100644
+--- a/drivers/input/joystick/Kconfig
++++ b/drivers/input/joystick/Kconfig
+@@ -386,6 +386,7 @@ config JOYSTICK_QWIIC
+ config JOYSTICK_RSINPUT
+ 	tristate "AYN and Retroid Pocket UART gamepad support"
+ 	depends on SERIAL_DEV_BUS
++	depends on INPUT_QCOM_HV_HAPTICS || !INPUT_QCOM_HV_HAPTICS
+ 	help
+ 	  Say Y here if you want to use the built-in gamepad of AYN and
+ 	  Retroid Pocket handhelds. The gamepad controller is attached to
+diff --git a/drivers/input/joystick/rsinput.c b/drivers/input/joystick/rsinput.c
+index 2b87b59b3d..80e994a213 100644
+--- a/drivers/input/joystick/rsinput.c
++++ b/drivers/input/joystick/rsinput.c
+@@ -15,6 +15,7 @@
+ #include <linux/regulator/consumer.h>
+ #include <linux/serdev.h>
+ #include <linux/slab.h>
++#include <linux/soc/qcom/qcom_hv_haptics.h>
+ #include <uapi/linux/sched/types.h>
+ 
+ #define FRAME_HEAD_1              0xA5
+@@ -52,6 +53,9 @@
+ #define MCU_VERSION_MAX_LEN       64
+ #define REPORT_RESUME_TIME        500
+ 
++static bool rumble_enable = true;
++module_param(rumble_enable, bool, 0660);
++
+ struct rsinput_driver {
+     struct serdev_device *serdev;
+     struct input_dev *input;
+@@ -322,6 +326,24 @@ static const struct serdev_device_ops rsinput_rx_ops = {
+     .receive_buf = rsinput_rx,
+ };
+ 
++static int rsinput_rumble_upload(struct input_dev *dev,
++				 struct ff_effect *effect,
++				 struct ff_effect *old)
++{
++	if (!rumble_enable)
++		return 0;
++
++	return qcom_spmi_haptics_global_upload(effect);
++}
++
++static int rsinput_rumble_play(struct input_dev *dev, int effect_id, int val)
++{
++	if (!rumble_enable)
++		return 0;
++
++	return qcom_spmi_haptics_global_playback(effect_id, val);
++}
++
+ static int rsinput_probe(struct serdev_device *serdev) {
+     struct rsinput_driver *drv;
+     u32 gamepad_bus = 0;
+@@ -452,6 +474,21 @@ static int rsinput_probe(struct serdev_device *serdev) {
+                              TRIGGER_RAW_MAX - TRIGGER_RAW_MIN, 0, 0);
+     }
+ 
++	if (device_property_present(&serdev->dev, "rumble-haptics")) {
++		input_set_capability(drv->input, EV_FF, FF_PERIODIC);
++
++		error = input_ff_create(drv->input, 1);
++		if (error) {
++			dev_err(&serdev->dev,
++				"Unable to create force feedback device: %d\n",
++				error);
++			return error;
++		}
++
++		drv->input->ff->upload = rsinput_rumble_upload;
++		drv->input->ff->playback = rsinput_rumble_play;
++	}
++
+     error = input_register_device(drv->input);
+     if (error)
+         return error;
+-- 
+2.56.1
+

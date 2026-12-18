@@ -1,0 +1,26 @@
+From fee21377dbf1404a02d71371cec067e0538e39fb Mon Sep 17 00:00:00 2001
+From: Teguh Sobirin <teguh@sobir.in>
+Date: Mon, 19 Oct 2026 20:19:57 +0700
+Subject: [PATCH 07/18] dt-bindings: vendor-prefixes: add HEROIC
+
+Add a vendor prefix for Jiaxing Heroic Electronic Technology Co., Ltd.,
+maker of the HTR32xx LED drivers.
+
+Signed-off-by: Teguh Sobirin <teguh@sobir.in>
+---
+ Documentation/devicetree/bindings/vendor-prefixes.yaml | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/vendor-prefixes.yaml b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+index 5471a06f93..2ccb7bc015 100644
+--- a/Documentation/devicetree/bindings/vendor-prefixes.yaml
++++ b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+@@ -732,6 +732,8 @@ patternProperties:
+     description: HEAD acoustics
+   "^hechuang,.*":
+     description: Shenzhen Hechuang Intelligent Co.
++  "^heroic,.*":
++    description: Jiaxing Heroic Electronic Technology Co., Ltd.
+   "^hideep,.*":
+     description: HiDeep Inc.
+   "^himax,.*":

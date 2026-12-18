@@ -1,0 +1,68 @@
+From 6687f9a6a96501dd4dcf2887e3290e044b8db1bb Mon Sep 17 00:00:00 2001
+From: rocknix <macebrooks@gmail.com>
+Date: Tue, 7 Apr 2026 22:59:59 +0000
+Subject: [PATCH 65/79] arm64: dts: qcom: qcs8550-ayntec-common: Add the
+ PM8550B haptics
+
+The rumble motor of the AYN and Retroid handhelds connects to the
+high-voltage haptics module of the PM8550B. Describe the module and the
+PMK8550 SDAM that keeps its settings. The actuator is different on each
+board, so the board enables the node and describes its actuator.
+
+Port: the source enables the node for every board with the Odin 2 ERM
+settings, predefined effects and a SoundWire slave regulator that has
+no consumer here; this node keeps only the PMIC resources, has a generic
+name and stays disabled, and the SDAM node gets the ranges that its
+binding requires and a label with the SDAM number.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/dts/qcs8550-ayn-common.dtsi
+Link: https://github.com/ROCKNIX/distribution/commit/e1588d3c80f4389967b4b958ea7d417b9aa50f96
+---
+ .../boot/dts/qcom/qcs8550-ayntec-common.dtsi  | 24 +++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-ayntec-common.dtsi b/arch/arm64/boot/dts/qcom/qcs8550-ayntec-common.dtsi
+index a6201446d8..7db7c648f4 100644
+--- a/arch/arm64/boot/dts/qcom/qcs8550-ayntec-common.dtsi
++++ b/arch/arm64/boot/dts/qcom/qcs8550-ayntec-common.dtsi
+@@ -1407,6 +1407,20 @@ led@3 {
+ 	};
+ };
+ 
++&pm8550b {
++	pm8550b_hv_haptics: haptics@f000 {
++		compatible = "qcom,hv-haptics";
++		reg = <0xf000>, <0xf100>, <0xf200>;
++		interrupts = <0x7 0xf0 0x1 IRQ_TYPE_EDGE_RISING>;
++		interrupt-names = "fifo-empty";
++
++		nvmem = <&pmk8550_sdam_46>;
++		nvmem-names = "hap_cfg_sdam";
++
++		status = "disabled";
++	};
++};
++
+ &pm8550b_eusb2_repeater {
+ 	qcom,tune-usb2-disc-thres = /bits/ 8 <0x6>;
+ 	qcom,tune-usb2-amplitude = /bits/ 8 <0xb>;
+@@ -1415,6 +1429,16 @@ &pm8550b_eusb2_repeater {
+ 	vdd3-supply = <&vreg_l5b_3p1>;
+ };
+ 
++&pmk8550 {
++	pmk8550_sdam_46: nvram@9d00 {
++		compatible = "qcom,spmi-sdam";
++		reg = <0x9d00>;
++		#address-cells = <1>;
++		#size-cells = <1>;
++		ranges = <0 0x9d00 0x100>;
++	};
++};
++
+ &pmk8550_gpios {
+ 	pmk8550_sleep_clk: sleep-clk-state {
+ 		pins = "gpio3";
+-- 
+2.56.1
+

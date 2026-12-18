@@ -1,0 +1,40 @@
+From f18dd61233c39ff36885ca2debc427e0a9a3bd44 Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 01:01:05 +0100
+Subject: [PATCH 39/56] ASoC: qcom: sc8280xp: suspend the card and its streams
+
+The card sets no PM ops, and qcom_snd_parse_of() marks every DPCM link
+ignore_suspend, so snd_soc_suspend() never runs for it and open PCMs are
+never suspended. Wire up snd_soc_pm_ops and clear ignore_suspend on this
+card's links; none of them has to run while the system sleeps.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0528-ASoC-qcom-sc8280xp-suspend-the-card-and-its-streams.patch
+---
+ sound/soc/qcom/sc8280xp.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/sound/soc/qcom/sc8280xp.c b/sound/soc/qcom/sc8280xp.c
+index 874b4a19c7..17eeec81c8 100644
+--- a/sound/soc/qcom/sc8280xp.c
++++ b/sound/soc/qcom/sc8280xp.c
+@@ -520,6 +520,9 @@ static void sc8280xp_add_be_ops(struct snd_soc_card *card)
+ 			link->be_hw_params_fixup = sc8280xp_be_hw_params_fixup;
+ 			link->ops = &sc8280xp_be_ops;
+ 		}
++
++		/* Nothing on these cards has to play across system suspend */
++		link->ignore_suspend = 0;
+ 	}
+ }
+ 
+@@ -782,6 +785,7 @@ static struct platform_driver snd_sc8280xp_driver = {
+ 	.driver = {
+ 		.name = "snd-sc8280xp",
+ 		.of_match_table = snd_sc8280xp_dt_match,
++		.pm = &snd_soc_pm_ops,
+ 	},
+ };
+ module_platform_driver(snd_sc8280xp_driver);
+-- 
+2.56.1
+

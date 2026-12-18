@@ -1,0 +1,254 @@
+From b85e05678ff90cbc2adbe2bfe2903e0f5399f5d4 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Thu, 17 Dec 2026 22:20:34 +0100
+Subject: [PATCH 15/18] arm64: dts: qcom: qcs8550-retroidpocket-rp6: Add the
+ joystick LEDs
+
+Each stick is ringed by four RGB LEDs, driven by one HTR3212 per side:
+the left one on I2C0, the right one on I2C12. Group the channels into
+one multicolor LED per position.
+---
+ .../dts/qcom/qcs8550-retroidpocket-rp6.dts    | 217 ++++++++++++++++++
+ 1 file changed, 217 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+index dfce3fc11e..4c412f2c78 100644
+--- a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
++++ b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+@@ -7,12 +7,77 @@
+ 
+ #include <dt-bindings/gpio/gpio.h>
+ #include <dt-bindings/interrupt-controller/irq.h>
++#include <dt-bindings/leds/common.h>
+ #include "qcs8550-ayntec-common.dtsi"
+ 
+ &{/} {
+ 	model = "Retroid Pocket 6";
+ 	compatible = "retroidpocket,rp6", "qcom,qcs8550", "qcom,sm8550";
+ 
++	multi-led-1 {
++		compatible = "leds-group-multicolor";
++		color = <LED_COLOR_ID_RGB>;
++		function = "joystick-left";
++		function-enumerator = <1>;
++		leds = <&led_left_10>, <&led_left_11>, <&led_left_12>;
++	};
++
++	multi-led-2 {
++		compatible = "leds-group-multicolor";
++		color = <LED_COLOR_ID_RGB>;
++		function = "joystick-left";
++		function-enumerator = <2>;
++		leds = <&led_left_1>, <&led_left_2>, <&led_left_3>;
++	};
++
++	multi-led-3 {
++		compatible = "leds-group-multicolor";
++		color = <LED_COLOR_ID_RGB>;
++		function = "joystick-left";
++		function-enumerator = <3>;
++		leds = <&led_left_4>, <&led_left_5>, <&led_left_6>;
++	};
++
++	multi-led-4 {
++		compatible = "leds-group-multicolor";
++		color = <LED_COLOR_ID_RGB>;
++		function = "joystick-left";
++		function-enumerator = <4>;
++		leds = <&led_left_7>, <&led_left_8>, <&led_left_9>;
++	};
++
++	multi-led-5 {
++		compatible = "leds-group-multicolor";
++		color = <LED_COLOR_ID_RGB>;
++		function = "joystick-right";
++		function-enumerator = <1>;
++		leds = <&led_right_10>, <&led_right_11>, <&led_right_12>;
++	};
++
++	multi-led-6 {
++		compatible = "leds-group-multicolor";
++		color = <LED_COLOR_ID_RGB>;
++		function = "joystick-right";
++		function-enumerator = <2>;
++		leds = <&led_right_1>, <&led_right_2>, <&led_right_3>;
++	};
++
++	multi-led-7 {
++		compatible = "leds-group-multicolor";
++		color = <LED_COLOR_ID_RGB>;
++		function = "joystick-right";
++		function-enumerator = <3>;
++		leds = <&led_right_4>, <&led_right_5>, <&led_right_6>;
++	};
++
++	multi-led-8 {
++		compatible = "leds-group-multicolor";
++		color = <LED_COLOR_ID_RGB>;
++		function = "joystick-right";
++		function-enumerator = <4>;
++		leds = <&led_right_7>, <&led_right_8>, <&led_right_9>;
++	};
++
+ 	vdd_disp_1v8: regulator-vdd-disp-1v8 {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vdd_disp_1v8";
+@@ -58,6 +123,158 @@ ts_vddio_1v8: regulator-ts-vddio-1v8 {
+ 	};
+ };
+ 
++&i2c0 {
++	clock-frequency = <400000>;
++
++	status = "okay";
++
++	led-controller@3c {
++		compatible = "heroic,htr3212";
++		reg = <0x3c>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		sdb-gpios = <&tlmm 55 GPIO_ACTIVE_HIGH>;
++		vdd-supply = <&vdd_mcu_3v3>;
++
++		led_left_1: led@1 {
++			reg = <1>;
++			color = <LED_COLOR_ID_RED>;
++		};
++
++		led_left_2: led@2 {
++			reg = <2>;
++			color = <LED_COLOR_ID_GREEN>;
++		};
++
++		led_left_3: led@3 {
++			reg = <3>;
++			color = <LED_COLOR_ID_BLUE>;
++		};
++
++		led_left_4: led@4 {
++			reg = <4>;
++			color = <LED_COLOR_ID_RED>;
++		};
++
++		led_left_5: led@5 {
++			reg = <5>;
++			color = <LED_COLOR_ID_GREEN>;
++		};
++
++		led_left_6: led@6 {
++			reg = <6>;
++			color = <LED_COLOR_ID_BLUE>;
++		};
++
++		led_left_7: led@7 {
++			reg = <7>;
++			color = <LED_COLOR_ID_RED>;
++		};
++
++		led_left_8: led@8 {
++			reg = <8>;
++			color = <LED_COLOR_ID_GREEN>;
++		};
++
++		led_left_9: led@9 {
++			reg = <9>;
++			color = <LED_COLOR_ID_BLUE>;
++		};
++
++		led_left_10: led@a {
++			reg = <10>;
++			color = <LED_COLOR_ID_RED>;
++		};
++
++		led_left_11: led@b {
++			reg = <11>;
++			color = <LED_COLOR_ID_GREEN>;
++		};
++
++		led_left_12: led@c {
++			reg = <12>;
++			color = <LED_COLOR_ID_BLUE>;
++		};
++	};
++};
++
++&i2c12 {
++	clock-frequency = <400000>;
++
++	status = "okay";
++
++	led-controller@3c {
++		compatible = "heroic,htr3212";
++		reg = <0x3c>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		sdb-gpios = <&tlmm 56 GPIO_ACTIVE_HIGH>;
++		vdd-supply = <&vdd_mcu_3v3>;
++
++		led_right_1: led@1 {
++			reg = <1>;
++			color = <LED_COLOR_ID_RED>;
++		};
++
++		led_right_2: led@2 {
++			reg = <2>;
++			color = <LED_COLOR_ID_GREEN>;
++		};
++
++		led_right_3: led@3 {
++			reg = <3>;
++			color = <LED_COLOR_ID_BLUE>;
++		};
++
++		led_right_4: led@4 {
++			reg = <4>;
++			color = <LED_COLOR_ID_RED>;
++		};
++
++		led_right_5: led@5 {
++			reg = <5>;
++			color = <LED_COLOR_ID_GREEN>;
++		};
++
++		led_right_6: led@6 {
++			reg = <6>;
++			color = <LED_COLOR_ID_BLUE>;
++		};
++
++		led_right_7: led@7 {
++			reg = <7>;
++			color = <LED_COLOR_ID_RED>;
++		};
++
++		led_right_8: led@8 {
++			reg = <8>;
++			color = <LED_COLOR_ID_GREEN>;
++		};
++
++		led_right_9: led@9 {
++			reg = <9>;
++			color = <LED_COLOR_ID_BLUE>;
++		};
++
++		led_right_10: led@a {
++			reg = <10>;
++			color = <LED_COLOR_ID_RED>;
++		};
++
++		led_right_11: led@b {
++			reg = <11>;
++			color = <LED_COLOR_ID_GREEN>;
++		};
++
++		led_right_12: led@c {
++			reg = <12>;
++			color = <LED_COLOR_ID_BLUE>;
++		};
++	};
++};
++
+ &i2c_hub_3 {
+ 	clock-frequency = <100000>;
+ 

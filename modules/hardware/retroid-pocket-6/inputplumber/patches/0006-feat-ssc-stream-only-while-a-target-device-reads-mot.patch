@@ -1,0 +1,819 @@
+From 03d132a2735802b0eb7834b8d97d1373bade84a0 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Fri, 18 Dec 2026 03:22:24 +0100
+Subject: [PATCH] feat(ssc): stream only while a target device reads motion
+
+An open SSC sensor keeps the ADSP sampling at 200 Hz and wakes the system
+for every sample, also when no target device accepts gyro or
+accelerometer events, as with the xbox-elite target.
+
+The composite device now tells each source device whether a target
+device reads its events: after the targets, the device profile or the
+source devices change, it checks every capability of the source, as the
+device profile translates it, against the capabilities that the
+attached targets accept. An event that the capability map translates
+counts as read. The SSC driver starts and stops its sensors on the
+same path as for system sleep, and streams only while the system is
+awake and a target reads its events. The learned gyro bias stays
+across a stop.
+---
+ src/drivers/gyro_bias.rs                   |  13 ++
+ src/drivers/ssc/driver.rs                  |  45 +++---
+ src/drivers/ssc/mod.rs                     |   1 +
+ src/drivers/ssc/streaming.rs               | 139 ++++++++++++++++
+ src/input/composite_device/event_demand.rs | 175 +++++++++++++++++++++
+ src/input/composite_device/mod.rs          |  47 +++++-
+ src/input/composite_device/targets.rs      |  29 ++++
+ src/input/source/client.rs                 |   8 +-
+ src/input/source/command.rs                |   4 +
+ src/input/source/fastrpc/ssc_imu.rs        |  18 ++-
+ src/input/source/mod.rs                    |  23 +++
+ 11 files changed, 477 insertions(+), 25 deletions(-)
+ create mode 100644 src/drivers/ssc/streaming.rs
+ create mode 100644 src/input/composite_device/event_demand.rs
+
+diff --git a/src/drivers/gyro_bias.rs b/src/drivers/gyro_bias.rs
+index a2a34c6..291922c 100644
+--- a/src/drivers/gyro_bias.rs
++++ b/src/drivers/gyro_bias.rs
+@@ -394,6 +394,19 @@ mod tests {
+         assert_eq!(bias.bias, [0.0; 3]);
+     }
+ 
++    #[test]
++    fn a_pause_in_the_stream_keeps_the_learned_bias() {
++        let mut bias = GyroBias::default();
++        feed(&mut bias, 10.0, 0.0005, |_| OFFSET, |_| GRAVITY);
++        let learned = bias.bias;
++        // The driver restarts the window when a stopped stream starts again.
++        bias.restart();
++        assert_eq!(bias.bias, learned);
++        bias.accel(GRAVITY);
++        let out = bias.apply(OFFSET, DT);
++        assert!(out.iter().all(|value| value.abs() < 1e-5), "{out:?}");
++    }
++
+     #[test]
+     fn stale_accelerometer_stops_learning() {
+         let mut bias = GyroBias::default();
+diff --git a/src/drivers/ssc/driver.rs b/src/drivers/ssc/driver.rs
+index 1cbd886..299e7eb 100644
+--- a/src/drivers/ssc/driver.rs
++++ b/src/drivers/ssc/driver.rs
+@@ -8,6 +8,7 @@ use crate::drivers::gyro_bias::GyroBias;
+ 
+ use super::event::{AxisData, Event, MountMatrix};
+ use super::runtime::{SscObject, SscRuntime};
++use super::streaming::{Demand, Power, Streaming, Transition};
+ 
+ /// How long to wait between attempts to open the sensors while the SSC is down.
+ const OPEN_RETRY: Duration = Duration::from_secs(2);
+@@ -27,7 +28,7 @@ pub struct Driver {
+     accelerometer: Option<SscObject>,
+     next_open: Instant,
+     open_failed: bool,
+-    suspended: bool,
++    streaming: Streaming,
+     // Bumped when a sensor is replaced, so the old one's callback goes quiet.
+     generation: [Arc<AtomicU32>; 2],
+ 
+@@ -61,7 +62,7 @@ impl Driver {
+             accelerometer: None,
+             next_open: Instant::now(),
+             open_failed: false,
+-            suspended: false,
++            streaming: Streaming::default(),
+             generation: Default::default(),
+             tx,
+             rx,
+@@ -148,20 +149,29 @@ impl Driver {
+         }
+     }
+ 
+-    /// Disable the sensors' reports for system sleep. An open sensor keeps
+-    /// the ADSP awake and the SoC out of its deep sleep states.
+-    pub fn suspend(&mut self) {
+-        if !self.suspended {
+-            self.suspended = true;
+-            self.set_sensors_enabled(false);
+-        }
++    /// Disable the sensors' reports for system sleep and enable them again
++    /// on wake. An open sensor keeps the ADSP awake and the SoC out of its
++    /// deep sleep states.
++    pub fn set_power(&mut self, power: Power) {
++        let transition = self.streaming.set_power(power);
++        self.apply(transition);
++    }
++
++    /// Enable the sensors' reports only while something reads their events.
++    /// The learned gyro bias stays across a stop.
++    pub fn set_demand(&mut self, demand: Demand) {
++        let transition = self.streaming.set_demand(demand);
++        self.apply(transition);
+     }
+ 
+-    /// Enable the sensors' reports again after system sleep.
+-    pub fn resume(&mut self) {
+-        if self.suspended {
+-            self.suspended = false;
+-            self.set_sensors_enabled(true);
++    fn apply(&mut self, transition: Option<Transition>) {
++        let Some(transition) = transition else {
++            return;
++        };
++        self.set_sensors_enabled(transition == Transition::Start);
++        match transition {
++            Transition::Start => log::info!("SSC sensors started: {:?}", self.streaming),
++            Transition::Stop => log::info!("SSC sensors stopped: {:?}", self.streaming),
+         }
+     }
+ 
+@@ -183,11 +193,6 @@ impl Driver {
+         }
+         // Samples queued while a request blocked are stale.
+         while self.rx.try_recv().is_ok() {}
+-        if enabled {
+-            log::info!("SSC sensors enabled after sleep");
+-        } else {
+-            log::info!("SSC sensors disabled for sleep");
+-        }
+     }
+ 
+     pub fn update_filtered_events(&mut self, events: Vec<Event>) {
+@@ -204,7 +209,7 @@ impl Driver {
+ 
+     /// Poll the device for data
+     pub fn poll(&mut self) -> Result<Vec<Event>, Box<dyn Error + Send + Sync>> {
+-        if !self.suspended {
++        if self.streaming.is_on() {
+             self.try_open();
+         }
+ 
+diff --git a/src/drivers/ssc/mod.rs b/src/drivers/ssc/mod.rs
+index de69db8..b270aef 100644
+--- a/src/drivers/ssc/mod.rs
++++ b/src/drivers/ssc/mod.rs
+@@ -3,3 +3,4 @@ pub mod driver;
+ pub mod event;
+ mod qrtr;
+ mod runtime;
++pub mod streaming;
+diff --git a/src/drivers/ssc/streaming.rs b/src/drivers/ssc/streaming.rs
+new file mode 100644
+index 0000000..f6a7288
+--- /dev/null
++++ b/src/drivers/ssc/streaming.rs
+@@ -0,0 +1,139 @@
++//! Whether the SSC sensors report. An open sensor keeps the ADSP sampling and
++//! wakes the system for every sample, so the sensors report only while the
++//! system is awake and something reads their events.
++
++/// Whether the system is awake or about to sleep.
++#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
++pub enum Power {
++    #[default]
++    Awake,
++    Asleep,
++}
++
++/// Whether something reads the events of the sensors.
++#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
++pub enum Demand {
++    Read,
++    #[default]
++    Unread,
++}
++
++/// A change in whether the sensors report.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Transition {
++    Start,
++    Stop,
++}
++
++/// The sensors report only while the system is awake and their events are
++/// read. Nothing reads them until told otherwise.
++#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
++pub struct Streaming {
++    power: Power,
++    demand: Demand,
++}
++
++impl Streaming {
++    /// Whether the sensors should report now.
++    pub fn is_on(&self) -> bool {
++        self.power == Power::Awake && self.demand == Demand::Read
++    }
++
++    /// Record the sleep state and return the change it causes, if any.
++    pub fn set_power(&mut self, power: Power) -> Option<Transition> {
++        self.change(|streaming| streaming.power = power)
++    }
++
++    /// Record whether the events are read and return the change it causes,
++    /// if any.
++    pub fn set_demand(&mut self, demand: Demand) -> Option<Transition> {
++        self.change(|streaming| streaming.demand = demand)
++    }
++
++    fn change(&mut self, update: impl FnOnce(&mut Self)) -> Option<Transition> {
++        let was_on = self.is_on();
++        update(self);
++        match (was_on, self.is_on()) {
++            (false, true) => Some(Transition::Start),
++            (true, false) => Some(Transition::Stop),
++            _ => None,
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// Streaming with a motion target, already started.
++    fn streaming() -> Streaming {
++        let mut streaming = Streaming::default();
++        assert_eq!(streaming.set_demand(Demand::Read), Some(Transition::Start));
++        streaming
++    }
++
++    #[test]
++    fn no_motion_target_keeps_the_imu_stopped() {
++        let mut streaming = Streaming::default();
++        assert!(!streaming.is_on());
++        assert_eq!(streaming.set_demand(Demand::Unread), None);
++        assert!(!streaming.is_on());
++    }
++
++    #[test]
++    fn a_motion_target_starts_the_imu() {
++        let streaming = streaming();
++        assert!(streaming.is_on());
++    }
++
++    #[test]
++    fn switching_back_to_no_motion_target_stops_the_imu() {
++        let mut streaming = streaming();
++        assert_eq!(streaming.set_demand(Demand::Unread), Some(Transition::Stop));
++        assert!(!streaming.is_on());
++        assert_eq!(streaming.set_demand(Demand::Read), Some(Transition::Start));
++    }
++
++    #[test]
++    fn repeated_states_change_nothing() {
++        let mut streaming = streaming();
++        assert_eq!(streaming.set_demand(Demand::Read), None);
++        assert_eq!(streaming.set_power(Power::Awake), None);
++        assert_eq!(streaming.set_power(Power::Asleep), Some(Transition::Stop));
++        assert_eq!(streaming.set_power(Power::Asleep), None);
++    }
++
++    #[test]
++    fn sleep_and_wake_with_a_motion_target() {
++        let mut streaming = streaming();
++        assert_eq!(streaming.set_power(Power::Asleep), Some(Transition::Stop));
++        assert!(!streaming.is_on());
++        assert_eq!(streaming.set_power(Power::Awake), Some(Transition::Start));
++        assert!(streaming.is_on());
++    }
++
++    #[test]
++    fn sleep_and_wake_without_a_motion_target() {
++        let mut streaming = Streaming::default();
++        assert_eq!(streaming.set_power(Power::Asleep), None);
++        assert_eq!(streaming.set_power(Power::Awake), None);
++        assert!(!streaming.is_on());
++    }
++
++    #[test]
++    fn a_motion_target_set_during_sleep_starts_the_imu_on_wake() {
++        let mut streaming = Streaming::default();
++        assert_eq!(streaming.set_power(Power::Asleep), None);
++        assert_eq!(streaming.set_demand(Demand::Read), None);
++        assert_eq!(streaming.set_power(Power::Awake), Some(Transition::Start));
++    }
++
++    #[test]
++    fn a_motion_target_removed_during_sleep_keeps_the_imu_stopped_on_wake() {
++        let mut streaming = streaming();
++        assert_eq!(streaming.set_power(Power::Asleep), Some(Transition::Stop));
++        assert_eq!(streaming.set_demand(Demand::Unread), None);
++        assert_eq!(streaming.set_power(Power::Awake), None);
++        assert!(!streaming.is_on());
++    }
++}
+diff --git a/src/input/composite_device/event_demand.rs b/src/input/composite_device/event_demand.rs
+new file mode 100644
+index 0000000..185427b
+--- /dev/null
++++ b/src/input/composite_device/event_demand.rs
+@@ -0,0 +1,175 @@
++//! Decides whether the target devices of a composite device read the events
++//! of a source device, so that a source like the SSC can stop sampling while
++//! no target reads it.
++
++use std::collections::{HashMap, HashSet};
++
++use crate::{
++    config::ProfileMapping,
++    input::{capability::Capability, source::EventDemand},
++};
++
++/// Returns whether a target device reads the events of a source device with
++/// the given capabilities. The device profile translates an event before it
++/// reaches a target. An event that the capability map translates counts as
++/// read, because the translation can produce any capability.
++pub fn event_demand(
++    source: &HashSet<Capability>,
++    capability_map: &[Capability],
++    profile: &HashMap<Capability, Vec<ProfileMapping>>,
++    accepts: impl Fn(&Capability) -> bool,
++) -> EventDemand {
++    let read = source.iter().any(|capability| {
++        if capability_map.contains(capability) {
++            return true;
++        }
++        match profile.get(capability) {
++            Some(mappings) => mappings
++                .iter()
++                .flat_map(|mapping| &mapping.target_events)
++                .any(|target| accepts(&target.clone().into())),
++            None => accepts(capability),
++        }
++    });
++    if read {
++        EventDemand::Read
++    } else {
++        EventDemand::Unread
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::input::capability::{Gamepad, GamepadAxis, GamepadButton, Keyboard, Mouse, Source};
++
++    fn imu() -> HashSet<Capability> {
++        HashSet::from([
++            Capability::Accelerometer(Source::Center),
++            Capability::Gyroscope(Source::Center),
++        ])
++    }
++
++    /// Part of what the xbox-elite, keyboard and mouse targets accept.
++    fn gamepad_targets() -> Vec<Capability> {
++        vec![
++            Capability::Gamepad(Gamepad::Button(GamepadButton::South)),
++            Capability::Gamepad(Gamepad::Axis(GamepadAxis::LeftStick)),
++            Capability::Keyboard(Keyboard::KeyA),
++            Capability::Mouse(Mouse::Motion),
++        ]
++    }
++
++    /// Part of what the ds5-edge, keyboard and mouse targets accept.
++    fn motion_targets() -> Vec<Capability> {
++        let mut targets = gamepad_targets();
++        targets.extend([
++            Capability::Accelerometer(Source::Center),
++            Capability::Gyroscope(Source::Center),
++        ]);
++        targets
++    }
++
++    fn profile(mappings: &[&str]) -> HashMap<Capability, Vec<ProfileMapping>> {
++        let mut profile: HashMap<Capability, Vec<ProfileMapping>> = HashMap::new();
++        for yaml in mappings {
++            let mapping: ProfileMapping = serde_yaml::from_str(yaml).unwrap();
++            profile
++                .entry(mapping.source_event.clone().into())
++                .or_default()
++                .push(mapping);
++        }
++        profile
++    }
++
++    fn imu_demand(
++        targets: &[Capability],
++        profile: &HashMap<Capability, Vec<ProfileMapping>>,
++    ) -> EventDemand {
++        event_demand(&imu(), &[], profile, |capability| {
++            targets.contains(capability)
++        })
++    }
++
++    const GYRO_TO_MOUSE: &str = "
++name: Gyro mouse
++source_event:
++  gyroscope:
++    name: Center
++target_events:
++  - mouse:
++      motion:
++        speed_pps: 800
++";
++
++    const GYRO_TO_KEY: &str = "
++name: Gyro key
++source_event:
++  gyroscope:
++    name: Center
++target_events:
++  - keyboard: KeyB
++";
++
++    const ACCELEROMETER_TO_KEY: &str = "
++name: Accelerometer key
++source_event:
++  accelerometer:
++    name: Center
++target_events:
++  - keyboard: KeyB
++";
++
++    #[test]
++    fn no_motion_target_leaves_the_imu_unread() {
++        let demand = imu_demand(&gamepad_targets(), &HashMap::new());
++        assert_eq!(demand, EventDemand::Unread);
++    }
++
++    #[test]
++    fn a_motion_target_reads_the_imu() {
++        let demand = imu_demand(&motion_targets(), &HashMap::new());
++        assert_eq!(demand, EventDemand::Read);
++    }
++
++    #[test]
++    fn switching_the_targets_switches_the_demand() {
++        let no_profile = HashMap::new();
++        let demands: Vec<EventDemand> = [gamepad_targets(), motion_targets(), gamepad_targets()]
++            .iter()
++            .map(|targets| imu_demand(targets, &no_profile))
++            .collect();
++        assert_eq!(
++            demands,
++            [EventDemand::Unread, EventDemand::Read, EventDemand::Unread]
++        );
++    }
++
++    #[test]
++    fn no_target_leaves_the_imu_unread() {
++        let demand = imu_demand(&[], &HashMap::new());
++        assert_eq!(demand, EventDemand::Unread);
++    }
++
++    #[test]
++    fn a_profile_can_route_motion_to_another_target() {
++        let demand = imu_demand(&gamepad_targets(), &profile(&[GYRO_TO_MOUSE]));
++        assert_eq!(demand, EventDemand::Read);
++    }
++
++    #[test]
++    fn a_profile_can_route_motion_away_from_a_motion_target() {
++        let targets = motion_targets();
++        let gyro_only = profile(&[GYRO_TO_KEY]);
++        assert_eq!(imu_demand(&targets, &gyro_only), EventDemand::Read);
++        let both = profile(&[GYRO_TO_KEY, ACCELEROMETER_TO_KEY]);
++        assert_eq!(imu_demand(&targets, &both), EventDemand::Unread);
++    }
++
++    #[test]
++    fn events_the_capability_map_translates_count_as_read() {
++        let capability_map = [Capability::Gyroscope(Source::Center)];
++        let demand = event_demand(&imu(), &capability_map, &HashMap::new(), |_| false);
++        assert_eq!(demand, EventDemand::Read);
++    }
++}
+diff --git a/src/input/composite_device/mod.rs b/src/input/composite_device/mod.rs
+index 1526095..8bb30a1 100644
+--- a/src/input/composite_device/mod.rs
++++ b/src/input/composite_device/mod.rs
+@@ -1,5 +1,6 @@
+ pub mod client;
+ pub mod command;
++mod event_demand;
+ pub mod targets;
+ 
+ use std::{
+@@ -43,7 +44,7 @@ use crate::{
+         output_event::UinputOutputEvent,
+         source::{
+             evdev::EventDevice, fastrpc::FastRpcDevice, hidraw::HidRawDevice, iio::IioDevice,
+-            led::LedDevice, tty::TtyDevice, SourceDevice,
++            led::LedDevice, tty::TtyDevice, EventDemand, SourceDevice,
+         },
+         target::TargetDeviceTypeId,
+     },
+@@ -153,6 +154,12 @@ pub struct CompositeDevice {
+     source_devices_blocked: HashSet<String>,
+     /// Physical device path for source devices. E.g. ["/dev/input/event0"]
+     source_device_paths: Vec<String>,
++    /// The event demand last sent to each running source device.
++    /// E.g. {"fastrpc://fastrpc-adsp": EventDemand::Unread}
++    event_demand: HashMap<String, EventDemand>,
++    /// Whether the source devices or the device profile changed since the
++    /// event demand was last sent.
++    event_demand_stale: bool,
+     /// All currently running source device threads
+     source_device_tasks: JoinSet<()>,
+     /// List of unique identifiers for each source device.
+@@ -233,6 +240,8 @@ impl CompositeDevice {
+             source_devices_discovered: Vec::new(),
+             source_devices_blocked: HashSet::new(),
+             source_device_paths: Vec::new(),
++            event_demand: HashMap::new(),
++            event_demand_stale: true,
+             source_device_tasks: JoinSet::new(),
+             source_device_persistent_ids: HashMap::new(),
+             persistent_id: None,
+@@ -333,6 +342,11 @@ impl CompositeDevice {
+         log::debug!("CompositeDevice started");
+         let mut buffer = Vec::with_capacity(BUFFER_SIZE);
+         'main: loop {
++            let routes_changed = self.targets.take_routes_changed();
++            if routes_changed || self.event_demand_stale {
++                self.update_event_demand().await;
++            }
++
+             let num = self.rx.recv_many(&mut buffer, BUFFER_SIZE).await;
+             if num == 0 {
+                 log::warn!("Unable to receive more commands. Channel closed.");
+@@ -735,6 +749,9 @@ impl CompositeDevice {
+ 
+             let source_tx = source_device.client();
+             self.source_devices.insert(device_id.clone(), source_tx);
++            // A new source device has not heard whether its events are read.
++            self.event_demand.remove(&device_id);
++            self.event_demand_stale = true;
+             let tx = self.tx.clone();
+             let device = source_device.get_device_ref().to_owned();
+ 
+@@ -1702,6 +1719,7 @@ impl CompositeDevice {
+             }
+         }
+         self.source_devices.remove(&id);
++        self.event_demand.remove(&id);
+ 
+         // The device node is gone, so drop its hide rules
+         if let Some(name) = Path::new(&path).file_name() {
+@@ -1955,6 +1973,7 @@ impl CompositeDevice {
+         // Remove all outdated capability mappings.
+         log::debug!("Clearing old device profile mappings");
+         self.device_profile_config_map.clear();
++        self.event_demand_stale = true;
+ 
+         // Load the device profile
+         self.device_profile = profile;
+@@ -2274,6 +2293,32 @@ impl CompositeDevice {
+         self.dbus.path().to_string()
+     }
+ 
++    /// Tells each source device whether a target device reads its events, so
++    /// that a source like the SSC stops sampling while no target reads it.
++    async fn update_event_demand(&mut self) {
++        self.event_demand_stale = false;
++        for (source_id, source) in self.source_devices.iter() {
++            let Some(capabilities) = self.capabilities_by_source.get(source_id) else {
++                continue;
++            };
++            let demand = event_demand::event_demand(
++                capabilities,
++                &self.translatable_capabilities,
++                &self.device_profile_config_map,
++                |capability| self.targets.accepts(capability),
++            );
++            if self.event_demand.get(source_id) == Some(&demand) {
++                continue;
++            }
++            log::debug!("Event demand of source device {source_id}: {demand:?}");
++            if let Err(e) = source.set_event_demand(demand).await {
++                log::warn!("Failed to send the event demand of source device {source_id}: {e:?}");
++                continue;
++            }
++            self.event_demand.insert(source_id.clone(), demand);
++        }
++    }
++
+     /// Prepares the source devices for system sleep and replies once each has
+     /// answered or timed out. Spawned so this loop keeps draining their input.
+     async fn suspend_source_devices(&self, sender: mpsc::Sender<()>) {
+diff --git a/src/input/composite_device/targets.rs b/src/input/composite_device/targets.rs
+index 7648ac3..0081b82 100644
+--- a/src/input/composite_device/targets.rs
++++ b/src/input/composite_device/targets.rs
+@@ -55,6 +55,9 @@ pub struct CompositeDeviceTargets {
+     /// Map of DBusDevice DBus paths to their respective transmitter channel.
+     /// E.g. {"/org/shadowblip/InputPlumber/devices/target/dbus0": <Sender>}
+     target_dbus_devices: HashMap<String, TargetDeviceClient>,
++    /// Whether the capabilities that the target devices accept changed since
++    /// the last call to [CompositeDeviceTargets::take_routes_changed].
++    routes_changed: bool,
+ }
+ 
+ impl CompositeDeviceTargets {
+@@ -77,9 +80,30 @@ impl CompositeDeviceTargets {
+             pending_set_devices: None,
+             target_devices_suspended: Default::default(),
+             target_dbus_devices: Default::default(),
++            routes_changed: false,
+         }
+     }
+ 
++    /// Returns true if an attached target device accepts the given capability.
++    pub fn accepts(&self, capability: &Capability) -> bool {
++        if matches!(capability, Capability::DBus(_)) {
++            return !self.target_dbus_devices.is_empty();
++        }
++        self.target_devices_by_capability
++            .get(capability)
++            .is_some_and(|paths| {
++                paths
++                    .iter()
++                    .any(|path| self.target_devices.contains_key(path))
++            })
++    }
++
++    /// Returns true if the capabilities that the target devices accept changed
++    /// since the last call.
++    pub fn take_routes_changed(&mut self) -> bool {
++        std::mem::take(&mut self.routes_changed)
++    }
++
+     /// Return a list of DBus paths of attached target devices
+     /// E.g. ["/org/shadowblip/InputPlumber/devices/target/gamepad0"]
+     pub fn get_device_paths(&self) -> Vec<String> {
+@@ -123,6 +147,7 @@ impl CompositeDeviceTargets {
+             });
+         }
+         self.target_dbus_devices = devices;
++        self.routes_changed = true;
+     }
+ 
+     /// Set the given target devices on the composite device. This will create
+@@ -188,6 +213,7 @@ impl CompositeDeviceTargets {
+             for target_devices in self.target_devices_by_capability.values_mut() {
+                 target_devices.remove(path);
+             }
++            self.routes_changed = true;
+         }
+ 
+         self.target_creation_in_progress = true;
+@@ -515,6 +541,7 @@ impl CompositeDeviceTargets {
+                     devices
+                 });
+         }
++        self.routes_changed = true;
+     }
+ 
+     /// Attach the given target devices to the composite device
+@@ -576,6 +603,7 @@ impl CompositeDeviceTargets {
+             // Add the target device
+             self.target_devices_queued.remove(&path);
+             self.target_devices.insert(path.clone(), target);
++            self.routes_changed = true;
+         }
+ 
+         // TODO: check this
+@@ -613,6 +641,7 @@ impl CompositeDeviceTargets {
+             for target_devices in self.target_devices_by_capability.values_mut() {
+                 target_devices.remove(&path);
+             }
++            self.routes_changed = true;
+             if let Err(e) = target.stop().await {
+                 log::error!("[{dbus_path}] Failed to stop old target device: {e:?}");
+             }
+diff --git a/src/input/source/client.rs b/src/input/source/client.rs
+index 5ec84bf..ad5e186 100644
+--- a/src/input/source/client.rs
++++ b/src/input/source/client.rs
+@@ -9,7 +9,7 @@ use tokio::sync::mpsc::{
+ 
+ use crate::input::{capability::Capability, output_event::OutputEvent};
+ 
+-use super::command::SourceCommand;
++use super::{command::SourceCommand, EventDemand};
+ 
+ /// Maximum duration to wait for a response from a command. If this timeout
+ /// is reached, that typically indicates a deadlock somewhere in the code.
+@@ -139,6 +139,12 @@ impl SourceDeviceClient {
+         Ok(())
+     }
+ 
++    /// Tell the source device whether any target device reads its events.
++    pub async fn set_event_demand(&self, demand: EventDemand) -> Result<(), ClientError> {
++        self.tx.send(SourceCommand::SetEventDemand(demand)).await?;
++        Ok(())
++    }
++
+     /// Prepare the source device for system sleep and wait until it is done.
+     pub async fn suspend(&self) -> Result<(), ClientError> {
+         let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+diff --git a/src/input/source/command.rs b/src/input/source/command.rs
+index bb6b704..28636f0 100644
+--- a/src/input/source/command.rs
++++ b/src/input/source/command.rs
+@@ -6,6 +6,8 @@ use evdev::FFEffectData;
+ 
+ use crate::input::{capability::Capability, output_event::OutputEvent};
+ 
++use super::EventDemand;
++
+ /// A [SourceCommand] is a message that can be sent to a [SourceDevice] over
+ /// a channel.
+ #[derive(Debug, Clone)]
+@@ -23,5 +25,7 @@ pub enum SourceCommand {
+     Suspend(mpsc::Sender<()>),
+     /// Undo [SourceCommand::Suspend] after wake; replies once done.
+     Resume(mpsc::Sender<()>),
++    /// Whether any target device reads the events of the source device.
++    SetEventDemand(EventDemand),
+     Stop,
+ }
+diff --git a/src/input/source/fastrpc/ssc_imu.rs b/src/input/source/fastrpc/ssc_imu.rs
+index 04884bb..fb7fc12 100644
+--- a/src/input/source/fastrpc/ssc_imu.rs
++++ b/src/input/source/fastrpc/ssc_imu.rs
+@@ -5,11 +5,15 @@ use crate::{
+     drivers::ssc::{
+         driver::Driver,
+         event::{AxisData, Event, MountMatrix},
++        streaming::{Demand, Power},
+     },
+     input::{
+         capability::{Capability, Source},
+         event::{native::NativeEvent, value::InputValue},
+-        source::{EventCapability, InputError, OutputError, SourceInputDevice, SourceOutputDevice},
++        source::{
++            EventCapability, EventDemand, InputError, OutputError, SourceInputDevice,
++            SourceOutputDevice,
++        },
+     },
+     udev::device::UdevDevice,
+ };
+@@ -84,12 +88,20 @@ impl SourceInputDevice for SscImu {
+ 
+ impl SourceOutputDevice for SscImu {
+     fn suspend(&mut self) -> Result<(), OutputError> {
+-        self.driver.suspend();
++        self.driver.set_power(Power::Asleep);
+         Ok(())
+     }
+ 
+     fn resume(&mut self) -> Result<(), OutputError> {
+-        self.driver.resume();
++        self.driver.set_power(Power::Awake);
++        Ok(())
++    }
++
++    fn set_event_demand(&mut self, demand: EventDemand) -> Result<(), OutputError> {
++        self.driver.set_demand(match demand {
++            EventDemand::Read => Demand::Read,
++            EventDemand::Unread => Demand::Unread,
++        });
+         Ok(())
+     }
+ }
+diff --git a/src/input/source/mod.rs b/src/input/source/mod.rs
+index 15bf095..2264078 100644
+--- a/src/input/source/mod.rs
++++ b/src/input/source/mod.rs
+@@ -192,6 +192,24 @@ pub trait SourceOutputDevice {
+     fn resume(&mut self) -> Result<(), OutputError> {
+         Ok(())
+     }
++
++    /// Tell the device whether any target device reads its events, for
++    /// hardware that should stop sampling while nothing reads it.
++    fn set_event_demand(&mut self, demand: EventDemand) -> Result<(), OutputError> {
++        let _ = demand;
++        Ok(())
++    }
++}
++
++/// Whether the target devices of a composite device read the events of a
++/// source device.
++#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
++pub enum EventDemand {
++    /// At least one target device reads the events.
++    Read,
++    /// No target device reads the events.
++    #[default]
++    Unread,
+ }
+ 
+ /// Options for running a source device
+@@ -566,6 +584,11 @@ impl<T: SourceInputDevice + SourceOutputDevice + Send + 'static> SourceDriver<T>
+                         }
+                         let _ = sender.try_send(());
+                     }
++                    SourceCommand::SetEventDemand(demand) => {
++                        if let Err(e) = implementation.set_event_demand(demand) {
++                            log::warn!("Failed to set the event demand of source device: {e:?}");
++                        }
++                    }
+                 },
+                 Err(e) => match e {
+                     TryRecvError::Empty => return Ok(()),
+-- 
+2.56.1
+

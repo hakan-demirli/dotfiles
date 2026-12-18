@@ -1,0 +1,134 @@
+From 94be484b1e7e2b782f0cd084fbcb6728d269e05f Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 01:03:59 +0100
+Subject: [PATCH 42/56] ASoC: qdsp6: q6apm-lpass-dais: release the MI2S clocks
+ across system suspend
+
+The MI2S bit and master clocks of a backend are q6prm clocks. They are
+enabled from hw_params to the last shutdown. System suspend only
+suspends an open PCM, it does not shut it down, so a stream that is
+still open when the device goes to sleep keeps the clocks. The ADSP
+then keeps LPASS powered, and its RPMh vote holds CX up for the whole
+sleep.
+
+Release the clocks at component suspend, after the port graphs are
+closed, and take them back at component resume, before the prepared
+ports are restored. A clock that is set or released between the two
+only updates its state.
+
+Port: the source releases the board I2S clock of the sc8280xp machine
+driver; in Linux 7.4 the backend DAI driver owns the MI2S clocks, so the
+change is made there.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0531-ASoC-qcom-sc8280xp-release-the-board-i2s-clock-across-system-suspend.patch
+---
+ sound/soc/qcom/qdsp6/q6apm-lpass-dais.c | 59 ++++++++++++++++++++++---
+ 1 file changed, 53 insertions(+), 6 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6apm-lpass-dais.c b/sound/soc/qcom/qdsp6/q6apm-lpass-dais.c
+index ffadad8f20..d5ec8aac75 100644
+--- a/sound/soc/qcom/qdsp6/q6apm-lpass-dais.c
++++ b/sound/soc/qcom/qdsp6/q6apm-lpass-dais.c
+@@ -34,21 +34,62 @@ struct q6apm_lpass_dai_data {
+ 	bool is_restored[APM_PORT_MAX];
+ 	struct audioreach_module_config module_config[APM_PORT_MAX];
+ 	struct q6apm_dai_priv_data priv[APM_PORT_MAX];
++	bool clocks_suspended;
+ };
+ 
+ static void q6apm_lpass_dai_disable_clocks(struct q6apm_lpass_dai_data *dai_data, int id)
+ {
+ 	if (dai_data->priv[id].mclk_enabled) {
+-		clk_disable_unprepare(dai_data->priv[id].mclk);
++		if (!dai_data->clocks_suspended)
++			clk_disable_unprepare(dai_data->priv[id].mclk);
+ 		dai_data->priv[id].mclk_enabled = false;
+ 	}
+ 
+ 	if (dai_data->priv[id].bclk_enabled) {
+-		clk_disable_unprepare(dai_data->priv[id].bclk);
++		if (!dai_data->clocks_suspended)
++			clk_disable_unprepare(dai_data->priv[id].bclk);
+ 		dai_data->priv[id].bclk_enabled = false;
+ 	}
+ }
+ 
++/* An open PCM keeps these q6prm clocks, which hold LPASS and CX up */
++static void q6apm_lpass_dai_suspend_clocks(struct q6apm_lpass_dai_data *dai_data)
++{
++	struct q6apm_dai_priv_data *priv;
++	int i;
++
++	for (i = 0; i < APM_PORT_MAX; i++) {
++		priv = &dai_data->priv[i];
++		if (priv->mclk_enabled)
++			clk_disable_unprepare(priv->mclk);
++		if (priv->bclk_enabled)
++			clk_disable_unprepare(priv->bclk);
++	}
++
++	dai_data->clocks_suspended = true;
++}
++
++static void q6apm_lpass_dai_resume_clocks(struct device *dev,
++					  struct q6apm_lpass_dai_data *dai_data)
++{
++	struct q6apm_dai_priv_data *priv;
++	int i;
++
++	dai_data->clocks_suspended = false;
++
++	for (i = 0; i < APM_PORT_MAX; i++) {
++		priv = &dai_data->priv[i];
++		if (priv->mclk_enabled && clk_prepare_enable(priv->mclk)) {
++			dev_err(dev, "Failed to restore the MCLK of port %d\n", i);
++			priv->mclk_enabled = false;
++		}
++		if (priv->bclk_enabled && clk_prepare_enable(priv->bclk)) {
++			dev_err(dev, "Failed to restore the BCLK of port %d\n", i);
++			priv->bclk_enabled = false;
++		}
++	}
++}
++
+ static void q6apm_lpass_dai_put_clocks(struct q6apm_lpass_dai_data *dai_data)
+ {
+ 	int i;
+@@ -385,10 +426,12 @@ static int q6i2s_set_sysclk(struct snd_soc_dai *dai, int clk_id, unsigned int fr
+ 		if (*enabled)
+ 			return 0;
+ 
+-		ret = clk_prepare_enable(sysclk);
+-		if (ret) {
+-			dev_err(dai->dev, "Error, Unable to prepare (%d) sysclk\n", clk_id);
+-			return ret;
++		if (!dai_data->clocks_suspended) {
++			ret = clk_prepare_enable(sysclk);
++			if (ret) {
++				dev_err(dai->dev, "Error, Unable to prepare (%d) sysclk\n", clk_id);
++				return ret;
++			}
+ 		}
+ 
+ 		*enabled = true;
+@@ -513,6 +556,8 @@ static int q6apm_lpass_dai_suspend(struct snd_soc_component *component)
+ 		dai_data->is_restored[i] = false;
+ 	}
+ 
++	q6apm_lpass_dai_suspend_clocks(dai_data);
++
+ 	return 0;
+ }
+ 
+@@ -524,6 +569,8 @@ static int q6apm_lpass_dai_resume(struct snd_soc_component *component)
+ 	struct q6apm_graph *graph;
+ 	int i, stream;
+ 
++	q6apm_lpass_dai_resume_clocks(dev, dai_data);
++
+ 	for (i = 0; i < APM_PORT_MAX; i++) {
+ 		if (!dai_data->is_prepared[i])
+ 			continue;
+-- 
+2.56.1
+

@@ -1,0 +1,35 @@
+From 76fb11bf0c971348d1d04fab06aa1fed66f111b9 Mon Sep 17 00:00:00 2001
+From: virtudude <virtudude@protonmail.com>
+Date: Mon, 10 Aug 2026 00:00:00 +0000
+Subject: [PATCH 22/56] PCI: qcom: skip the L2/L3 Ready poll on SM8550
+
+dw_pcie_suspend_noirq() polls the LTSSM state after broadcasting
+PME_Turn_Off, which on SM8550 means reading PARF_LTSSM. That read is
+not serviced at this point in suspend entry and hard-wedges the SoC
+with no resume path. Opt SM8550 into skip_l23_ready so suspend uses
+the fixed PCIe-spec delay for L2 entry instead, the same accommodation
+i.MX6 uses.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0512-PCI-qcom-skip-L23-ready-poll-on-SM8550.patch
+---
+ drivers/pci/controller/dwc/pcie-qcom.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/pci/controller/dwc/pcie-qcom.c b/drivers/pci/controller/dwc/pcie-qcom.c
+index efad7c8d15..428d72b589 100644
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -2376,6 +2376,10 @@ static int qcom_pcie_probe(struct platform_device *pdev)
+ 
+ 	pp->ops = &qcom_pcie_dw_ops;
+ 
++	/* PARF_LTSSM is inaccessible after PME_Turn_Off on SM8550. */
++	if (of_device_is_compatible(dev->of_node, "qcom,pcie-sm8550"))
++		pp->skip_l23_ready = true;
++
+ 	ret = qcom_pcie_parse_ports(pcie);
+ 	if (ret) {
+ 		if (ret != -ENODEV) {
+-- 
+2.56.1
+

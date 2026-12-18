@@ -1,0 +1,203 @@
+From 56ad5189bd653e46bffc8d110c789df498585889 Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 01:07:19 +0100
+Subject: [PATCH 46/56] Input: rsinput - reassemble UART frames instead of
+ dropping them
+
+serdev makes no framing guarantee: a receive callback may carry part of
+a frame or more than one frame. rsinput_rx() dropped a callback shorter
+than a frame or larger than the receive buffer, and the parser dropped
+the incomplete frame at the end of each callback.
+
+Steady streaming mostly hid it; resume did not. After the port reopens,
+reception can begin in the middle of a frame, and reports are lost until
+a callback happens to align with a frame boundary.
+
+Buffer the received bytes instead, resynchronise on the full frame
+header, deliver the complete frames and keep an incomplete tail for the
+next callback. A frame length larger than the receive buffer is noise
+and is skipped a byte at a time, so corrupt data cannot wedge the
+parser. Accept only the bytes that fit the buffer and leave the rest
+with serdev, which offers them again. Forget a partial frame at resume.
+
+Port: this driver already parses more than one frame per callback, so
+the port keeps its parser and makes it return the bytes it used; it
+also folds in the follow-up that accepts large batches.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0515-input-rsinput-reassemble-uart-frames-instead-of-dropping-them.patch
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0515a-input-rsinput-accept-large-uart-batches.patch
+---
+ drivers/input/joystick/rsinput.c | 137 +++++++++++++++++--------------
+ 1 file changed, 75 insertions(+), 62 deletions(-)
+
+diff --git a/drivers/input/joystick/rsinput.c b/drivers/input/joystick/rsinput.c
+index b796f2c102..2b87b59b3d 100644
+--- a/drivers/input/joystick/rsinput.c
++++ b/drivers/input/joystick/rsinput.c
+@@ -61,6 +61,7 @@ struct rsinput_driver {
+     struct gpio_desc *enable_gpio;
+     struct gpio_desc *reset_gpio;
+     uint8_t rx_buf[1024];
++	size_t rx_len;
+     uint8_t sequence_number;
+     bool resuming;
+     ktime_t resume_time;
+@@ -238,74 +239,83 @@ static void handle_cmd_status(struct rsinput_driver *drv, const uint8_t *data, s
+     }
+ }
+ 
+-static void rsinput_process_data(struct rsinput_driver *drv, const uint8_t *data, size_t len) {
+-    while (len >= MCU_PKT_SIZE_MIN) {
+-        if (data[0] != FRAME_HEAD_1) {
+-            data++;
+-            len--;
+-            continue;
+-        }
+-
+-        uint16_t payload_length = data[FRAME_POS_LEN_L] | (data[FRAME_POS_LEN_H] << 8);
+-        size_t frame_length = MCU_PKT_SIZE_MIN + payload_length;
+-
+-        if (len < frame_length) {
+-            return;
+-        }
+-
+-        uint8_t received_checksum = data[frame_length - 1];
+-        uint8_t computed_checksum = compute_checksum(data, frame_length);
+-        if (computed_checksum != received_checksum) {
+-            data += frame_length;
+-            len -= frame_length;
+-            continue;
+-        }
+-
+-        switch (data[FRAME_POS_CMD]) {
+-            case CMD_COMMOD:
+-                handle_cmd_commod(drv, data, payload_length);
+-                break;
+-            case CMD_STATUS:
+-                handle_cmd_status(drv, data, payload_length);
+-                break;
+-            default:
+-                dev_warn(&drv->serdev->dev, "Unhandled command: 0x%02X\n", data[FRAME_POS_CMD]);
+-                break;
+-        }
+-
+-        data += frame_length;
+-        len -= frame_length;
+-    }
++/*
++ * Handle the complete frames in @data. Return the number of bytes used:
++ * an incomplete frame at the end is left for the next call.
++ */
++static size_t rsinput_process_data(struct rsinput_driver *drv, const u8 *data,
++				   size_t len)
++{
++	size_t pos = 0, frame_length;
++	u16 payload_length;
++	const u8 *frame;
++
++	while (len - pos >= MCU_PKT_SIZE_MIN) {
++		frame = data + pos;
++
++		if (frame[0] != FRAME_HEAD_1 || frame[1] != FRAME_HEAD_2 ||
++		    frame[2] != FRAME_HEAD_3 || frame[3] != FRAME_HEAD_4) {
++			pos++;
++			continue;
++		}
++
++		payload_length = frame[FRAME_POS_LEN_L] |
++				 (frame[FRAME_POS_LEN_H] << 8);
++		frame_length = MCU_PKT_SIZE_MIN + payload_length;
++
++		/* A frame larger than the buffer is noise, resynchronise */
++		if (frame_length > sizeof(drv->rx_buf)) {
++			pos++;
++			continue;
++		}
++
++		if (len - pos < frame_length)
++			break;
++
++		if (compute_checksum(frame, frame_length) != frame[frame_length - 1]) {
++			dev_warn_ratelimited(&drv->serdev->dev, "Checksum mismatch\n");
++			pos += frame_length;
++			continue;
++		}
++
++		switch (frame[FRAME_POS_CMD]) {
++		case CMD_COMMOD:
++			handle_cmd_commod(drv, frame, payload_length);
++			break;
++		case CMD_STATUS:
++			handle_cmd_status(drv, frame, payload_length);
++			break;
++		default:
++			dev_warn(&drv->serdev->dev, "Unhandled command: 0x%02X\n",
++				 frame[FRAME_POS_CMD]);
++			break;
++		}
++
++		pos += frame_length;
++	}
+ 
+-    if (len > 0) {
+-        dev_warn(&drv->serdev->dev, "Trailing bytes after processing: %zu\n", len);
+-    }
++	return pos;
+ }
+ 
+-static size_t rsinput_rx(struct serdev_device *serdev, const u8 *data, size_t count) {
+-    struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
+-
+-    if (!drv || !data || count == 0) {
+-        dev_dbg_ratelimited(&serdev->dev, "Invalid RX data\n");
+-        goto error;
+-    }
+-
+-    if (count > sizeof(drv->rx_buf)) {
+-        dev_dbg_ratelimited(&serdev->dev, "RX buffer overflow\n");
+-        goto error;
+-    }
+-
+-    if (count < MCU_PKT_SIZE_MIN) {
+-        dev_dbg_ratelimited(&serdev->dev, "Frame too short for checksum validation\n");
+-        goto error;
+-    }
++/*
++ * serdev gives no framing guarantee: a callback can hold part of a frame
++ * or more than one frame. Keep an incomplete frame for the next callback.
++ */
++static size_t rsinput_rx(struct serdev_device *serdev, const u8 *data, size_t count)
++{
++	struct rsinput_driver *drv = serdev_device_get_drvdata(serdev);
++	size_t used;
+ 
+-    memcpy(drv->rx_buf, data, count);
++	/* Bytes that do not fit stay with serdev, which offers them again */
++	count = min(count, sizeof(drv->rx_buf) - drv->rx_len);
++	memcpy(drv->rx_buf + drv->rx_len, data, count);
++	drv->rx_len += count;
+ 
+-    rsinput_process_data(drv, drv->rx_buf, count);
++	used = rsinput_process_data(drv, drv->rx_buf, drv->rx_len);
++	drv->rx_len -= used;
++	memmove(drv->rx_buf, drv->rx_buf + used, drv->rx_len);
+ 
+-error:
+-    return count;
++	return count;
+ }
+ 
+ static const struct serdev_device_ops rsinput_rx_ops = {
+@@ -512,6 +522,9 @@ static int rsinput_resume(struct device *dev)
+ 
+ 	msleep(50);
+ 
++	/* A frame cut by the suspend is not completed after it */
++	drv->rx_len = 0;
++
+ 	error = serdev_device_open(serdev);
+ 	if (error) {
+ 		dev_err(dev, "Failed to reopen UART on resume: %d\n", error);
+-- 
+2.56.1
+

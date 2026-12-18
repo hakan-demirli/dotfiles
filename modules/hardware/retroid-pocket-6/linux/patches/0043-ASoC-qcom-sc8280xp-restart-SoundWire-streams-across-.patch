@@ -1,0 +1,134 @@
+From f77fbc0867c6dd8759513467aeb43467a07a2ea7 Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 01:04:56 +0100
+Subject: [PATCH 43/56] ASoC: qcom: sc8280xp: restart SoundWire streams across
+ system suspend
+
+With a PCM open across system suspend, the stream is re-prepared on
+resume, but qcom_snd_sdw_prepare() skips a SoundWire stream that is still
+marked prepared. The stream is never enabled again after the bus went
+through s2idle, and headphone audio comes back thin and distorted until
+every stream is closed.
+
+Disable and deprepare the prepared SoundWire streams in suspend_post, as
+hw_free does, and prepare and enable them again in resume_pre. That runs
+before the BE ports are restored and DAPM powers the codec, as on a fresh
+prepare; enabling them only at the userspace re-prepare pops. A stream
+that cannot be enabled yet is left to the userspace re-prepare.
+
+Tested with a stream open across s2idle on AYN Odin 2 Portal (WCD9385)
+and Odin 3 (WCD9395) headphones and KONKR Pocket FIT (WSA884x) speakers.
+
+Port: Linux 7.4's machine driver has no suspend_post or resume_pre
+callbacks, so they are added here; they only walk back-end links and
+hold the DPCM mutex.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0085-ASoC-qcom-sc8280xp-restart-SoundWire-streams-across-system-suspend.patch
+---
+ sound/soc/qcom/sc8280xp.c | 76 +++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 76 insertions(+)
+
+diff --git a/sound/soc/qcom/sc8280xp.c b/sound/soc/qcom/sc8280xp.c
+index 17eeec81c8..845384caba 100644
+--- a/sound/soc/qcom/sc8280xp.c
++++ b/sound/soc/qcom/sc8280xp.c
+@@ -103,6 +103,7 @@ struct qcom_snd_soc_common {
+ 
+ struct sc8280xp_snd_data {
+ 	bool stream_prepared[AFE_PORT_MAX];
++	bool sdw_suspended[AFE_PORT_MAX];
+ 	struct snd_soc_card *card;
+ 	struct snd_soc_jack jack;
+ 	struct snd_soc_jack dp_jack[8];
+@@ -526,6 +527,79 @@ static void sc8280xp_add_be_ops(struct snd_soc_card *card)
+ 	}
+ }
+ 
++/*
++ * qcom_snd_sdw_prepare() skips a stream that is still marked prepared, so
++ * a SoundWire stream open across system suspend would not be enabled
++ * again. Tear it down as hw_free does and enable it again at resume.
++ */
++static int sc8280xp_snd_suspend_post(struct snd_soc_card *card)
++{
++	struct sc8280xp_snd_data *data = snd_soc_card_get_drvdata(card);
++	struct snd_pcm_substream *substream;
++	struct snd_soc_pcm_runtime *rtd;
++	struct snd_soc_dai *cpu_dai;
++	bool *prepared;
++	int dir;
++
++	snd_soc_dpcm_mutex_lock(card);
++	for_each_card_rtds(card, rtd) {
++		cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
++		if (!rtd->dai_link->no_pcm || cpu_dai->id >= AFE_PORT_MAX)
++			continue;
++
++		prepared = &data->stream_prepared[cpu_dai->id];
++		for_each_pcm_streams(dir) {
++			substream = snd_soc_dpcm_get_substream(rtd, dir);
++			if (!substream || !*prepared)
++				continue;
++
++			qcom_snd_sdw_hw_free(substream, prepared);
++			data->sdw_suspended[cpu_dai->id] = !*prepared;
++		}
++	}
++	snd_soc_dpcm_mutex_unlock(card);
++
++	return 0;
++}
++
++/*
++ * Enable the streams before the backend ports are restored and DAPM powers
++ * the codec, as a fresh prepare does. A stream that cannot be enabled yet
++ * is left to the prepare from userspace.
++ */
++static int sc8280xp_snd_resume_pre(struct snd_soc_card *card)
++{
++	struct sc8280xp_snd_data *data = snd_soc_card_get_drvdata(card);
++	struct snd_pcm_substream *substream;
++	struct snd_soc_pcm_runtime *rtd;
++	struct snd_soc_dai *cpu_dai;
++	bool *prepared;
++	int dir;
++
++	snd_soc_dpcm_mutex_lock(card);
++	for_each_card_rtds(card, rtd) {
++		cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
++		if (!rtd->dai_link->no_pcm || cpu_dai->id >= AFE_PORT_MAX ||
++		    !data->sdw_suspended[cpu_dai->id])
++			continue;
++
++		data->sdw_suspended[cpu_dai->id] = false;
++		prepared = &data->stream_prepared[cpu_dai->id];
++		for_each_pcm_streams(dir) {
++			substream = snd_soc_dpcm_get_substream(rtd, dir);
++			if (!substream || *prepared)
++				continue;
++
++			if (qcom_snd_sdw_prepare(substream, prepared))
++				dev_warn(card->dev, "%s: SoundWire stream enabled at prepare\n",
++					 cpu_dai->name);
++		}
++	}
++	snd_soc_dpcm_mutex_unlock(card);
++
++	return 0;
++}
++
+ static const struct qcom_snd_soc_common monza_priv_data;
+ static const struct qcom_snd_soc_common qcs8275_priv_data;
+ 
+@@ -574,6 +648,8 @@ static int sc8280xp_platform_probe(struct platform_device *pdev)
+ 		return ret;
+ 
+ 	card->driver_name = data->priv->driver_name;
++	card->suspend_post = sc8280xp_snd_suspend_post;
++	card->resume_pre = sc8280xp_snd_resume_pre;
+ 	sc8280xp_add_be_ops(card);
+ 	return devm_snd_soc_register_card(dev, card);
+ }
+-- 
+2.56.1
+

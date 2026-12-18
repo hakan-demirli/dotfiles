@@ -1,0 +1,52 @@
+From 1d6594c95543259a73773eb1ad652152fef17b85 Mon Sep 17 00:00:00 2001
+From: virtudude <virtudude@protonmail.com>
+Date: Mon, 10 Aug 2026 00:00:00 +0000
+Subject: [PATCH 51/56] scsi: ufs: qcom: re-enable the IRQ on host reset
+ failure
+
+ufs_qcom_host_reset() disables the controller IRQ around the core
+reset, but the reset assert/deassert error exits return without
+re-enabling it, leaving the controller IRQ masked. Route the error
+exits through the existing re-enable.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0511-scsi-ufs-qcom-reenable-irq-on-host-reset-failure.patch
+---
+ drivers/ufs/host/ufs-qcom.c | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/ufs/host/ufs-qcom.c b/drivers/ufs/host/ufs-qcom.c
+index a9ee9cd97b..a5e5d2495c 100644
+--- a/drivers/ufs/host/ufs-qcom.c
++++ b/drivers/ufs/host/ufs-qcom.c
+@@ -480,7 +480,7 @@ static int ufs_qcom_host_reset(struct ufs_hba *hba)
+ 	if (ret) {
+ 		dev_err(hba->dev, "%s: core_reset assert failed, err = %d\n",
+ 				 __func__, ret);
+-		return ret;
++		goto out;
+ 	}
+ 
+ 	/*
+@@ -494,15 +494,17 @@ static int ufs_qcom_host_reset(struct ufs_hba *hba)
+ 	if (ret) {
+ 		dev_err(hba->dev, "%s: core_reset deassert failed, err = %d\n",
+ 				 __func__, ret);
+-		return ret;
++		goto out;
+ 	}
+ 
+ 	usleep_range(1000, 1100);
+ 
++	ret = 0;
++out:
+ 	if (reenable_intr)
+ 		ufshcd_enable_irq(hba);
+ 
+-	return 0;
++	return ret;
+ }
+ 
+ static u32 ufs_qcom_get_hs_gear(struct ufs_hba *hba)
+-- 
+2.56.1
+

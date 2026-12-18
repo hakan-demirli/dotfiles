@@ -1,0 +1,67 @@
+From d65f1b69a45f6931107a3ea97941ad8781b9c324 Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 02:41:34 +0100
+Subject: [PATCH 66/79] arm64: dts: qcom: qcs8550-retroidpocket-rp6: Drive the
+ rumble motor
+
+The Retroid Pocket 6 has a linear resonant actuator of approximately
+170 Hz on the PM8550B haptics module. Drive it as an LRA with the values
+of the stock Android overlay for this board (board-id 0x1001f): a peak
+drive of 1.3 V and a sine drive with a closed-loop sine brake. When the
+actuator is driven as an ERM, it gets a flat DC voltage and only ticks
+when it starts and stops.
+
+Let the gamepad send its force-feedback effects to the haptics module.
+
+Port: the source changes the Odin 2 ERM node of the shared dtsi and its
+predefined effects, which nothing can play because the driver does not
+offer FF_CUSTOM; here the board file sets all actuator values on the
+disabled shared node and enables it.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/dts/qcs8550-retroidpocket-rp6.dts.patch
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/dts/qcs8550-ayn-common.dtsi.patch
+---
+ .../boot/dts/qcom/qcs8550-retroidpocket-rp6.dts     | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+index b5ff4832b9..bdbac8a45a 100644
+--- a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
++++ b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+@@ -7,6 +7,7 @@
+ 
+ #include <dt-bindings/gpio/gpio.h>
+ #include <dt-bindings/input/input.h>
++#include <dt-bindings/input/qcom,hv-haptics.h>
+ #include <dt-bindings/interrupt-controller/irq.h>
+ #include <dt-bindings/leds/common.h>
+ #include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+@@ -384,6 +385,17 @@ &mdss_dsi1 {
+ 	status = "disabled";
+ };
+ 
++&pm8550b_hv_haptics {
++	qcom,vmax-mv = <1300>;
++	qcom,lra-period-us = <5880>;
++	qcom,drv-sig-shape = <WF_SINE>;
++	qcom,brake-mode = <BRAKE_CLOSE_LOOP>;
++	qcom,brake-pattern = /bits/ 8 <0xff 0x3f 0x1f>;
++	qcom,brake-sig-shape = <WF_SINE>;
++
++	status = "okay";
++};
++
+ &pmk8550_pwm {
+ 	status = "okay";
+ };
+@@ -429,6 +441,7 @@ mcu {
+ 		gamepad-rev = <0x0001>;
+ 
+ 		axis-range = <1024>;
++		rumble-haptics;
+ 
+ 		vdd-supply = <&vdd_mcu_3v3>;
+ 		enable-gpios = <&tlmm 12 GPIO_ACTIVE_HIGH>;
+-- 
+2.56.1
+

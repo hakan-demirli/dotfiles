@@ -1,0 +1,26 @@
+From d9647b8430437ca7452e77174df07f3f1c25c708 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Thu, 17 Dec 2026 22:20:34 +0100
+Subject: [PATCH 18/18] arm64: dts: qcom: qcs8550-retroidpocket-rp6: Fix the
+ touchscreen orientation
+
+The controller reports in the portrait orientation of the panel with
+the Y axis inverted, as the vendor kernel describes it. It does not swap
+the axes.
+---
+ arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+index 0ab6044724..d3488c9471 100644
+--- a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
++++ b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+@@ -332,7 +332,7 @@ touchscreen@38 {
+ 
+ 		touchscreen-size-x = <1080>;
+ 		touchscreen-size-y = <1920>;
+-		touchscreen-swapped-x-y;
++		touchscreen-inverted-y;
+ 	};
+ };
+ 

@@ -1,0 +1,36 @@
+From 2d4590df881fb5d88ec6c45fdd9dac57fc80b626 Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 01:08:27 +0100
+Subject: [PATCH 53/56] arm64: dts: qcom: qcs8550-ayntec-common: Fix the PCIe
+ WAKE# polarity
+
+PCIe WAKE# is an active-low, open-drain signal. The WCN7850 drives it
+on GPIO 96, as on the SM8550 reference boards, which describe it as
+active-low. Describe it as active-low here too.
+
+Port: the source has the property on the root port node; here it stays
+on the host bridge node, where this board file has it, because on the
+root port Linux 7.4 makes the port a wakeup device, and that changes
+when the host bridge may enter D3cold.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/dts/qcs8550-ayn-common.dtsi.patch
+---
+ arch/arm64/boot/dts/qcom/qcs8550-ayntec-common.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-ayntec-common.dtsi b/arch/arm64/boot/dts/qcom/qcs8550-ayntec-common.dtsi
+index d567708f10..a6201446d8 100644
+--- a/arch/arm64/boot/dts/qcom/qcs8550-ayntec-common.dtsi
++++ b/arch/arm64/boot/dts/qcom/qcs8550-ayntec-common.dtsi
+@@ -1319,7 +1319,7 @@ &mdss_dsi1_phy {
+ 
+ &pcie0 {
+ 	perst-gpios = <&tlmm 94 GPIO_ACTIVE_LOW>;
+-	wake-gpios = <&tlmm 96 GPIO_ACTIVE_HIGH>;
++	wake-gpios = <&tlmm 96 GPIO_ACTIVE_LOW>;
+ 
+ 	pinctrl-0 = <&pcie0_default_state>;
+ 	pinctrl-names = "default";
+-- 
+2.56.1
+

@@ -1,0 +1,38 @@
+From cf3a111817188416bacaff15c7a0f495e2be8c09 Mon Sep 17 00:00:00 2001
+From: Armada <noreply@armada.local>
+Date: Fri, 18 Dec 2026 01:01:00 +0100
+Subject: [PATCH 37/56] pinctrl: qcom: sm8550-lpass-lpi: force runtime suspend
+ across system sleep
+
+The LPI pin controller only has runtime PM ops, and it is a device-link
+supplier of the SoundWire controllers. When a SoundWire peripheral is
+kept runtime-active (a WCD codec held for jack detection), the
+controllers are force-suspended for system sleep but keep their link
+references, so the pin controller stays active with its LPASS_HW_MACRO
+and LPASS_HW_DCODEC votes, and the ADSP keeps LPASS (and CX) up through
+s2idle. Force the runtime suspend across system sleep, like the macros
+and the SoundWire controller.
+
+Port: the source changes the SM8650 driver; this applies the same change
+to the SM8550 driver, which the Retroid Pocket 6 uses.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/0565-pinctrl-qcom-sm8650-lpass-lpi-force-runtime-suspend-across-system-sleep.patch
+---
+ drivers/pinctrl/qcom/pinctrl-sm8550-lpass-lpi.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/pinctrl/qcom/pinctrl-sm8550-lpass-lpi.c b/drivers/pinctrl/qcom/pinctrl-sm8550-lpass-lpi.c
+index 875e04e5d2..4c565b9d64 100644
+--- a/drivers/pinctrl/qcom/pinctrl-sm8550-lpass-lpi.c
++++ b/drivers/pinctrl/qcom/pinctrl-sm8550-lpass-lpi.c
+@@ -213,6 +213,7 @@ static const struct of_device_id lpi_pinctrl_of_match[] = {
+ MODULE_DEVICE_TABLE(of, lpi_pinctrl_of_match);
+ 
+ static const struct dev_pm_ops lpi_pinctrl_pm_ops = {
++	SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	RUNTIME_PM_OPS(pm_clk_suspend, pm_clk_resume, NULL)
+ };
+ 
+-- 
+2.56.1
+

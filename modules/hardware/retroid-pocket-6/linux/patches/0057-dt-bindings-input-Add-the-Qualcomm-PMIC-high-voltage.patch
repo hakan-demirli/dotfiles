@@ -1,0 +1,220 @@
+From 0ad1c325cd69e92e151e4bc63ff86ca800a29644 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Fri, 18 Dec 2026 02:35:30 +0100
+Subject: [PATCH 57/79] dt-bindings: input: Add the Qualcomm PMIC high-voltage
+ haptics
+
+The PM8550B and other Qualcomm PMICs have a high-voltage haptics module
+that drives an LRA or an ERM actuator with up to 10 V. The
+qcom,spmi-haptics binding is for the PMIH0108 only, and its driver is
+not in this tree.
+
+Document the device for the qcom-hv-haptics driver from the Qualcomm
+downstream kernel, and add the header with its waveform and brake
+constants.
+
+Port: the header comes from the driver import of the source, with an
+include guard added; the schema is new and documents only the properties
+that the Retroid Pocket 6 uses.
+
+Link: https://github.com/armada-os/armada/blob/5480ee9d8d5882e44a37cb91787e263aebf82187/packages/kernel/patches/1000-input-misc-qcom-hv-haptics-sm8750.patch
+---
+ .../bindings/input/qcom,hv-haptics.yaml       | 136 ++++++++++++++++++
+ include/dt-bindings/input/qcom,hv-haptics.h   |  42 ++++++
+ 2 files changed, 178 insertions(+)
+ create mode 100644 Documentation/devicetree/bindings/input/qcom,hv-haptics.yaml
+ create mode 100644 include/dt-bindings/input/qcom,hv-haptics.h
+
+diff --git a/Documentation/devicetree/bindings/input/qcom,hv-haptics.yaml b/Documentation/devicetree/bindings/input/qcom,hv-haptics.yaml
+new file mode 100644
+index 0000000000..40596d2da9
+--- /dev/null
++++ b/Documentation/devicetree/bindings/input/qcom,hv-haptics.yaml
+@@ -0,0 +1,136 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/input/qcom,hv-haptics.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Qualcomm PMIC high-voltage haptics
++
++maintainers:
++  - hakan-demirli <ehdemirli@proton.me>
++
++description: |
++  The HAP520, HAP525 and HAP530 haptics modules in Qualcomm PMICs, such as the
++  one in the PM8550B, drive an LRA or an ERM actuator with up to 10 V. The
++  driver reads the module revisions from the hardware.
++
++  This binding is for the qcom-hv-haptics driver from the Qualcomm downstream
++  kernel. The qcom,spmi-haptics binding is for the PMIH0108 only.
++
++properties:
++  compatible:
++    enum:
++      - qcom,hv-haptics
++      - qcom,pm5100-haptics
++      - qcom,pm8350b-haptics
++
++  reg:
++    minItems: 2
++    items:
++      - description: HAP_CFG module base address
++      - description: HAP_PTN module base address
++      - description:
++          HAP_HBST module base address. Omit it only when an external supply
++          powers the module.
++
++  interrupts:
++    maxItems: 1
++
++  interrupt-names:
++    items:
++      - const: fifo-empty
++
++  nvmem:
++    maxItems: 1
++    description: PMIC SDAM that keeps the haptics settings of the PMIC firmware.
++
++  nvmem-names:
++    items:
++      - const: hap_cfg_sdam
++
++  qcom,vmax-mv:
++    $ref: /schemas/types.yaml#/definitions/uint32
++    maximum: 10000
++    default: 5000
++    description: Peak drive voltage in millivolts.
++
++  qcom,lra-period-us:
++    maximum: 20475
++    description: Initial resonance period of the LRA in microseconds.
++
++  qcom,drv-sig-shape:
++    $ref: /schemas/types.yaml#/definitions/uint32
++    enum: [0, 1]
++    default: 1
++    description:
++      Shape of the LRA drive signal, WF_SQUARE or WF_SINE from
++      dt-bindings/input/qcom,hv-haptics.h.
++
++  qcom,brake-mode:
++    $ref: /schemas/types.yaml#/definitions/uint32
++    enum: [0, 1, 2, 3]
++    default: 3
++    description:
++      Brake mode, BRAKE_OPEN_LOOP, BRAKE_CLOSE_LOOP, BRAKE_PREDICTIVE or
++      BRAKE_AUTO from dt-bindings/input/qcom,hv-haptics.h.
++
++  qcom,brake-pattern:
++    $ref: /schemas/types.yaml#/definitions/uint8-array
++    minItems: 1
++    maxItems: 8
++    description: Brake samples. Without them, the open and closed loop brakes are off.
++
++  qcom,brake-sig-shape:
++    $ref: /schemas/types.yaml#/definitions/uint32
++    enum: [0, 1]
++    default: 1
++    description:
++      Shape of the LRA brake signal, WF_SQUARE or WF_SINE from
++      dt-bindings/input/qcom,hv-haptics.h.
++
++  qcom,use-erm:
++    type: boolean
++    description: The actuator is an ERM. Without this property, it is an LRA.
++
++required:
++  - compatible
++  - reg
++  - interrupts
++  - interrupt-names
++
++if:
++  not:
++    required:
++      - qcom,use-erm
++then:
++  required:
++    - qcom,lra-period-us
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/input/qcom,hv-haptics.h>
++    #include <dt-bindings/interrupt-controller/irq.h>
++
++    pmic {
++        #address-cells = <1>;
++        #size-cells = <0>;
++
++        haptics@f000 {
++            compatible = "qcom,hv-haptics";
++            reg = <0xf000>, <0xf100>, <0xf200>;
++            interrupts = <0x7 0xf0 0x1 IRQ_TYPE_EDGE_RISING>;
++            interrupt-names = "fifo-empty";
++
++            nvmem = <&pmk8550_sdam_46>;
++            nvmem-names = "hap_cfg_sdam";
++
++            qcom,vmax-mv = <1300>;
++            qcom,lra-period-us = <5880>;
++            qcom,drv-sig-shape = <WF_SINE>;
++            qcom,brake-mode = <BRAKE_CLOSE_LOOP>;
++            qcom,brake-pattern = /bits/ 8 <0xff 0x3f 0x1f>;
++            qcom,brake-sig-shape = <WF_SINE>;
++        };
++    };
+diff --git a/include/dt-bindings/input/qcom,hv-haptics.h b/include/dt-bindings/input/qcom,hv-haptics.h
+new file mode 100644
+index 0000000000..bab497ba0a
+--- /dev/null
++++ b/include/dt-bindings/input/qcom,hv-haptics.h
+@@ -0,0 +1,42 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Copyright (c) 2020 The Linux Foundation. All rights reserved.
++ */
++
++#ifndef _DT_BINDINGS_INPUT_QCOM_HV_HAPTICS_H
++#define _DT_BINDINGS_INPUT_QCOM_HV_HAPTICS_H
++
++/* definitions for drive waveform shape */
++#define WF_SQUARE			0   /* LRA only */
++#define WF_SINE				1   /* LRA only */
++#define WF_NO_MODULATION		2   /* ERM only */
++
++/* definitions for brake mode */
++#define BRAKE_OPEN_LOOP			0
++#define BRAKE_CLOSE_LOOP		1
++#define BRAKE_PREDICTIVE		2
++#define BRAKE_AUTO			3
++
++/* definitions for brake sine signal gain */
++#define BRAKE_SINE_GAIN_X1		0
++#define BRAKE_SINE_GAIN_X2		1
++#define BRAKE_SINE_GAIN_X4		2
++#define BRAKE_SINE_GAIN_X8		3
++
++/* definitions for pattern sample period */
++#define S_PERIOD_T_LRA			0
++#define S_PERIOD_T_LRA_DIV_2		1
++#define S_PERIOD_T_LRA_DIV_4		2
++#define S_PERIOD_T_LRA_DIV_8		3
++#define S_PERIOD_T_LRA_X_2		4
++#define S_PERIOD_T_LRA_X_4		5
++#define S_PERIOD_T_LRA_X_8		6
++/* F_8KHZ to F_48KHZ periods can only be specified for FIFO based effects */
++#define S_PERIOD_F_8KHZ			8
++#define S_PERIOD_F_16KHZ		9
++#define S_PERIOD_F_24KHZ		10
++#define S_PERIOD_F_32KHZ		11
++#define S_PERIOD_F_44P1KHZ		12
++#define S_PERIOD_F_48KHZ		13
++
++#endif
+-- 
+2.56.1
+

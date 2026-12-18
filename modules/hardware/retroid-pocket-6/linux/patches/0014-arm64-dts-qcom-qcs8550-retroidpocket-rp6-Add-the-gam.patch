@@ -1,0 +1,43 @@
+From d9aa8456bc324c2903a27fb72f786a9501b7b119 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Thu, 17 Dec 2026 22:20:34 +0100
+Subject: [PATCH 14/18] arm64: dts: qcom: qcs8550-retroidpocket-rp6: Add the
+ gamepad
+
+The buttons, sticks and triggers are reported by a microcontroller on
+UART15. Describe it with the identity that the Retroid Pocket vendor
+kernel gives it, so that existing controller mappings match.
+---
+ .../dts/qcom/qcs8550-retroidpocket-rp6.dts    | 22 +++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+index 5bbec9e1ba..dfce3fc11e 100644
+--- a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
++++ b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+@@ -145,3 +145,25 @@ &spk_amp_l {
+ &spk_amp_r {
+ 	firmware-name = "qcom/sm8550/retroidpocket/rp6/aw883xx_acf.bin";
+ };
++
++&uart15 {
++	status = "okay";
++
++	mcu {
++		compatible = "retroidpocket,rsinput";
++
++		gamepad-name = "RetroidPocket Gamepad";
++		gamepad-bus = <0x0003>;
++		gamepad-vid = <0x2020>;
++		gamepad-pid = <0x3001>;
++		gamepad-rev = <0x0001>;
++
++		axis-range = <1024>;
++
++		vdd-supply = <&vreg_bob2>;
++		enable-gpios = <&tlmm 12 GPIO_ACTIVE_HIGH>;
++
++		pinctrl-0 = <&mcu_en_active>;
++		pinctrl-names = "default";
++	};
++};

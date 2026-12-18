@@ -1,0 +1,65 @@
+From 7e44e15f72df8730885d2a3b31e0e649eefca6a2 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Thu, 17 Dec 2026 22:20:34 +0100
+Subject: [PATCH 16/18] arm64: dts: qcom: qcs8550-retroidpocket-rp6: Add the
+ back paddles
+
+The two back paddles are GPIO buttons, not part of the gamepad
+controller.
+---
+ .../dts/qcom/qcs8550-retroidpocket-rp6.dts    | 28 +++++++++++++++++++
+ 1 file changed, 28 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+index 4c412f2c78..68b8c3a1d8 100644
+--- a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
++++ b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+@@ -6,6 +6,7 @@
+ /dts-v1/;
+ 
+ #include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
+ #include <dt-bindings/interrupt-controller/irq.h>
+ #include <dt-bindings/leds/common.h>
+ #include "qcs8550-ayntec-common.dtsi"
+@@ -123,6 +124,24 @@ ts_vddio_1v8: regulator-ts-vddio-1v8 {
+ 	};
+ };
+ 
++&gpio_keys {
++	pinctrl-0 = <&volume_up_n>, <&paddle_keys_default>;
++
++	key-paddle-left {
++		label = "Back Paddle Left";
++		gpios = <&tlmm 57 GPIO_ACTIVE_LOW>;
++		linux,code = <BTN_Z>;
++		debounce-interval = <15>;
++	};
++
++	key-paddle-right {
++		label = "Back Paddle Right";
++		gpios = <&tlmm 58 GPIO_ACTIVE_LOW>;
++		linux,code = <BTN_C>;
++		debounce-interval = <15>;
++	};
++};
++
+ &i2c0 {
+ 	clock-frequency = <400000>;
+ 
+@@ -363,6 +382,15 @@ &spk_amp_r {
+ 	firmware-name = "qcom/sm8550/retroidpocket/rp6/aw883xx_acf.bin";
+ };
+ 
++&tlmm {
++	paddle_keys_default: paddle-keys-default-state {
++		pins = "gpio57", "gpio58";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++};
++
+ &uart15 {
+ 	status = "okay";
+ 
