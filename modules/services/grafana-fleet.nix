@@ -2809,7 +2809,13 @@ let
   sshInternetConnections = ''${sshConnections} | source_ip:!~"${nonInternetSourcePattern}"'';
   sshInternetAccepted = ''${sshAcceptedParsed} | source_ip:!~"${nonInternetSourcePattern}"'';
 
+  sleepReports = ''SYSLOG_IDENTIFIER:="sleep-report"'';
+  sleepDrains = "${sleepReports} SLEEP_EXTERNAL_POWER:=no SLEEP_SECONDS:>=1800 SLEEP_BATTERY_PERCENT_PER_HOUR:*";
+  sleepDrainUnit = "suffix: %/h";
+
   sshAccessUid = "ssh-access";
+  sleepUid = "sleep";
+  sleepReportsPanel = 10;
   networkFlowsUid = "network-flows";
   flowsTopSourcesPanel = 3;
   flowsRawPanel = 5;
@@ -3508,6 +3514,138 @@ let
       weekStart = "";
     }
   );
+  sleepDashboard = pkgs.writeText "sleep.json" (
+    builtins.toJSON {
+      annotations.list = [ ];
+      description = "Sleep of laptops and handhelds: how long they slept, whether the hardware reached its deep sleep state, and how much battery each sleep used. Each device reports its sleeps after it wakes, and handhelds send them at most once per hour of awake time.";
+      editable = false;
+      fiscalYearStartMonth = 0;
+      graphTooltip = 1;
+      id = null;
+      links = fleetDashboardLinks;
+      liveNow = false;
+      panels =
+        let
+          reportsLink = mkPanelLink {
+            uid = sleepUid;
+            panel = sleepReportsPanel;
+            title = "Show the sleep reports";
+          };
+        in
+        [
+          (mkRow {
+            id = 1;
+            title = "Sleep Health";
+            y = 0;
+          })
+          (mkLogsStat {
+            id = 2;
+            title = "Sleeps";
+            description = "Sleeps reported in the selected time range.";
+            expression = "${sleepReports} | stats count() as sleeps";
+            links = [ reportsLink ];
+            x = 0;
+            y = 1;
+          })
+          (mkLogsStat {
+            id = 3;
+            title = "Missed deep sleep";
+            description = "Sleeps of at least one minute in which the hardware never reached its deep sleep state, so the battery drained faster than it should. Click the value for the reports.";
+            expression = "${sleepReports} SLEEP_DEEP:=missed SLEEP_SECONDS:>=60 | stats count() as sleeps";
+            links = [ reportsLink ];
+            x = 6;
+            y = 1;
+            thresholds = alertWarningThresholds;
+          })
+          (mkLogsStat {
+            id = 4;
+            title = "Failed sleeps";
+            description = "Sleeps that a device or process stopped. The report names the step and the device.";
+            expression = "${sleepReports} SLEEP_RESULT:=failed | stats count() as sleeps";
+            links = [ reportsLink ];
+            x = 12;
+            y = 1;
+            thresholds = alertWarningThresholds;
+          })
+          (mkLogsStat {
+            id = 5;
+            title = "Median drain";
+            description = "Median battery drain of sleeps of at least 30 minutes without external power.";
+            expression = "${sleepDrains} | stats median(SLEEP_BATTERY_PERCENT_PER_HOUR) as drain";
+            links = [ reportsLink ];
+            x = 18;
+            y = 1;
+            unit = sleepDrainUnit;
+            decimals = 2;
+          })
+
+          (mkRow {
+            id = 6;
+            title = "By Device";
+            y = 5;
+          })
+          (mkLogsBarGauge {
+            id = 7;
+            title = "Average drain per device";
+            description = "Average battery drain of sleeps of at least 30 minutes without external power.";
+            expression = "${sleepDrains} | stats by (host) avg(SLEEP_BATTERY_PERCENT_PER_HOUR) as drain | sort by (drain desc)";
+            legend = "{{host}}";
+            unit = sleepDrainUnit;
+            links = [ reportsLink ];
+            x = 0;
+            y = 6;
+            w = 12;
+            h = 8;
+          })
+          (mkLogsBarGauge {
+            id = 8;
+            title = "Deep sleep share per device";
+            description = "Share of sleeps of at least one minute in which the hardware reached its deep sleep state.";
+            expression = "${sleepReports} SLEEP_SECONDS:>=60 | stats by (host) count() as sleeps, count() if (SLEEP_DEEP:=reached) as deep | math deep * 100 / sleeps as share | fields host, share | sort by (share)";
+            legend = "{{host}}";
+            unit = "percent";
+            links = [ reportsLink ];
+            x = 12;
+            y = 6;
+            w = 12;
+            h = 8;
+          })
+
+          (mkRow {
+            id = 9;
+            title = "Reports";
+            y = 14;
+          })
+          (mkLogsPanel {
+            id = sleepReportsPanel;
+            title = "Sleep reports";
+            description = "One line per sleep. Expand a line for the exact time asleep, the deep sleep counters, the battery values and the wakeup sources.";
+            expression = ''${sleepReports} | format if (priority:=4) "warn" as level | format if (priority:!=4) "info" as level'';
+            x = 0;
+            y = 15;
+            w = 24;
+            h = 14;
+          })
+        ];
+      refresh = "1m";
+      schemaVersion = 42;
+      tags = [
+        "fleet"
+        "power"
+      ];
+      templating.list = [ ];
+      time = {
+        from = "now-7d";
+        to = "now";
+      };
+      timepicker = { };
+      timezone = "browser";
+      title = "Sleep";
+      uid = sleepUid;
+      version = 1;
+      weekStart = "";
+    }
+  );
   lanActivityDashboard = pkgs.writeText "lan-activity.json" (
     builtins.toJSON {
       annotations.list = [ ];
@@ -3731,6 +3869,10 @@ let
     {
       name = "ssh-access.json";
       path = sshAccessDashboard;
+    }
+    {
+      name = "sleep.json";
+      path = sleepDashboard;
     }
     {
       name = "network-flows.json";

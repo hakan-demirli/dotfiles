@@ -21,6 +21,7 @@
     "self:system/nix-settings"
     "self:services/journal-labels"
     "self:services/vector-offline-buffer"
+    "self:services/sleep-report"
     "self:system/user-managed-home"
     "self:system/fleet-deploy"
     "infra:services/desktop/hyprland"
