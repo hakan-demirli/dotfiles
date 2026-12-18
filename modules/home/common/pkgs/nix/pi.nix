@@ -6,7 +6,6 @@
   ...
 }:
 let
-  unstablePkgs = (import ../../lib.nix).mkUnstablePkgs { inherit inputs pkgs; };
   cfg = config.programs.pi-coding-agent;
   stateDir = "${config.xdg.stateHome}/pi";
   cacheDir = "${config.xdg.cacheHome}/pi";
@@ -33,15 +32,15 @@ let
     cp ${models} $out/models.json
   '';
   pi = pkgs.symlinkJoin {
-    name = "pi-coding-agent-${unstablePkgs.pi-coding-agent.version}";
-    inherit (unstablePkgs.pi-coding-agent) meta;
-    paths = [ unstablePkgs.pi-coding-agent ];
+    name = "pi-coding-agent-${pkgs.pi-coding-agent.version}";
+    inherit (pkgs.pi-coding-agent) meta;
+    paths = [ pkgs.pi-coding-agent ];
     nativeBuildInputs = [ pkgs.makeWrapper ];
     postBuild = ''
       wrapProgram $out/bin/pi \
         --set-default PI_CODING_AGENT_DIR ${lib.escapeShellArg cfg.configDir} \
         --set-default PI_WEB_ACCESS_CACHE_ROOT ${lib.escapeShellArg cacheDir} \
-        --suffix PATH : ${lib.makeBinPath [ unstablePkgs.nodejs ]}
+        --suffix PATH : ${lib.makeBinPath [ pkgs.nodejs ]}
     '';
   };
 in

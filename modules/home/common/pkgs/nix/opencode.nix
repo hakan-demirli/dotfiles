@@ -12,9 +12,8 @@
   ...
 }:
 let
-  unstablePkgs = (import ../../lib.nix).mkUnstablePkgs { inherit inputs pkgs; };
   supportedMajorVersion = "2";
-  opencodePackage = unstablePkgs.opencode;
+  opencodePackage = pkgs.opencode;
 
   urlOf = host: "http://${if lib.hasInfix ":" host then "[${host}]" else host}:${toString port}";
   serverUrl = urlOf address;
