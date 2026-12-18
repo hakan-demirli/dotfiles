@@ -1,7 +1,7 @@
-{ pkgs, self }:
+{ pkgs }:
 let
   gamePause = pkgs.runCommand "game-pause" { } ''
-    install -D -m 0755 ${self + /modules/home/common/pkgs/bin/game_pause.py} "$out/bin/game_pause.py"
+    install -D -m 0755 ${../../../home/common/pkgs/bin/game_pause.py} "$out/bin/game_pause.py"
   '';
   mockHyprctl = pkgs.writeShellScriptBin "hyprctl" ''
     mock=/tmp/mock

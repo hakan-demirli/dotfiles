@@ -1,14 +1,11 @@
-{
-  pkgs,
-  self,
-}:
+{ pkgs }:
 let
-  bin = self + /modules/home/common/pkgs/bin;
+  bin = ../../../home/common/pkgs/bin;
   lockPackage = pkgs.runCommand "device-lock-cli" { } ''
     mkdir -p "$out/bin"
-    install -m 0755 ${bin}/device-lock-toggle.sh "$out/bin/device-lock-toggle.sh"
-    install -m 0755 ${bin}/rotation-lock-toggle.sh "$out/bin/rotation-lock-toggle.sh"
-    install -m 0755 ${bin}/tablet-lock-toggle.sh "$out/bin/tablet-lock-toggle.sh"
+    install -m 0755 ${bin + "/device-lock-toggle.sh"} "$out/bin/device-lock-toggle.sh"
+    install -m 0755 ${bin + "/rotation-lock-toggle.sh"} "$out/bin/rotation-lock-toggle.sh"
+    install -m 0755 ${bin + "/tablet-lock-toggle.sh"} "$out/bin/tablet-lock-toggle.sh"
     patchShebangs "$out/bin"
   '';
   mockPgrep = pkgs.writeShellScriptBin "pgrep" ''

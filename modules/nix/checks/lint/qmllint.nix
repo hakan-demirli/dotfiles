@@ -16,7 +16,13 @@ in
           pkgs.runCommand "check-qmllint"
             {
               nativeBuildInputs = [ qmlPkgs.qt6.qtdeclarative ];
-              src = inputs.self;
+              src = lib.fileset.toSource {
+                root = ../../../..;
+                fileset = lib.fileset.unions [
+                  (../../../.. + "/${shellRoot}")
+                  (lib.fileset.fileFilter (file: file.hasExt "qml") ../../../..)
+                ];
+              };
               LANG = "C.UTF-8";
               passthru.ciScope = "portable";
             }
