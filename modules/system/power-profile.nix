@@ -50,6 +50,8 @@ in
         Board script behind power-profile. It implements `apply MODE`,
         `status`, `rpm`, `commands`, `run COMMAND...` and `help`. power-profile
         holds the lock and runs it as root, except for rpm, commands and help.
+        power-profile itself sets the charge limit of any battery with
+        charge_control_end_threshold.
       '';
     };
 
@@ -57,6 +59,16 @@ in
       type = lib.types.listOf lib.types.package;
       default = [ ];
       description = "Packages on the PATH of the board script. It inherits no other PATH.";
+    };
+
+    passwordlessCommands = lib.mkOption {
+      type = lib.types.listOf (lib.types.strMatching "^[a-z][a-z0-9-]*$");
+      default = [ ];
+      description = ''
+        Board commands that wheel users may run with any arguments and
+        without a password. The board script must reject arguments it does
+        not expect.
+      '';
     };
   };
 
@@ -66,13 +78,20 @@ in
     security.sudo.extraRules = [
       {
         groups = [ "wheel" ];
-        commands = map (command: {
-          command = "${lib.getExe powerProfile} ${command}";
-          options = [
-            "NOPASSWD"
-            "NOSETENV"
-          ];
-        }) ([ "status" ] ++ modes);
+        commands =
+          map
+            (command: {
+              command = "${lib.getExe powerProfile} ${command}";
+              options = [
+                "NOPASSWD"
+                "NOSETENV"
+              ];
+            })
+            (
+              [ "status" ]
+              ++ modes
+              ++ map (command: "${command} *") ([ "charge-limit" ] ++ cfg.passwordlessCommands)
+            );
       }
     ];
 

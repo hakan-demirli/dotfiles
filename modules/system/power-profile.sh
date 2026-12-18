@@ -6,6 +6,8 @@ BACKEND=${POWER_PROFILE_BACKEND:?internal error: POWER_PROFILE_BACKEND unset}
 LOCK_FILE=/run/power-profile/lock
 STATE_FILE=/run/power-profile/state
 SUDO=/run/wrappers/bin/sudo
+THERMAL=/sys/class/thermal
+POWER_SUPPLY=/sys/class/power_supply
 
 need_root() {
   local self
@@ -55,8 +57,45 @@ mode_label() {
   esac
 }
 
+read_hottest_zone() {
+  local zone temp type hottest=0 hottest_type=
+  for zone in "$THERMAL"/thermal_zone*; do
+    IFS= read -r temp 2> /dev/null < "$zone/temp" || continue
+    [[ $temp =~ ^[0-9]+$ ]] || continue
+    IFS= read -r type 2> /dev/null < "$zone/type" || continue
+    if ((temp > hottest)); then
+      hottest=$temp
+      hottest_type=$type
+    fi
+  done
+  ((hottest > 0)) || return 1
+  printf '%s %s\n' "$((hottest / 1000))" "$hottest_type"
+}
+
+charge_limit_battery() {
+  local supply type scope
+  for supply in "$POWER_SUPPLY"/*; do
+    IFS= read -r type 2> /dev/null < "$supply/type" || continue
+    [ "$type" = Battery ] || continue
+    if IFS= read -r scope 2> /dev/null < "$supply/scope" && [ "$scope" = Device ]; then
+      continue
+    fi
+    [ -e "$supply/charge_control_end_threshold" ] || continue
+    printf '%s' "$supply"
+    return 0
+  done
+  return 1
+}
+
 print_status() {
+  local temp type battery limit
   echo "Last applied profile : $(read_applied_mode)"
+  if read -r temp type < <(read_hottest_zone); then
+    echo "Hottest zone         : $temp C ($type)"
+  fi
+  if battery=$(charge_limit_battery) && IFS= read -r limit < "$battery/charge_control_end_threshold"; then
+    echo "Charge limit         : $limit% (${battery##*/})"
+  fi
   "$BACKEND" status
 }
 
@@ -67,10 +106,27 @@ read_rpm() {
   fi
 }
 
+read_board_commands() {
+  local name first=1
+  printf '['
+  while IFS= read -r name; do
+    [[ $name =~ ^[a-z][a-z0-9-]*$ ]] || continue
+    ((first)) || printf ','
+    printf '"%s"' "$name"
+    first=0
+  done < <(
+    "$BACKEND" commands 2> /dev/null
+    charge_limit_battery > /dev/null && echo charge-limit
+  )
+  printf ']'
+}
+
 cmd_json() {
-  local rpm
+  local rpm temp _
   rpm=$(read_rpm)
-  printf '{"profile":"%s","rpm":%s}\n' "$(read_applied_mode)" "${rpm:-null}"
+  read -r temp _ < <(read_hottest_zone)
+  printf '{"profile":"%s","rpm":%s,"temperature":%s,"commands":%s}\n' \
+    "$(read_applied_mode)" "${rpm:-null}" "${temp:-null}" "$(read_board_commands)"
 }
 
 cmd_waybar() {
@@ -108,6 +164,36 @@ cmd_apply() {
   print_status
 }
 
+cmd_charge_limit() {
+  local limit=${1:-} battery actual
+  (($# == 1)) || limit=
+  case "$limit" in
+    off) limit=100 ;;
+    5[5-9] | [6-9][0-9] | 100) ;;
+    *)
+      echo "usage: power-profile charge-limit {55..100|off}" >&2
+      exit 2
+      ;;
+  esac
+  battery=$(charge_limit_battery) || {
+    echo "no battery here has a charge limit" >&2
+    exit 1
+  }
+  need_root charge-limit "$limit"
+  acquire_lock
+  if ! printf '%s\n' "$limit" > "$battery/charge_control_end_threshold" 2> /dev/null; then
+    echo "${battery##*/} rejected the charge limit $limit%" >&2
+    exit 1
+  fi
+  IFS= read -r actual < "$battery/charge_control_end_threshold" || actual=
+  if [ "$actual" != "$limit" ]; then
+    echo "${battery##*/} reads $actual% after writing $limit%" >&2
+    exit 1
+  fi
+  logger -t power-profile -- "charge limit $limit% on ${battery##*/} (caller=${SUDO_USER:-root})" || true
+  echo "Charge limit: $limit% (${battery##*/})"
+}
+
 is_board_command() {
   local name
   while IFS= read -r name; do
@@ -129,16 +215,20 @@ cmd_board() {
 
 cmd_help() {
   cat << 'EOF'
-usage: power-profile {status|json|waybar|turbo|balanced|silent|help|BOARD COMMAND}
+usage: power-profile {status|json|waybar|turbo|balanced|silent|charge-limit|help|BOARD COMMAND}
 
 Manual override. No daemons, no auto. What you set stays set until next call or reset.
 
   status     [sudo]   last applied profile and board state
-  json                last applied profile and fan rpm as JSON
+  json                last applied profile, fan rpm, hottest thermal zone
+                      and available commands as JSON
   waybar              last applied profile and fan rpm as waybar JSON
   turbo      [sudo]   maximum performance and cooling
   balanced   [sudo]   board trade-off between turbo and silent
   silent     [sudo]   minimum noise and power
+  charge-limit N [sudo]
+                      stop charging at N% (55-100), on a battery that
+                      supports it; off charges to 100%
   help                this
 
 EOF
@@ -153,5 +243,6 @@ case "${1:-status}" in
   balanced | b) cmd_apply balanced ;;
   silent | s) cmd_apply silent ;;
   help | -h | --help) cmd_help ;;
+  charge-limit) cmd_charge_limit "${@:2}" ;;
   *) cmd_board "$@" ;;
 esac
