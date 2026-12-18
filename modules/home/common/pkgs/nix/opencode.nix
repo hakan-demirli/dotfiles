@@ -26,17 +26,22 @@ let
 
   opencodeConfigDir = ../../config/opencode;
   opencodeCliSettings = opencodeConfigDir + "/cli.json";
-  proxySettings = {
-    baseURL = "${(import ../../lib.nix).serviceUrl inputs "cliproxyapi"}/v1";
-  }
-  // lib.optionalAttrs (config.sops.secrets ? "cliproxyapi/api-key") {
+  proxyUrl = (import ../../lib.nix).serviceUrl inputs "cliproxyapi";
+  proxyApiKey = lib.optionalAttrs (config.sops.secrets ? "cliproxyapi/api-key") {
     apiKey = "{file:${config.sops.secrets."cliproxyapi/api-key".path}}";
   };
   opencodeSettings = (pkgs.formats.json { }).generate "opencode.json" (
     lib.recursiveUpdate (lib.importJSON (opencodeConfigDir + "/opencode.json")) {
       providers = {
-        proxy-anthropic.settings = proxySettings;
-        proxy-openai.settings = proxySettings;
+        proxy-anthropic.settings = proxyApiKey // {
+          baseURL = "${proxyUrl}/v1";
+        };
+        proxy-openai.settings = proxyApiKey // {
+          baseURL = "${proxyUrl}/v1";
+        };
+        proxy-google.settings = proxyApiKey // {
+          baseURL = "${proxyUrl}/v1beta";
+        };
       };
     }
   );

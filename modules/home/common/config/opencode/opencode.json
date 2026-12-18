@@ -212,6 +212,38 @@
         }
       }
     },
+    "proxy-google": {
+      "name": "Proxy Google",
+      "canonical": "google",
+      "package": "aisdk:@ai-sdk/google",
+      "settings": {},
+      "models": {
+        "gemini-4-neon": {
+          "modelID": "gemini-4-neon-xhigh",
+          "name": "Gemini 4 Neon",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          }
+        },
+        "gemini-4-hydrogen": {
+          "modelID": "gemini-4-hydrogen-xhigh",
+          "name": "Gemini 4 Hydrogen",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          }
+        },
+        "gemini-4-carbon": {
+          "modelID": "gemini-4-carbon-high",
+          "name": "Gemini 4 Carbon",
+          "limit": {
+            "context": 1048576,
+            "output": 32768
+          }
+        }
+      }
+    },
     "openai": {
       "models": {
         "gpt-5.6-sol": {
