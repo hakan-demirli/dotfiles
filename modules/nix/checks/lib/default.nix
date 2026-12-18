@@ -26,6 +26,7 @@
   file-transfer = import ./file-transfer.nix { inherit pkgs self lib; };
   forgejo-backup = import ./forgejo-backup.nix { inherit pkgs; };
   forgejo-repositories = import ./forgejo-repositories.nix { inherit pkgs self inputs; };
+  game-pause = import ./game-pause.nix { inherit pkgs self; };
   intent = import ./intent.nix { inherit pkgs self; };
   inventory-eval = import ./inventory-eval.nix { inherit pkgs self lib; };
   installers = import ./installers.nix { inherit pkgs self; };
