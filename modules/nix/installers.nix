@@ -34,6 +34,36 @@
           };
         };
 
+      imageHosts = lib.filterAttrs (
+        hostId: host:
+        lib.hasSuffix "-linux" system
+        && host.hardware.os == "linux"
+        && (host.labels.disk_image or null) == "true"
+        && host.disko != null
+        && host.disko.managed
+        && builtins.hasAttr hostId inputs.self.nixosConfigurations
+      ) inventory.hosts;
+
+      mkImage =
+        hostId: host:
+        (inputs.self.nixosConfigurations.${hostId}.extendModules {
+          modules = [
+            {
+              disko = {
+                devices.disk.main.imageSize = "24G";
+                imageBuilder = {
+                  extraPostVM = "${lib.getExe pkgs.zstd} --rm -T0 $out/*.raw";
+                }
+                // lib.optionalAttrs (host.hardware.arch != system) {
+                  enableBinfmt = true;
+                  inherit pkgs;
+                  kernelPackages = pkgs.linuxPackages;
+                };
+              };
+            }
+          ];
+        }).config.system.build.diskoImagesScript;
+
       bundles = lib.mapAttrs mkBundle eligibleHosts;
       packageOutputs = lib.mapAttrs' (
         hostId: bundle: lib.nameValuePair "install-${hostId}" bundle
@@ -76,6 +106,15 @@
     in
     {
       packages = packageOutputs;
-      apps = appOutputs;
+      apps =
+        appOutputs
+        // lib.mapAttrs' (
+          hostId: host:
+          lib.nameValuePair "image-${hostId}" {
+            type = "app";
+            program = "${mkImage hostId host}";
+            meta.description = "Build the disk image of ${hostId} in the working directory, with files that must not enter the store";
+          }
+        ) imageHosts;
     };
 }
