@@ -3,16 +3,10 @@
   perSystem =
     { pkgs, system, ... }:
     let
-      homeLibFile = ../../home/common/lib.nix;
-
-      targets =
-        if !builtins.pathExists homeLibFile then
-          [ ]
-        else
-          (import homeLibFile).mkHomeTargets {
-            inherit inputs;
-            homeRoot = ../../home/users;
-          };
+      targets = (import ../../home/common/lib.nix).mkHomeTargets {
+        inherit inputs;
+        homeRoot = ../../home/users;
+      };
 
       homeChecks = lib.listToAttrs (
         map (

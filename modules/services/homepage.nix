@@ -41,6 +41,18 @@ let
   );
 
   nurPkgs = inputs.nur.packages.${pkgs.stdenv.hostPlatform.system};
+
+  links = lib.mkOption {
+    type = lib.types.listOf (
+      lib.types.submodule {
+        options = {
+          name = lib.mkOption { type = lib.types.str; };
+          url = lib.mkOption { type = lib.types.str; };
+        };
+      }
+    );
+    default = [ ];
+  };
   homepagePkg = nurPkgs.homepage.override { configFile = configJson; };
 in
 {
@@ -50,41 +62,9 @@ in
       default = 8100;
     };
 
-    extraServices = lib.mkOption {
-      type = lib.types.listOf (
-        lib.types.submodule {
-          options = {
-            name = lib.mkOption { type = lib.types.str; };
-            url = lib.mkOption { type = lib.types.str; };
-          };
-        }
-      );
-      default = [ ];
-    };
-
-    extraAddresses = lib.mkOption {
-      type = lib.types.listOf (
-        lib.types.submodule {
-          options = {
-            name = lib.mkOption { type = lib.types.str; };
-            url = lib.mkOption { type = lib.types.str; };
-          };
-        }
-      );
-      default = [ ];
-    };
-
-    extraLan = lib.mkOption {
-      type = lib.types.listOf (
-        lib.types.submodule {
-          options = {
-            name = lib.mkOption { type = lib.types.str; };
-            url = lib.mkOption { type = lib.types.str; };
-          };
-        }
-      );
-      default = [ ];
-    };
+    extraServices = links;
+    extraAddresses = links;
+    extraLan = links;
   };
 
   config.services.caddy = {

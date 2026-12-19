@@ -11,10 +11,7 @@ let
         system:
         import inputs.nixpkgs {
           inherit system;
-          config = {
-            allowUnfree = true;
-            allowUnfreePredicate = _: true;
-          };
+          config.allowUnfree = true;
         };
 
       stubFacts =
@@ -139,11 +136,9 @@ let
           inherit (opencode) port;
         };
 
-      discoveredUsers =
-        if !builtins.pathExists homeRoot then
-          [ ]
-        else
-          lib.attrNames (lib.filterAttrs (_: t: t == "directory") (builtins.readDir homeRoot));
+      discoveredUsers = lib.attrNames (
+        lib.filterAttrs (_: t: t == "directory") (builtins.readDir homeRoot)
+      );
     in
     lib.concatMap (
       uid:

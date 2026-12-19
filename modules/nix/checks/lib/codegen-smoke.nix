@@ -11,15 +11,7 @@ let
   p = self.packages.${pkgs.stdenv.hostPlatform.system};
   isActiveUser = uid: inventory.users ? ${uid} && !(inventory.users.${uid}.archived or false);
 
-  activeHostIds = lib.attrNames (
-    lib.filterAttrs (
-      _: h:
-      !(builtins.elem h.state [
-        "retired"
-        "decommissioned"
-      ])
-    ) inventory.hosts
-  );
+  activeHostIds = lib.attrNames (lib.filterAttrs (_: h: h.state != "retired") inventory.hosts);
 
   activeClusters = lib.filterAttrs (_: c: c.state != "retired") inventory.clusters;
   activeClusterIds = lib.attrNames activeClusters;
