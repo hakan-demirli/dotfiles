@@ -29,6 +29,7 @@
         in
         bundle
         // {
+          ciScope = "evaluation";
           meta = (bundle.meta or { }) // {
             description = "Self-contained destructive installer for ${hostId}";
           };
