@@ -8,10 +8,7 @@
   ...
 }:
 let
-  ownerId = host.ownership.owner or null;
-  ownerUser = if ownerId == null then null else (cluster.users.${ownerId} or null);
-  primaryAccount = if ownerUser == null then null else ownerUser.system_account;
-  primaryUser = if primaryAccount == null then "emre" else primaryAccount.username;
+  primaryUser = cluster.users.${host.ownership.owner}.system_account.username;
   primaryHome = "/home/${primaryUser}";
   downloadDir = "${primaryHome}/Downloads";
   incompleteDir = "${downloadDir}/.incomplete";
@@ -182,14 +179,7 @@ in
         state.private = true;
         code_templates.private = true;
       };
-      sshKeys = lib.unique (
-        lib.concatLists (
-          lib.mapAttrsToList (
-            _: user:
-            lib.optionals (lib.elem "fleet" user.admin_scopes && !(user.archived or false)) user.keys.ssh
-          ) cluster.users
-        )
-      );
+      sshKeys = inputs.self.lib.kexecRootKeys;
     };
 
     cliproxyapi = {

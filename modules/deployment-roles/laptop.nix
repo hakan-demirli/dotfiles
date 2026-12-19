@@ -12,8 +12,6 @@ in
   services = {
     sops.bootstrap.passwordAccount = "owner";
 
-    openssh.settings.PermitRootLogin = lib.mkForce "no";
-
     speechd.enable = false;
 
     pipewire.wireplumber.extraConfig."10-bluetooth-policy" = {
@@ -40,8 +38,6 @@ in
       ];
     };
 
-    tailscale.loginServerHost = "sshr.polarbearvuzi.com";
-
     yubikey.pamOrigin = "pam://emre-sudo";
 
     displayManager.sddm.theme = "sddm-astronaut-theme";
@@ -63,4 +59,21 @@ in
   fonts.packages = [
     (pkgs.callPackage ../pkgs/ms-fonts.nix { })
   ];
+
+  networking.useDHCP = lib.mkDefault true;
+
+  boot = {
+    binfmt.emulatedSystems = [
+      "aarch64-linux"
+      "riscv64-linux"
+    ];
+    kernel.sysctl = {
+      "net.ipv4.ip_forward" = 1;
+      "fs.file-max" = "20480000";
+      "fs.inotify.max_user_watches" = "20480000";
+      "fs.inotify.max_user_instances" = "20480000";
+      "fs.inotify.max_queued_events" = "20480000";
+      "kernel.perf_event_paranoid" = 1;
+    };
+  };
 }

@@ -27,18 +27,6 @@
       "sd_mod"
     ];
     kernelModules = [ "kvm-amd" ];
-    binfmt.emulatedSystems = [
-      "aarch64-linux"
-      "riscv64-linux"
-    ];
-    kernel.sysctl = {
-      "net.ipv4.ip_forward" = 1;
-      "fs.file-max" = "20480000";
-      "fs.inotify.max_user_watches" = "20480000";
-      "fs.inotify.max_user_instances" = "20480000";
-      "fs.inotify.max_queued_events" = "20480000";
-      "kernel.perf_event_paranoid" = 1;
-    };
     kernelPackages = pkgs.linuxPackages_6_18;
     supportedFilesystems = [ "ntfs" ];
   };
@@ -53,8 +41,6 @@
       "uid=1000"
     ];
   };
-
-  networking.useDHCP = lib.mkDefault true;
 
   services.logind.settings.Login = {
     HandleLidSwitch = "ignore";

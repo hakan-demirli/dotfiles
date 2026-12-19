@@ -2,14 +2,16 @@
   pkgs,
   lib,
   inputs,
+  host,
+  cluster,
   ...
 }:
 let
-  transferInbox = "/persist/home/emre/paths/Downloads/Inbox";
-  tailnetDomain = "ts.sshr.polarbearvuzi.com";
-  transferSources = [
-    "vps-oracle-0.${tailnetDomain}"
-    "server-dev-1.${tailnetDomain}"
+  owner = cluster.users.${host.ownership.owner}.system_account.username;
+  transferInbox = "/persist/home/${owner}/paths/Downloads/Inbox";
+  transferSources = map inputs.self.lib.tailnet.fqdn [
+    "vps-oracle-0"
+    "server-dev-1"
   ];
 in
 {
@@ -24,18 +26,14 @@ in
   services = {
     openssh.enable = lib.mkForce false;
 
-    wifiProfiles = {
-      enable = true;
-      sopsFile = inputs.self + /secrets/wifi/networks.yaml;
-      keyFile = "/home/emre/.config/sops/age/wifi.key";
-    };
+    wifiProfiles.enable = true;
 
     rsyncd = {
       enable = true;
       socketActivated = true;
       settings = {
         globalSection = {
-          uid = "emre";
+          uid = owner;
           gid = "users";
           "use chroot" = true;
           "max connections" = 4;
@@ -79,12 +77,10 @@ in
     };
 
     tmpfiles.rules = [
-      "d ${transferInbox} 0700 emre users -"
+      "d ${transferInbox} 0700 ${owner} users -"
     ];
 
   };
-
-  networking.useDHCP = lib.mkDefault true;
 
   environment.etc."libinput/local-overrides.quirks".text = ''
     [ELAN2513 Metapen MCP2 Stylus Pressure]
@@ -95,18 +91,6 @@ in
 
   boot = {
     kernelParams = [ "video.brightness_switch_enabled=0" ];
-    binfmt.emulatedSystems = [
-      "aarch64-linux"
-      "riscv64-linux"
-    ];
-    kernel.sysctl = {
-      "net.ipv4.ip_forward" = 1;
-      "fs.file-max" = "20480000";
-      "fs.inotify.max_user_watches" = "20480000";
-      "fs.inotify.max_user_instances" = "20480000";
-      "fs.inotify.max_queued_events" = "20480000";
-      "kernel.perf_event_paranoid" = 1;
-    };
     kernelPackages = pkgs.linuxPackages_latest;
     supportedFilesystems = [
       "ntfs"

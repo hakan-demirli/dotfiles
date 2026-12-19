@@ -2,10 +2,14 @@
   config,
   lib,
   pkgs,
+  inputs,
+  host,
+  cluster,
   ...
 }:
 let
   cfg = config.services.wifiProfiles;
+  owner = cluster.users.${host.ownership.owner}.system_account.username;
   sopsFile = builtins.path {
     path = cfg.sopsFile;
     name = "wifi-networks.yaml";
@@ -69,12 +73,16 @@ in
 
     sopsFile = lib.mkOption {
       type = lib.types.path;
+      default = inputs.self + /secrets/wifi/networks.yaml;
+      defaultText = lib.literalExpression "inputs.self + /secrets/wifi/networks.yaml";
       description = "Canonical Wi-Fi document. Networks are enumerated from it.";
     };
 
     keyFile = lib.mkOption {
       type = lib.types.str;
-      description = "age identity able to decrypt sopsFile.";
+      default = "/home/${owner}/.config/sops/age/wifi.key";
+      defaultText = lib.literalExpression ''"/home/''${owner}/.config/sops/age/wifi.key"'';
+      description = "age identity able to decrypt sopsFile. It defaults to the key of the host owner.";
     };
 
     profilesDirectory = lib.mkOption {
