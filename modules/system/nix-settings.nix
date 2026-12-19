@@ -139,7 +139,7 @@ in
               "http://100.64.0.1:5101?priority=60"
             ];
             deploy = lib.optionals useDeployCache [
-              "http://${deployController}.ts.${config.services.tailscale.loginServerHost}:5101?priority=50"
+              "http://${inputs.self.lib.tailnet.fqdn deployController}:5101?priority=50"
             ];
           in
           lib.filter (

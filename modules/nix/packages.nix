@@ -19,7 +19,9 @@
       };
       passwordBootstrapRecipient = lib.removeSuffix "\n" (builtins.readFile passwordBootstrapPubFile);
       tailscaleBootstrapRecipient = lib.removeSuffix "\n" (builtins.readFile tailscaleBootstrapPubFile);
-      sendToLaptop = pkgs.callPackage ../home/common/pkgs/nix/send-to-laptop.nix { };
+      sendToLaptop = pkgs.callPackage ../home/common/pkgs/nix/send-to-laptop.nix {
+        inherit (inputs.self.lib) tailnet;
+      };
       deployHomeSecrets = pkgs.writeShellApplication {
         name = "deploy-home-secrets";
         runtimeInputs = [

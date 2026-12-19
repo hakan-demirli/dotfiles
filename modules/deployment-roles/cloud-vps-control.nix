@@ -24,7 +24,7 @@ let
     ${inputs.self.lib.forge.site} = config.cluster.services.forgejo.port;
     "ci.${tailnetZone}" = config.cluster.services.nixbot.port;
   };
-  forgeDomain = "${host.id}.ts.${config.services.tailscale.loginServerHost}";
+  inherit (inputs.self.lib) tailnet;
   impermanenceEnabled = host.impermanence.enable or false;
 
 in
@@ -157,12 +157,12 @@ in
     };
 
     cluster-victoriametrics = {
-      targetDomain = "ts.sshr.polarbearvuzi.com";
+      targetDomain = tailnet.domain;
       retentionPeriod = "2y";
     };
 
     cluster-forgejo = {
-      domain = forgeDomain;
+      domain = tailnet.fqdn host.id;
       listenPort = config.cluster.services.forgejo.port;
       admin = {
         username = inputs.self.lib.forge.owner;

@@ -9,7 +9,9 @@ let
   claudeMulti = lib.mapNullable (package: package.override { inherit (pkgs) claude-code; }) (
     pickNur "opencode-plugins"
   );
-  sendToLaptop = pkgs.callPackage ./pkgs/nix/send-to-laptop.nix { };
+  sendToLaptop = pkgs.callPackage ./pkgs/nix/send-to-laptop.nix {
+    inherit (inputs.self.lib) tailnet;
+  };
 
   helixWithEditorTools = pkgs.symlinkJoin {
     name = "helix-with-editor-tools-${lib.getVersion pkgs.helix}";

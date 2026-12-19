@@ -1,4 +1,4 @@
-{ pkgs }:
+{ pkgs, tailnet }:
 pkgs.writeShellApplication {
   name = "send-to-laptop";
   runtimeInputs = [ pkgs.rsync ];
@@ -20,6 +20,6 @@ pkgs.writeShellApplication {
       --safe-links \
       -- \
       "$@" \
-      rsync://laptop-1.ts.sshr.polarbearvuzi.com/inbox/
+      rsync://${tailnet.fqdn "laptop-1"}/inbox/
   '';
 }

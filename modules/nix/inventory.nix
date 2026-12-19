@@ -9,10 +9,11 @@ let
     inherit (inputs) self;
   };
 
+  inherit (import ../home/common/lib.nix) allowsPersonalData;
+
   # Hosts that may hold personal data decrypt secrets/system.yaml. The others
   # decrypt only secrets/hosts/<id>.yml with their SSH host key.
-  secretScope =
-    host: if (import ../home/common/lib.nix).allowsPersonalData host then "fleet" else "host";
+  secretScope = host: if allowsPersonalData host then "fleet" else "host";
   hostScopedAge = lib.concatLists (
     lib.mapAttrsToList (
       _: host: lib.optionals (secretScope host == "host") host.keys.age
@@ -75,6 +76,14 @@ let
   # Private names served to the tailnet; home.arpa is reserved for this (RFC 8375).
   tailnetZone = "home.arpa";
 
+  tailnet = rec {
+    loginServer = "sshr.polarbearvuzi.com";
+    domain = "ts.${loginServer}";
+    fqdn = hostId: "${hostId}.${domain}";
+  };
+
+  deployPlanUrl = controller: "http://${tailnet.fqdn controller}:5102/plan.json";
+
   forge =
     let
       service = inventory.services.forgejo;
@@ -95,7 +104,7 @@ let
       # The name people use; fleet hosts keep fetching from the machine URL.
       site = "git.${tailnetZone}";
       web = "http://${site}";
-      url = "http://${lib.head service.hosts}.ts.sshr.polarbearvuzi.com:${toString service.port}";
+      url = "http://${tailnet.fqdn (lib.head service.hosts)}:${toString service.port}";
       repository = name: "${url}/${owner}/${name}.git";
       flake = name: "git+${url}/${owner}/${name}";
       remote = name: "${web}/${owner}/${name}";
@@ -108,10 +117,8 @@ let
     {
       inherit (service) port;
       # Only hosts that may hold personal data run the server.
-      hosts = lib.filter (
-        id: (import ../home/common/lib.nix).allowsPersonalData inventory.hosts.${id}
-      ) service.hosts;
-      url = id: "http://${id}.ts.sshr.polarbearvuzi.com:${toString service.port}";
+      hosts = lib.filter (id: allowsPersonalData inventory.hosts.${id}) service.hosts;
+      url = id: "http://${tailnet.fqdn id}:${toString service.port}";
     };
 in
 {
@@ -126,7 +133,9 @@ in
         kexecRootKeys
         forge
         opencode
+        tailnet
         tailnetZone
+        deployPlanUrl
         secretScope
         ;
     };

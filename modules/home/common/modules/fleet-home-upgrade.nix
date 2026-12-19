@@ -65,8 +65,7 @@ in
   options.fleetHomeUpgrade = {
     planUrl = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
-      default =
-        if managed then "http://${plan.controller}.ts.sshr.polarbearvuzi.com:5102/plan.json" else null;
+      default = if managed then inputs.self.lib.deployPlanUrl plan.controller else null;
       description = "Deployment plan of the fleet. Null disables the upgrade timer.";
     };
     flake = lib.mkOption {
