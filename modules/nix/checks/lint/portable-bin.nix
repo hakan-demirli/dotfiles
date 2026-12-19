@@ -1,4 +1,7 @@
-{ inputs, ... }:
+{ lib, ... }:
+let
+  root = ../../../..;
+in
 {
   perSystem =
     { pkgs, ... }:
@@ -7,7 +10,10 @@
         pkgs.runCommand "check-portable-bin"
           {
             nativeBuildInputs = [ pkgs.ripgrep ];
-            src = inputs.self;
+            src = lib.fileset.toSource {
+              inherit root;
+              fileset = root + "/modules/home/common/pkgs/bin";
+            };
             passthru.ciScope = "portable";
           }
           ''

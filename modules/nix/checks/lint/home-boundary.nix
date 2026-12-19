@@ -1,4 +1,15 @@
-{ inputs, ... }:
+{ lib, ... }:
+let
+  root = ../../../..;
+
+  systemDirs = [
+    "system"
+    "services"
+    "hardware"
+    "hosts"
+    "deployment-roles"
+  ];
+in
 {
   perSystem =
     { pkgs, ... }:
@@ -7,7 +18,13 @@
         pkgs.runCommand "check-home-boundary"
           {
             nativeBuildInputs = [ pkgs.ripgrep ];
-            src = inputs.self;
+            src = lib.fileset.toSource {
+              inherit root;
+              fileset = lib.fileset.unions (
+                [ (root + "/modules/home") ]
+                ++ map (dir: lib.fileset.fileFilter (file: file.hasExt "nix") (root + "/modules/${dir}")) systemDirs
+              );
+            };
             passthru.ciScope = "portable";
           }
           ''
@@ -21,11 +38,7 @@
             fi
 
             if rg -n '(\.\./)+home/|modules/home/' \
-              "$src/modules/system" \
-              "$src/modules/services" \
-              "$src/modules/hardware" \
-              "$src/modules/hosts" \
-              "$src/modules/deployment-roles" \
+              ${lib.concatMapStringsSep " " (dir: ''"$src/modules/${dir}"'') systemDirs} \
               --glob '*.nix'; then
               echo "System/admin modules must not import implementations from modules/home." >&2
               failed=1
