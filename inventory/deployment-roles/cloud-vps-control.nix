@@ -10,6 +10,7 @@
     "self:system/nix-settings"
     "self:services/journal-labels"
     "self:system/fleet-deploy"
+    "self:system/fleet-member"
     "infra:services/headscale"
     "infra:services/tailscale"
     "infra:services/ntfy"

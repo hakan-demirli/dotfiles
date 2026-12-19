@@ -30,11 +30,7 @@ in
   services = {
     sops.bootstrap.passwordAccount = "owner";
 
-    openssh.settings.PermitRootLogin = lib.mkForce "no";
-
     speechd.enable = false;
-
-    tailscale.loginServerHost = "sshr.polarbearvuzi.com";
 
     displayManager = {
       defaultSession = "hyprland";

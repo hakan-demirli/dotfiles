@@ -32,8 +32,6 @@ in
   services = {
     sops.bootstrap.passwordAccount = "root";
 
-    openssh.settings.PermitRootLogin = lib.mkForce "no";
-
     headscale.settings.dns = {
       extra_records = lib.mapAttrsToList (name: _: {
         inherit name;
@@ -58,14 +56,12 @@ in
 
     headscale-server = {
       enable = true;
-      serverUrl = "sshr.polarbearvuzi.com";
+      serverUrl = tailnet.loginServer;
       allowedUDPPorts = [
         3478
         41641
       ];
     };
-
-    tailscale.loginServerHost = "sshr.polarbearvuzi.com";
 
     reverse-ssh-server = {
       enable = true;

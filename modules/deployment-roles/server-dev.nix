@@ -1,19 +1,10 @@
-{
-  lib,
-  host,
-  cluster,
-  ...
-}:
+{ host, cluster, ... }:
 let
   ownerUsername = cluster.users.${host.ownership.owner}.system_account.username;
 in
 {
   services = {
     sops.bootstrap.passwordAccount = "root";
-
-    openssh.settings.PermitRootLogin = lib.mkForce "no";
-
-    tailscale.loginServerHost = "sshr.polarbearvuzi.com";
 
     slurm-cluster.enable = true;
   };
