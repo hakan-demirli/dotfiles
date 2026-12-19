@@ -174,7 +174,52 @@ in
   };
 
   xdg = {
-    dataFile.applications = lib.mkIf (builtins.pathExists ../config/desktop_files) {
+    configFile =
+      (import ../lib.nix).configEntries [
+        "anyrun"
+        "awatcher"
+        "firefoxcss"
+        "gnome3-keybind-backup"
+        "gnome-extensions"
+        "gtk-indicator"
+        "hypr"
+        "input-remapper-2"
+        "kitty"
+        "mimeapps.list"
+        "mpd"
+        "mpv"
+        "nwg"
+        "piper"
+        "qalculate"
+        "qmk"
+        "QtProject"
+        "quickshell"
+        "qutebrowser"
+        "rmpc"
+        "sioyek"
+        "tofi"
+        "transmission"
+        "wavemon"
+        "wayscriber"
+        "wofi"
+        "xdg-desktop-portal-termfilechooser"
+        "xdg-terminals.list"
+        "xremap"
+        "zathura"
+      ]
+      // {
+        "swaync/colors.css".source = ../config/swaync/colors.css;
+        "swaync/style.css".source = ../config/swaync/style.css;
+        "swaync/config.json".text = builtins.toJSON (
+          lib.recursiveUpdate (lib.importJSON ../config/swaync/config.json) (
+            lib.optionalAttrs (facts.labels.backlight or null != null) {
+              widget-config.backlight.device = facts.labels.backlight;
+            }
+          )
+        );
+      };
+
+    dataFile.applications = {
       source = ../config/desktop_files;
       recursive = true;
     };

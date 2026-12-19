@@ -8,82 +8,13 @@
   ...
 }:
 let
-  personal = (import ./lib.nix).allowsPersonalData facts;
+  homeLib = import ./lib.nix;
+  personal = homeLib.allowsPersonalData facts;
   nixTailnetCache = "100.64.0.1:5101";
   nixTailnetCacheTag = "tag:nix-binary-cache";
   nixConfigDir = "${config.xdg.configHome}/nix";
   nixTailnetCacheState = "${nixConfigDir}/tailnet-cache.conf";
-  immutableConfigEntries = [
-    "aichat"
-    "aider"
-    "anyrun"
-    "awatcher"
-    "bash"
-    "bat"
-    "btop"
-    "cargo"
-    "clangd"
-    "claude"
-    "firefoxcss"
-    "gdb"
-    "gdb-dashboard"
-    "gnome3-keybind-backup"
-    "gnome-extensions"
-    "gtk-indicator"
-    "helix"
-    "hypr"
-    "input-remapper-2"
-    "kitty"
-    "lazygit"
-    "lesskey"
-    "lf"
-    "mimeapps.list"
-    "mpd"
-    "mpv"
-    "nix"
-    "nvim"
-    "npm"
-    "nwg"
-    "parallel"
-    "piper"
-    "qalculate"
-    "qmk"
-    "QtProject"
-    "quickshell"
-    "qutebrowser"
-    "repx"
-    "rmpc"
-    "sccache"
-    "sioyek"
-    "starship.toml"
-    "tmux"
-    "tmuxp"
-    "tofi"
-    "transmission"
-    "vim"
-    "wavemon"
-    "wayscriber"
-    "wgetrc"
-    "wofi"
-    "xdg-desktop-portal-termfilechooser"
-    "xdg-terminals.list"
-    "xilinx"
-    "xremap"
-    "yazi"
-    "zathura"
-  ];
   packageGroups = import ./package-groups.nix { inherit inputs lib pkgs; };
-  mkImmutable =
-    name:
-    let
-      src = ./config + "/${name}";
-    in
-    lib.optionalAttrs (builtins.pathExists src) {
-      ${name} = {
-        source = src;
-        recursive = true;
-      };
-    };
   nixTailnetCacheUpdater = pkgs.writeShellApplication {
     name = "update-nix-tailnet-cache";
     runtimeInputs = [
@@ -204,7 +135,7 @@ in
     file.".ssh/config" = lib.mkIf personal {
       source = ./config/ssh/config;
     };
-    file.".local/bin" = lib.mkIf (builtins.pathExists ./pkgs/bin) {
+    file.".local/bin" = {
       source = ./pkgs/bin;
       recursive = true;
       executable = true;
@@ -231,33 +162,53 @@ in
     };
   };
 
-  xdg.configFile = (lib.foldl' (acc: name: acc // (mkImmutable name)) { } immutableConfigEntries) // {
-    "infra/services/ntfy".text = (import ./lib.nix).serviceUrl inputs "ntfy";
-    "swaync/colors.css".source = ./config/swaync/colors.css;
-    "swaync/style.css".source = ./config/swaync/style.css;
-    "swaync/config.json".text = builtins.toJSON (
-      lib.recursiveUpdate (lib.importJSON ./config/swaync/config.json) (
-        lib.optionalAttrs (facts.labels.backlight or null != null) {
-          widget-config.backlight.device = facts.labels.backlight;
-        }
-      )
-    );
-    "git/ignore".source = ./config/git/ignore;
-    "git/config".text =
-      builtins.readFile ./config/git/config
-      + lib.optionalString personal ''
+  xdg.configFile =
+    homeLib.configEntries [
+      "aichat"
+      "bash"
+      "bat"
+      "btop"
+      "cargo"
+      "clangd"
+      "claude"
+      "gdb"
+      "gdb-dashboard"
+      "helix"
+      "lazygit"
+      "lesskey"
+      "lf"
+      "nix"
+      "nvim"
+      "npm"
+      "parallel"
+      "repx"
+      "sccache"
+      "starship.toml"
+      "tmux"
+      "tmuxp"
+      "vim"
+      "wgetrc"
+      "xilinx"
+      "yazi"
+    ]
+    // {
+      "infra/services/ntfy".text = homeLib.serviceUrl inputs "ntfy";
+      "git/ignore".source = ./config/git/ignore;
+      "git/config".text =
+        builtins.readFile ./config/git/config
+        + lib.optionalString personal ''
 
-        [include]
-            path = ./git_users
-            path = ./git_sign
-        [credential "https://github.com"]
-            helper = sops-readonly
-        [credential "https://gitlab.com"]
-            helper = sops-readonly
-        [credential "http://${inputs.self.lib.forge.site}"]
-            helper = sops-readonly
-      '';
-  };
+          [include]
+              path = ./git_users
+              path = ./git_sign
+          [credential "https://github.com"]
+              helper = sops-readonly
+          [credential "https://gitlab.com"]
+              helper = sops-readonly
+          [credential "http://${inputs.self.lib.forge.site}"]
+              helper = sops-readonly
+        '';
+    };
 
   systemd.user.services.nix-tailnet-cache = {
     Unit.Description = "Update Nix cache availability from Tailscale state";

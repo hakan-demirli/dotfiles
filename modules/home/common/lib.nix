@@ -187,6 +187,18 @@ in
     else
       "http://${builtins.head service.hosts}:${toString service.port}";
 
+  configEntries =
+    names:
+    builtins.listToAttrs (
+      map (name: {
+        inherit name;
+        value = {
+          source = ./config + "/${name}";
+          recursive = true;
+        };
+      }) names
+    );
+
   inherit mkHomeTargets;
 
   mkHomeConfigurations =
