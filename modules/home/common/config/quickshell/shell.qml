@@ -35,8 +35,13 @@ ShellRoot {
 
         property int armLength: thickness * 4
 
+        readonly property bool fullscreenActive: {
+            const toplevel = ToplevelManager.activeToplevel;
+            return toplevel !== null && toplevel.fullscreen && toplevel.screens.some(screen => screen.name === panel.screen.name);
+        }
+
         screen: Quickshell.screens[0]
-        visible: shell.barVisible
+        visible: shell.barVisible && !fullscreenActive
 
         anchors.bottom: true
         anchors.right: true
@@ -207,7 +212,7 @@ ShellRoot {
         id: deadlineWindow
 
         screen: panel.screen
-        visible: DeadlineService.timelineVisible
+        visible: DeadlineService.timelineVisible && !panel.fullscreenActive
 
         anchors.bottom: true
         anchors.left: true
