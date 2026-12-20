@@ -26,8 +26,9 @@ let
         hl.monitor({ output = "HEADLESS-1", mode = "${toString cfg.resolution}", position = "0x0", scale = 1 })
         hl.config({
           ecosystem = { no_update_news = true, no_donation_nag = true },
-          misc = { disable_hyprland_logo = true },
+          misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
         })
+        hl.window_rule({ name = "fullscreen", match = { class = ".*" }, fullscreen = true })
       ''
     else
       "/home/${user}/.config/hypr/headless.conf";
@@ -61,7 +62,7 @@ let
     export PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native
     export PULSE_COOKIE=$HOME/.config/pulse/cookie
     export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
-    export PATH=${config.security.wrapperDir}:${config.system.path}/bin
+    export PATH=${config.security.wrapperDir}:/run/current-system/sw/bin
 
     if [ ! -r ${hyprlandConfPath} ]; then
       echo "remotedesktop-session: missing ${hyprlandConfPath}" >&2
@@ -69,6 +70,7 @@ let
     fi
     ${lib.optionalString virtualOutput writeSunshineApps}
 
+    SUN_PID=
     cleanup() {
       kill $SUN_PID $HYPR_PID 2>/dev/null || true
       wait $SUN_PID $HYPR_PID 2>/dev/null || true
@@ -95,8 +97,20 @@ let
       HYPRLAND_INSTANCE_SIGNATURE=$(basename "$(dirname "$socket")")
       export HYPRLAND_INSTANCE_SIGNATURE
       ${config.programs.hyprland.package}/bin/hyprctl output create headless HEADLESS-1 > /dev/null
-    ''}
 
+      # The games that Sunshine launches need the DISPLAY of XWayland, which
+      # only Hyprland knows. Sunshine itself stays a child of this session, so
+      # it stops with it.
+      display=$XDG_RUNTIME_DIR/remotedesktop-display
+      rm -f "$display"
+      for _ in $(seq 1 20); do
+        ${config.programs.hyprland.package}/bin/hyprctl dispatch "hl.dsp.exec_cmd(\"printenv DISPLAY > $display\")" > /dev/null
+        sleep 0.25
+        [ -s "$display" ] && break
+      done
+      DISPLAY=$(cat "$display" 2>/dev/null || true)
+      export DISPLAY
+    ''}
     ${config.security.wrapperDir}/sunshine &
     SUN_PID=$!
 
