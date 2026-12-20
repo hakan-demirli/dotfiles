@@ -73,7 +73,8 @@ let
       kill $SUN_PID $HYPR_PID 2>/dev/null || true
       wait $SUN_PID $HYPR_PID 2>/dev/null || true
     }
-    trap cleanup EXIT TERM INT
+    trap cleanup EXIT
+    trap "exit 0" TERM INT
 
     started=$XDG_RUNTIME_DIR/remotedesktop-started
     touch "$started"
