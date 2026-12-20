@@ -20,17 +20,18 @@ PROGRAM = "input-profile"
 PROFILE_DIRECTORY = Path(
     os.environ.get("INPUT_PROFILE_DIRECTORY", "/etc/inputplumber/profiles.d")
 )
-SELECTION_FILE = (
-    Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
-    / PROGRAM
-    / "selected"
+STATE_DIRECTORY = (
+    Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / PROGRAM
 )
+SELECTION_FILE = STATE_DIRECTORY / "selected"
+APP_SELECTIONS_FILE = STATE_DIRECTORY / "apps.json"
 
-HOLD_FILE = (
-    Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
-    / PROGRAM
-    / "hold"
+RUNTIME_DIRECTORY = (
+    Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / PROGRAM
 )
+HOLD_FILE = RUNTIME_DIRECTORY / "hold"
+FOCUS_FILE = RUNTIME_DIRECTORY / "focus"
+GUIDE_CHORD = ["Gamepad:Button:Guide"]
 PR_SET_PDEATHSIG = 1
 
 INPUTPLUMBER_SERVICE = "org.shadowblip.InputPlumber"
@@ -132,18 +133,56 @@ def held(profiles: tuple[Profile, ...]) -> Profile | None:
     return profile if process_start(int(pid)) == start else None
 
 
+def focused_app() -> str | None:
+    try:
+        return FOCUS_FILE.read_text().strip() or None
+    except OSError:
+        return None
+
+
+def app_selections() -> dict[str, str]:
+    try:
+        entries = json.loads(APP_SELECTIONS_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(entries, dict):
+        return {}
+    return {str(app): str(profile) for app, profile in entries.items()}
+
+
+def app_selected(profiles: tuple[Profile, ...], app: str | None) -> Profile | None:
+    if app is None or app not in (entries := app_selections()):
+        return None
+    try:
+        return find(selectable(profiles), entries[app])
+    except ProfileError:
+        return None
+
+
 def effective(profiles: tuple[Profile, ...]) -> Profile:
-    return held(profiles) or selected(profiles)
+    return held(profiles) or app_selected(profiles, focused_app()) or selected(profiles)
+
+
+def write_atomically(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        temporary.write_text(text)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def remember(profile: Profile) -> None:
-    SELECTION_FILE.parent.mkdir(parents=True, exist_ok=True)
-    temporary = SELECTION_FILE.with_name(f".{SELECTION_FILE.name}.{os.getpid()}.tmp")
-    try:
-        temporary.write_text(f"{profile.id}\n")
-        os.replace(temporary, SELECTION_FILE)
-    finally:
-        temporary.unlink(missing_ok=True)
+    write_atomically(SELECTION_FILE, f"{profile.id}\n")
+
+
+def remember_app(app: str, profile: Profile) -> None:
+    entries = app_selections()
+    entries[app] = profile.id
+    write_atomically(
+        APP_SELECTIONS_FILE, json.dumps(entries, indent=2, sort_keys=True) + "\n"
+    )
 
 
 class InputPlumber:
@@ -186,7 +225,14 @@ class InputPlumber:
 
     async def load(self, device: str, profile: Profile) -> None:
         interface = await self._interface(device, COMPOSITE_DEVICE_INTERFACE)
-        await interface.call_load_profile_path(profile.path)
+        # Loading a profile resets the input state of the device, so a
+        # profile that is already in place stays as it is.
+        if await interface.get_profile_path() != profile.path:
+            await interface.call_load_profile_path(profile.path)
+
+    async def press(self, device: str, chord: list[str]) -> None:
+        interface = await self._interface(device, COMPOSITE_DEVICE_INTERFACE)
+        await interface.call_send_button_chord(chord)
 
     async def low_latency(self) -> bool | None:
         manager = await self._interface(MANAGER_PATH, MANAGER_INTERFACE)
@@ -231,6 +277,8 @@ async def status() -> dict[str, Any]:
     profiles = catalog()
     choice = selected(profiles)
     hold = held(profiles)
+    app = focused_app()
+    app_choice = app_selected(profiles, app)
     applied = False
     low_latency = None
     try:
@@ -243,7 +291,8 @@ async def status() -> dict[str, Any]:
                 devices = await plumber.devices()
                 applied = bool(devices) and all(
                     [
-                        await plumber.loaded(device) == (hold or choice).path
+                        await plumber.loaded(device)
+                        == (hold or app_choice or choice).path
                         for device in devices
                     ]
                 )
@@ -258,6 +307,8 @@ async def status() -> dict[str, Any]:
             plumber.disconnect()
     return {
         "selected": choice.id,
+        "app": app,
+        "app_selected": app_choice.id if app_choice else None,
         "held": hold.id if hold else None,
         "applied": applied,
         "low_latency": low_latency,
@@ -276,9 +327,12 @@ async def set_low_latency(enabled: bool) -> None:
         plumber.disconnect()
 
 
-async def select(profile_id: str) -> None:
+async def select(profile_id: str, app: str | None) -> None:
     profile = find(selectable(catalog()), profile_id)
-    remember(profile)
+    if app is None:
+        remember(profile)
+    else:
+        remember_app(app, profile)
     plumber = await InputPlumber.connect()
     try:
         failures = await load_everywhere(plumber, attempts=1)
@@ -286,6 +340,26 @@ async def select(profile_id: str) -> None:
         plumber.disconnect()
     if failures:
         raise ProfileError("; ".join(failures))
+
+
+async def focus(app: str | None) -> None:
+    if app is None:
+        FOCUS_FILE.unlink(missing_ok=True)
+    else:
+        write_atomically(FOCUS_FILE, f"{app}\n")
+    await apply()
+
+
+async def guide() -> None:
+    plumber = await InputPlumber.connect()
+    try:
+        devices = await plumber.devices()
+        if not devices:
+            raise ProfileError("no gamepad to press Guide on")
+        for device in devices:
+            await plumber.press(device, GUIDE_CHORD)
+    finally:
+        plumber.disconnect()
 
 
 async def apply() -> None:
@@ -296,16 +370,6 @@ async def apply() -> None:
         plumber.disconnect()
     if failures:
         raise ProfileError("; ".join(failures))
-
-
-def write_hold(record: str) -> None:
-    HOLD_FILE.parent.mkdir(parents=True, exist_ok=True)
-    temporary = HOLD_FILE.with_name(f".{HOLD_FILE.name}.{os.getpid()}.tmp")
-    try:
-        temporary.write_text(record)
-        os.replace(temporary, HOLD_FILE)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 def release_hold(record: str) -> None:
@@ -337,7 +401,7 @@ async def hold(profile_id: str) -> None:
         return
 
     record = hold_record(profile)
-    write_hold(record)
+    write_atomically(HOLD_FILE, record)
     plumber = await InputPlumber.connect()
     try:
         for failure in await load_everywhere(plumber, attempts=1):
@@ -427,6 +491,16 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     )
     choose = commands.add_parser("set", help="select a profile and load it")
     choose.add_argument("profile")
+    choose.add_argument(
+        "--app",
+        help="select the profile only for this app, which keeps it whenever it is in front",
+    )
+    front = commands.add_parser(
+        "focus",
+        help="load the profile of the app in front, or the selection without APP",
+    )
+    front.add_argument("app", nargs="?")
+    commands.add_parser("guide", help="press the Guide button of every gamepad")
     keep = commands.add_parser(
         "hold",
         help="load a profile until this process or its parent ends, "
@@ -449,7 +523,11 @@ def main(argv: list[str] | None = None) -> int:
             case "json":
                 print(json.dumps(asyncio.run(status())))
             case "set":
-                asyncio.run(select(arguments.profile))
+                asyncio.run(select(arguments.profile, arguments.app))
+            case "focus":
+                asyncio.run(focus(arguments.app))
+            case "guide":
+                asyncio.run(guide())
             case "apply":
                 asyncio.run(apply())
             case "hold":

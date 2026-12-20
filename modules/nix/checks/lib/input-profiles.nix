@@ -36,6 +36,37 @@ let
     )
     signal.pause()
   '';
+
+  # Waits until a gamepad that InputPlumber made reports a Guide press.
+  guideReader =
+    pkgs.writers.writePython3 "qa-guide-reader"
+      {
+        libraries = [ pkgs.python3Packages.evdev ];
+      }
+      ''
+        import select
+
+        from evdev import InputDevice, list_devices
+        from evdev import ecodes as e
+
+        devices = [InputDevice(path) for path in list_devices()]
+        targets = [
+            device for device in devices
+            if device.name != "QA Gamepad"
+            and e.BTN_MODE in device.capabilities().get(e.EV_KEY, [])
+        ]
+        assert targets, [device.name for device in devices]
+        print("listening", flush=True)
+        while True:
+            ready, _, _ = select.select(targets, [], [])
+            for device in ready:
+                for event in device.read():
+                    if (event.type, event.code, event.value) == (
+                        e.EV_KEY, e.BTN_MODE, 1,
+                    ):
+                        print("pressed", flush=True)
+                        raise SystemExit(0)
+      '';
 in
 pkgs.testers.runNixOSTest {
   name = "input-profiles";
@@ -291,5 +322,44 @@ pkgs.testers.runNixOSTest {
         assert status()["held"] is None
         machine.succeed(as_user("alice", "input-profile apply"))
         wait_for_profile(device, f"{directory}/desktop.yaml")
+
+    with subtest("an app keeps its own profile while it is in front"):
+        machine.succeed(as_user("alice", "input-profile set gamepad"))
+        machine.succeed(as_user("alice", "input-profile focus launcher"))
+        machine.succeed(as_user("alice", "input-profile set --app game desktop"))
+        assert profile(device, "ProfilePath") == f"{directory}/gamepad.yaml"
+        current = status()
+        assert current["app"] == "launcher" and current["app_selected"] is None, current
+
+        machine.succeed(as_user("alice", "input-profile focus game"))
+        wait_for_profile(device, f"{directory}/desktop.yaml")
+        current = status()
+        assert current["app"] == "game" and current["app_selected"] == "desktop", current
+        assert current["selected"] == "gamepad" and current["applied"] is True, current
+
+        machine.succeed(as_user("alice", "input-profile focus launcher"))
+        wait_for_profile(device, f"{directory}/gamepad.yaml")
+        machine.succeed(as_user("alice", "input-profile focus"))
+        assert status()["app"] is None
+        machine.succeed(
+            "grep -q '\"game\": \"desktop\"' /home/alice/.local/state/input-profile/apps.json"
+        )
+
+    with subtest("a hold wins over the profile of the app in front"):
+        machine.succeed(as_user("alice", "input-profile focus game"))
+        wait_for_profile(device, f"{directory}/desktop.yaml")
+        pid = start_hold("app-hold")
+        wait_for_profile(device, navigate)
+        machine.succeed(f"kill -TERM {pid}")
+        wait_for_profile(device, f"{directory}/desktop.yaml")
+        machine.succeed(as_user("alice", "input-profile focus launcher"))
+        wait_for_profile(device, f"{directory}/gamepad.yaml")
+
+    with subtest("guide presses Guide on the gamepad of the session, for the owner only"):
+        machine.succeed("setsid ${guideReader} > /tmp/guide.log 2>&1 < /dev/null &")
+        machine.wait_until_succeeds("grep -q listening /tmp/guide.log")
+        machine.fail(as_user("bob", "input-profile guide"))
+        machine.succeed(as_user("alice", "input-profile guide"))
+        machine.wait_until_succeeds("grep -q pressed /tmp/guide.log")
   '';
 }

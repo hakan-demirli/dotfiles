@@ -108,6 +108,7 @@ in
       ".local/share/Vita3K" = "persistent";
       ".local/share/eden" = "persistent";
       ".local/share/umu" = "persistent";
+      ".local/state/input-profile" = "persistent";
       Games = "persistent";
     }
     // lib.optionalAttrs sunshine {

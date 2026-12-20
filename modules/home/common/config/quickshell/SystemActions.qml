@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 
 Singleton {
     id: root
@@ -21,6 +22,9 @@ Singleton {
     property var queuedJoystickLeds: []
     property var inputProfiles: []
     property string inputProfile: ""
+    property bool inputProfilesInstalled: false
+    // The controls follow the app in front, which keeps its own profile.
+    readonly property string frontApp: ToplevelManager.activeToplevel?.appId ?? ""
     property bool lowLatencyAvailable: false
     property bool lowLatency: false
     readonly property bool deviceAvailable: powerProfileAvailable || inputProfiles.length > 0 || boardCommands.includes("leds")
@@ -110,8 +114,16 @@ Singleton {
 
     function setInputProfile(profile) {
         inputProfile = profile;
-        run(["input-profile", "set", profile]);
+        run(["input-profile", "set", ...(frontApp ? ["--app", frontApp] : []), profile]);
     }
+
+    function reportFrontApp() {
+        if (inputProfilesInstalled)
+            run(["input-profile", "focus", ...(frontApp ? [frontApp] : [])]);
+    }
+
+    onFrontAppChanged: reportFrontApp()
+    onInputProfilesInstalledChanged: reportFrontApp()
 
     function toggleLowLatency() {
         lowLatency = !lowLatency;
@@ -155,6 +167,14 @@ Singleton {
             return;
         case "shutdown":
             run(["systemctl", "poweroff"]);
+        }
+    }
+
+    Process {
+        running: true
+        command: ["input-profile", "json"]
+        stdout: StdioCollector {
+            onStreamFinished: root.inputProfilesInstalled = (root.parseJson(text).profiles || []).length > 0
         }
     }
 
@@ -232,7 +252,7 @@ Singleton {
         onOutput: text => {
             const status = root.parseJson(text);
             root.inputProfiles = status.profiles || [];
-            root.inputProfile = status.selected || "";
+            root.inputProfile = status.app_selected || status.selected || "";
             root.lowLatencyAvailable = typeof status.low_latency === "boolean";
             root.lowLatency = status.low_latency === true;
         }
