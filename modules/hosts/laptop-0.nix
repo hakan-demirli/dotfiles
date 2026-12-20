@@ -17,6 +17,8 @@
 
   services.slurm-cluster.enable = true;
 
+  environment.systemPackages = [ pkgs.extremetuxracer ];
+
   boot = {
     initrd.availableKernelModules = [
       "xhci_pci"

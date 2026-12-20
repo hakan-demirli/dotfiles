@@ -10,6 +10,7 @@
 
   environment.systemPackages = [
     pkgs.eden
+    pkgs.extremetuxracer
     pkgs.heroic
   ];
 

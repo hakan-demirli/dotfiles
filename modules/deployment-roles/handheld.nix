@@ -59,6 +59,7 @@ in
   environment.systemPackages = [
     armsx2
     pkgs.eden
+    pkgs.extremetuxracer
     pkgs.lgogdownloader
     pkgs.vita3k
   ];
