@@ -1,0 +1,46 @@
+diff --git a/src/frontend/SplashLayer.qml b/src/frontend/SplashLayer.qml
+index fc428ce..5c88fa2 100644
+--- a/src/frontend/SplashLayer.qml
++++ b/src/frontend/SplashLayer.qml
+@@ -73,6 +73,7 @@ Rectangle {
+             anchors.rightMargin: parent.width * (1.0 - root.progress)
+ 
+             SequentialAnimation on animatedWidth {
++                running: root.visible
+                 loops: Animation.Infinite
+                 PropertyAnimation { duration: 500; to: vpx(68) }
+                 PropertyAnimation { duration: 0; to: 0 }
+diff --git a/src/qmlutils/AutoScroll.qml b/src/qmlutils/AutoScroll.qml
+index c563c5e..540d6fd 100644
+--- a/src/qmlutils/AutoScroll.qml
++++ b/src/qmlutils/AutoScroll.qml
+@@ -32,7 +32,8 @@ Flickable {
+         scrollAnimGroup.complete();
+     }
+     function restartScroll() {
+-        scrollAnimGroup.restart();
++        if (targetY > 0)
++            scrollAnimGroup.restart();
+     }
+ 
+     clip: true
+@@ -53,8 +54,10 @@ Flickable {
+         animPauseHead.duration = scrollWaitDuration;
+         animPauseTail.duration = scrollWaitDuration;
+ 
+-        scrollAnimGroup.restart();
++        if (targetY > 0)
++            scrollAnimGroup.restart();
+     }
++    Component.onCompleted: recalcAnimation()
+     onTargetYChanged: recalcAnimation()
+     onScrollWaitDurationChanged: recalcAnimation()
+     onPixelsPerSecondChanged: recalcAnimation()
+@@ -64,7 +67,6 @@ Flickable {
+ 
+     SequentialAnimation {
+         id: scrollAnimGroup
+-        running: true
+         loops: Animation.Infinite
+ 
+         PauseAnimation {

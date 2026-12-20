@@ -86,6 +86,9 @@ in
       ./patches/hyprlock-unlock-without-fade-out.patch
     ];
   });
+  pegasus-frontend = prev.pegasus-frontend.overrideAttrs (oldAttrs: {
+    patches = (oldAttrs.patches or [ ]) ++ [ ./patches/pegasus-stop-idle-animations.patch ];
+  });
   # opencode = prev.opencode.overrideAttrs (
   #   finalAttrs: oldAttrs: {
   #     version = "43b51f09-cache-fixes";
