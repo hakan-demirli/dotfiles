@@ -4,6 +4,8 @@ launcher = "pkill tofi || tofi-drun --drun-launch=true"
 filemanager = "yazi_cd_desktop.sh"
 editor = "hx"
 locker = "loginctl lock-session"
+idleDaemon = "hypridle"
+sessionApps = { "firefox", "kitty tmux_home.sh" }
 shellScale = 1
 
 hl.on("hyprland.start", function()
@@ -18,7 +20,7 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("battery_status.py collect")
 
   hl.exec_cmd("systemctl start --user polkit-gnome-authentication-agent-1")
-  hl.exec_cmd("hypridle &")
+  hl.exec_cmd(idleDaemon .. " &")
 
   hl.exec_cmd(
     "dbus-update-activation-environment --systemd --all"
@@ -29,8 +31,9 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("systemctl --user import-environment QT_QPA_PLATFORMTHEME")
   hl.exec_cmd("systemctl --user import-environment PATH && systemctl --user restart xdg-desktop-portal.service")
 
-  hl.exec_cmd("firefox")
-  hl.exec_cmd("kitty tmux_home.sh")
+  for _, app in ipairs(sessionApps) do
+    hl.exec_cmd(app)
+  end
 end)
 
 hl.env("EDITOR", editor)

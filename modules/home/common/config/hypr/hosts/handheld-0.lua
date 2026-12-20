@@ -7,6 +7,8 @@ hl.monitor({
 })
 
 shellScale = 4 / 3
+idleDaemon = "hypridle --config ~/.config/hypr/hypridle-no-lock.conf"
+sessionApps = {}
 
 hl.config({
   input = {
