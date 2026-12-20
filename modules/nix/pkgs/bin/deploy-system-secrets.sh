@@ -164,6 +164,7 @@ decrypt_identity \
   "$staging/tailscale.key"
 
 "$sudo_command" -v
+"$sudo_command" install -d -m 0755 /persist/system /persist/system/var /persist/system/var/lib
 "$sudo_command" install -d -m 0700 /persist/system/var/lib/sops-nix
 if [[ $scope == fleet ]]; then
   "$sudo_command" install -m 0600 "$staging/system.key" /persist/system/var/lib/sops-nix/key.txt

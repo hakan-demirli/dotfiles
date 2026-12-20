@@ -175,6 +175,7 @@
             fi
 
             destination="$persist/system/var/lib/sops-nix"
+            install -d -m 0755 "$persist/system" "$persist/system/var" "$persist/system/var/lib"
             install -d -m 0700 "$destination"
             install -m 0600 "$password_staged" "$destination/bootstrap-password.key"
             echo "deployed mandatory password bootstrap identity"
@@ -270,6 +271,9 @@
               "$target" \
               1
             test -s "$target/persist/system/var/lib/sops-nix/bootstrap-password.key"
+            for directory in system system/var system/var/lib; do
+              test "$(stat -c %a "$target/persist/$directory")" = 755
+            done
             test "$(stat -c %a "$target/persist/system/var/lib/sops-nix")" = 700
             test "$(stat -c %a "$target/persist/system/var/lib/sops-nix/bootstrap-password.key")" = 600
             test ! -e "$target/persist/system/var/lib/sops-nix/bootstrap-tailscale.key"
