@@ -32,14 +32,36 @@ let
     pkgs.writeShellApplication {
       name = "stream-${id}";
       runtimeInputs = [
+        pkgs.coreutils
+        pkgs.libnotify
         pkgs.moonlight-qt
         pkgs.openssh
       ];
       text = ''
         host=${tailnet.fqdn id}
-        ssh -o ConnectTimeout=10 "$host" rd-start.sh
-        moonlight || true
-        ssh -o ConnectTimeout=10 "$host" rd-stop.sh
+        remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" "$@"; }
+        fail() {
+          notify-send --app-name=Streaming "Streaming from ${id} failed" "$1"
+          exit 1
+        }
+
+        notify-send --app-name=Streaming "Starting ${id}"
+        remote rd-start.sh > /dev/null || fail "${id} could not start its remote desktop."
+        trap 'remote rd-stop.sh > /dev/null' EXIT
+
+        # Moonlight lists the apps of paired hosts only.
+        if ! moonlight list "$host" > /dev/null 2>&1; then
+          pin=$(shuf -i 1000-9999 -n 1)
+          moonlight pair "$host" --pin "$pin" > /dev/null 2>&1 &
+          pairing=$!
+          if ! remote rd-pair.sh "$pin" ${facts.id} > /dev/null; then
+            kill "$pairing" 2> /dev/null || true
+            fail "${id} did not accept the pairing."
+          fi
+          wait "$pairing" || fail "Moonlight could not pair with ${id}."
+        fi
+
+        moonlight > /dev/null 2>&1 || true
       '';
     };
 
