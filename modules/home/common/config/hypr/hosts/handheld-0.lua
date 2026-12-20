@@ -20,8 +20,13 @@ hl.config({
   },
   misc = {
     enable_anr_dialog = false,
+    exit_window_retains_fullscreen = true,
   },
 })
+
+-- Apps fill the screen like on a console, and closing one gives the
+-- screen back to the launcher.
+hl.window_rule({ name = "fullscreen", match = { class = ".*" }, fullscreen = true })
 
 hl.bind("Pause", hl.dsp.exec_cmd("game_pause.py toggle"))
 hl.bind("XF86Launch1", hl.dsp.exec_cmd("qs ipc --any-display call shell navigate control"))
