@@ -1,0 +1,41 @@
+From 80f161192a051cc0f0f718e58e4948bdc481f9b5 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Sun, 20 Dec 2026 02:01:42 +0000
+Subject: [PATCH 81/81] drm/panel: visionox-vtdr6130: Keep the brightness while
+ the panel is off
+
+The backlight sends the brightness to the panel at once, also while the
+panel is powered off. The DSI host rejects the transfer then, so writes
+to the brightness attribute fail before the first modeset and while the
+display is off:
+
+  systemd-backlight: ae94000.dsi.0: Failed to write system brightness
+  attribute: Invalid argument
+
+Return early while the panel is not prepared, as sofef00 does. The
+backlight core keeps the value, and drm_panel_enable() sends it through
+backlight_enable() when the panel turns on.
+---
+ drivers/gpu/drm/panel/panel-visionox-vtdr6130.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/gpu/drm/panel/panel-visionox-vtdr6130.c b/drivers/gpu/drm/panel/panel-visionox-vtdr6130.c
+index 73d05e51f..1938b7830 100644
+--- a/drivers/gpu/drm/panel/panel-visionox-vtdr6130.c
++++ b/drivers/gpu/drm/panel/panel-visionox-vtdr6130.c
+@@ -432,8 +432,12 @@ static const struct drm_panel_funcs visionox_vtdr6130_panel_funcs = {
+ static int visionox_vtdr6130_bl_update_status(struct backlight_device *bl)
+ {
+ 	struct mipi_dsi_device *dsi = bl_get_data(bl);
++	struct visionox_vtdr6130 *ctx = mipi_dsi_get_drvdata(dsi);
+ 	u16 brightness = backlight_get_brightness(bl);
+ 
++	if (!ctx->panel.prepared)
++		return 0;
++
+ 	return mipi_dsi_dcs_set_display_brightness_large(dsi, brightness);
+ }
+ 
+-- 
+2.56.1
+

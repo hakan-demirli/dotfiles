@@ -48,8 +48,10 @@ in
       type = lib.types.path;
       description = ''
         Board script behind power-profile. It implements `apply MODE`,
-        `status`, `rpm`, `commands`, `run COMMAND...` and `help`. power-profile
-        holds the lock and runs it as root, except for rpm, commands and help.
+        `status`, `rpm`, `commands`, `run COMMAND...` and `help`, and may
+        implement `state`, which prints the board state as one JSON object.
+        power-profile holds the lock and runs it as root, except for state,
+        rpm, commands and help.
         power-profile itself sets the charge limit of any battery with
         charge_control_end_threshold.
       '';

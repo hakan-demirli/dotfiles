@@ -48,6 +48,11 @@ in
     initrd = {
       includeDefaultModules = false;
       systemd.tpm2.enable = false;
+      availableKernelModules = [
+        "phy_qcom_qmp_ufs"
+        "qcom_ice"
+        "ufs_qcom"
+      ];
       kernelModules = [
         "dispcc-sm8550"
         "gpucc-sm8550"
@@ -71,6 +76,8 @@ in
     wirelessRegulatoryDatabase = true;
     graphics.enable = true;
   };
+
+  systemd.services.inputplumber.path = [ pkgs.acl ];
 
   services = {
     inputplumber.enable = true;

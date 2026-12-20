@@ -37,6 +37,10 @@ publish_state() {
 
 read_applied_mode() {
   local mode
+  if [ ! -e "$STATE_FILE" ]; then
+    printf '%s' stock
+    return 0
+  fi
   if [ -r "$STATE_FILE" ] && IFS= read -r mode < "$STATE_FILE"; then
     case "$mode" in
       turbo | balanced | silent)
@@ -50,6 +54,7 @@ read_applied_mode() {
 
 mode_label() {
   case "$1" in
+    stock) printf '%s' Stock ;;
     turbo) printf '%s' Turbo ;;
     balanced) printf '%s' Balanced ;;
     silent) printf '%s' Silent ;;
@@ -121,12 +126,22 @@ read_board_commands() {
   printf ']'
 }
 
+read_board_state() {
+  local state
+  if state=$("$BACKEND" state 2> /dev/null) && [[ $state == \{*\} && $state != *$'\n'* ]]; then
+    printf '%s' "$state"
+  else
+    printf '{}'
+  fi
+}
+
 cmd_json() {
   local rpm temp _
   rpm=$(read_rpm)
   read -r temp _ < <(read_hottest_zone)
-  printf '{"profile":"%s","rpm":%s,"temperature":%s,"commands":%s}\n' \
-    "$(read_applied_mode)" "${rpm:-null}" "${temp:-null}" "$(read_board_commands)"
+  printf '{"profile":"%s","rpm":%s,"temperature":%s,"commands":%s,"board":%s}\n' \
+    "$(read_applied_mode)" "${rpm:-null}" "${temp:-null}" "$(read_board_commands)" \
+    "$(read_board_state)"
 }
 
 cmd_waybar() {
@@ -144,12 +159,18 @@ cmd_status() {
 }
 
 cmd_apply() {
-  local mode=$1 rc=0
+  local mode=$1 rc=0 output line
   need_root "$mode"
   acquire_lock
   logger -t power-profile -- "applying $mode (caller=${SUDO_USER:-root})" || true
-  "$BACKEND" apply "$mode" || rc=$?
+  output=$("$BACKEND" apply "$mode" 2>&1) || rc=$?
+  printf '%s\n' "$output"
   if [ "$rc" -ne 0 ]; then
+    while IFS= read -r line; do
+      if [[ $line == *FAIL* ]]; then
+        logger -t power-profile -- "$mode:${line#*FAIL}" || true
+      fi
+    done <<< "$output"
     logger -t power-profile -- "failed $mode" || true
     echo "Profile application failed. State was not updated." >&2
     return "$rc"
@@ -220,8 +241,9 @@ usage: power-profile {status|json|waybar|turbo|balanced|silent|charge-limit|help
 Manual override. No daemons, no auto. What you set stays set until next call or reset.
 
   status     [sudo]   last applied profile and board state
-  json                last applied profile, fan rpm, hottest thermal zone
-                      and available commands as JSON
+  json                last applied profile (stock before the first one),
+                      fan rpm, hottest thermal zone, available commands
+                      and board state as JSON
   waybar              last applied profile and fan rpm as waybar JSON
   turbo      [sudo]   maximum performance and cooling
   balanced   [sudo]   board trade-off between turbo and silent

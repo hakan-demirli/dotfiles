@@ -1,0 +1,43 @@
+From 981eb1a5b8dffe22ff972699832c6e9dce51c614 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Sun, 20 Dec 2026 02:01:13 +0000
+Subject: [PATCH 80/81] ASoC: codecs: aw88166: Add an OF match table
+
+The driver matches its I2C ID table only. On devicetree systems, the I2C
+core reports only the OF modalias "of:N*T*Cawinic,aw88166" in the uevent,
+so udev never loads the module and the sound card waits for the amplifier
+codecs forever:
+
+  platform sound: deferred probe pending: snd-sc8280xp: Primary MI2S
+  Playback: codec dai not found
+
+Add an OF match table with the compatible from the awinic,aw88395
+binding, as aw88261 and aw88081 do.
+---
+ sound/soc/codecs/aw88166.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/sound/soc/codecs/aw88166.c b/sound/soc/codecs/aw88166.c
+index 19436c001..8d75ce347 100644
+--- a/sound/soc/codecs/aw88166.c
++++ b/sound/soc/codecs/aw88166.c
+@@ -1800,9 +1800,16 @@ static const struct i2c_device_id aw88166_i2c_id[] = {
+ };
+ MODULE_DEVICE_TABLE(i2c, aw88166_i2c_id);
+ 
++static const struct of_device_id aw88166_of_match[] = {
++	{ .compatible = "awinic,aw88166" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, aw88166_of_match);
++
+ static struct i2c_driver aw88166_i2c_driver = {
+ 	.driver = {
+ 		.name = AW88166_I2C_NAME,
++		.of_match_table = aw88166_of_match,
+ 	},
+ 	.probe = aw88166_i2c_probe,
+ 	.id_table = aw88166_i2c_id,
+-- 
+2.56.1
+

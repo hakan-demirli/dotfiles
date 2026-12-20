@@ -9,6 +9,7 @@ HWMON=/sys/class/hwmon
 THERMAL=/sys/class/thermal
 FAN_BASELINE=/run/power-profile/fan-trips
 FAN_COOLING_DEVICE=pwm-fan
+FAN_MAX_TRIP=0
 TRIP_MARGIN=5000
 
 write_to() {
@@ -137,19 +138,34 @@ trip_ceiling() {
 }
 
 plan_fan_trips() {
-  local offset=$1 baseline zone index temp target ceiling fail=0
+  local fan=$1 baseline zone index temp target ceiling fail=0
   baseline=$(fan_baseline) || return 1
   while read -r zone index temp; do
-    target=$((temp + offset))
-    ceiling=$(trip_ceiling "$zone")
-    if [ -n "$ceiling" ] && ((target > ceiling - TRIP_MARGIN)); then
-      echo "  FAIL $zone trip $index: $target is within $TRIP_MARGIN of the $ceiling trip" >&2
-      fail=1
-      continue
-    fi
+    case "$fan" in
+      auto) target=$temp ;;
+      max) target=$FAN_MAX_TRIP ;;
+      off)
+        ceiling=$(trip_ceiling "$zone")
+        if [ -z "$ceiling" ]; then
+          echo "  FAIL $zone trip $index: the zone has no hot or critical trip to keep the fan below" >&2
+          fail=1
+          continue
+        fi
+        target=$((ceiling - TRIP_MARGIN))
+        ((target > temp)) || target=$temp
+        ;;
+    esac
     printf '%s %s\n' "$THERMAL/$zone/trip_point_${index}_temp" "$target"
   done <<< "$baseline"
   return "$fail"
+}
+
+fan_label() {
+  case "$1" in
+    auto) printf '%s' "fan on the stock temperature curve" ;;
+    max) printf '%s' "fan at full speed" ;;
+    off) printf '%s' "fan off until a zone comes within $((TRIP_MARGIN / 1000)) C of its hot or critical trip" ;;
+  esac
 }
 
 write_fan_trips() {
@@ -161,10 +177,10 @@ write_fan_trips() {
 }
 
 apply() {
-  local mode=$1 percent=$2 fan_offset=$3 trips fail=0
+  local mode=$1 percent=$2 fan=$3 trips fail=0
   echo "==> $mode: CPU and GPU capped at ${percent}% of their highest frequency," \
-    "fan trips moved by $((fan_offset / 1000)) C"
-  trips=$(plan_fan_trips "$fan_offset") || return 1
+    "$(fan_label "$fan")"
+  trips=$(plan_fan_trips "$fan") || return 1
   cap_cpus "$percent" || fail=1
   cap_gpu "$percent" || fail=1
   write_fan_trips "$trips" || fail=1
@@ -173,9 +189,9 @@ apply() {
 
 cmd_apply() {
   case "${1:-}" in
-    turbo) apply turbo 100 -10000 ;;
-    balanced) apply balanced 75 0 ;;
-    silent) apply silent 50 10000 ;;
+    turbo) apply turbo 100 max ;;
+    balanced) apply balanced 75 auto ;;
+    silent) apply silent 50 off ;;
     *)
       echo "unknown mode: ${1:-}" >&2
       return 2
@@ -210,15 +226,26 @@ cmd_status() {
     printf 'GPU max frequency    : %s Hz\n' "$(cat "$gpu/max_freq" 2> /dev/null)"
   fi
   echo "Fan rpm              : $(read_fan_rpm || echo "?")"
-  echo "Fan trip offset      : $(fan_trip_offset || echo "stock")"
+  echo "Fan mode             : $(fan_mode || echo "custom")"
 }
 
-fan_trip_offset() {
-  local zone index temp current
-  [ -s "$FAN_BASELINE" ] || return 1
-  read -r zone index temp < "$FAN_BASELINE" || return 1
-  IFS= read -r current < "$THERMAL/$zone/trip_point_${index}_temp" || return 1
-  printf '%+d C\n' "$(((current - temp) / 1000))"
+fan_mode() {
+  local fan plan path target current matched
+  for fan in auto max off; do
+    plan=$(plan_fan_trips "$fan" 2> /dev/null) || continue
+    matched=1
+    while read -r path target; do
+      if ! IFS= read -r current < "$path" || [ "$current" != "$target" ]; then
+        matched=0
+        break
+      fi
+    done <<< "$plan"
+    if ((matched)); then
+      printf '%s\n' "$fan"
+      return 0
+    fi
+  done
+  return 1
 }
 
 joystick_leds() {
@@ -229,16 +256,19 @@ joystick_leds() {
 }
 
 cmd_leds() {
-  local color=${1:-} led max red green blue fail=0 found=0
-  (($# == 1)) || color=
-  case "$color" in
-    off) ;;
-    [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;;
-    *)
-      echo "usage: leds {off|RRGGBB}" >&2
-      return 2
-      ;;
+  local color=${1:-} percent=${2:-100} led max red green blue fail=0 found=0
+  case "$#:$color" in
+    1:off | [12]:[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;;
+    *) color= ;;
   esac
+  case "$percent" in
+    100 | [1-9][0-9] | [0-9]) ;;
+    *) color= ;;
+  esac
+  if [ -z "$color" ]; then
+    echo "usage: leds {off|RRGGBB [0..100]}" >&2
+    return 2
+  fi
   while IFS= read -r led; do
     found=1
     if [ "$color" = off ]; then
@@ -254,13 +284,25 @@ cmd_leds() {
     green=$((16#${color:2:2} * max / 255))
     blue=$((16#${color:4:2} * max / 255))
     write_to "$led/multi_intensity" "$red $green $blue" || fail=1
-    write_to "$led/brightness" "$max" || fail=1
+    write_to "$led/brightness" "$((max * percent / 100))" || fail=1
   done < <(joystick_leds)
   if ((found == 0)); then
     echo "  FAIL no joystick LEDs under $LEDS"
     return 1
   fi
   return "$fail"
+}
+
+cmd_state() {
+  local led max brightness red green blue
+  IFS= read -r led < <(joystick_leds) || return 1
+  IFS= read -r max < "$led/max_brightness" || return 1
+  IFS= read -r brightness < "$led/brightness" || return 1
+  read -r red green blue < "$led/multi_intensity" || return 1
+  ((max > 0)) || return 1
+  printf '{"leds":{"color":"%02x%02x%02x","brightness":%d}}\n' \
+    "$(((red * 255 + max / 2) / max))" "$(((green * 255 + max / 2) / max))" \
+    "$(((blue * 255 + max / 2) / max))" "$(((brightness * 100 + max / 2) / max))"
 }
 
 cmd_run() {
@@ -281,18 +323,22 @@ Board: Retroid Pocket 6 (QCS8550)
 The kernel drives the fan from its thermal trips. A profile moves the trips.
 
   turbo                 CPU clusters and GPU at their highest frequency,
-                        fan trips 10 C lower
-  balanced              CPU clusters and GPU capped at 75%, stock fan trips
-  silent                CPU clusters and GPU capped at 50%,
-                        fan trips 10 C higher
+                        fan at full speed
+  balanced              CPU clusters and GPU capped at 75%,
+                        fan on the stock temperature curve
+  silent                CPU clusters and GPU capped at 50%, fan off until
+                        a zone comes within 5 C of its hot or critical trip
   leds off     [sudo]   switch the joystick LEDs off
-  leds RRGGBB  [sudo]   light the joystick LEDs in one colour
+  leds RRGGBB [PERCENT]
+               [sudo]   light the joystick LEDs in one colour, at PERCENT
+                        (0..100, default 100) of their full brightness
 EOF
 }
 
 case "${1:-}" in
   apply) cmd_apply "${2:-}" ;;
   status) cmd_status ;;
+  state) cmd_state ;;
   rpm) read_fan_rpm ;;
   commands) printf '%s\n' leds ;;
   run)
@@ -301,7 +347,7 @@ case "${1:-}" in
     ;;
   help) cmd_help ;;
   *)
-    echo "usage: ${0##*/} {apply MODE|status|rpm|commands|run COMMAND...|help}" >&2
+    echo "usage: ${0##*/} {apply MODE|status|state|rpm|commands|run COMMAND...|help}" >&2
     exit 2
     ;;
 esac
