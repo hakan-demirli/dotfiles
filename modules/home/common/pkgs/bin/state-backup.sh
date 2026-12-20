@@ -20,19 +20,15 @@ exec 9> "$repo.lock"
 flock -w 30 9
 
 if [[ ! -d $repo/.git ]] || [[ $(git -C "$repo" symbolic-ref --quiet --short HEAD) != "$branch" ]]; then
-  if [[ -L $local_dir || -L $history_file ]]; then
-    staged=$(mktemp "$(dirname "$local_dir")/.history.XXXXXX")
+  mkdir -p "$local_dir"
+  if [[ -L $history_file ]]; then
+    staged=$(mktemp "$local_dir/.history.XXXXXX")
     if [[ -f $history_file ]]; then
       cp -pL "$history_file" "$staged"
     fi
-    if [[ -L $local_dir ]]; then
-      rm "$local_dir"
-    fi
-    mkdir -p "$local_dir"
     mv -T "$staged" "$history_file"
     staged=""
   else
-    mkdir -p "$local_dir"
     touch "$history_file"
   fi
 fi

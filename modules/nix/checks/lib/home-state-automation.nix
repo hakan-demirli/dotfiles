@@ -178,6 +178,20 @@ pkgs.runCommand "home-state-automation"
         assert storage_state.is_symlink()
         assert storage_history.resolve() == persistent / ".local/state/bash/history"
 
+        managed = environment("managed-history")
+        managed_state, managed_history = paths(managed)
+        managed_dir = root / "persistent-bash"
+        managed_dir.mkdir()
+        (managed_dir / "history").write_text("keep managed\n")
+        managed_history.parent.parent.mkdir(parents=True)
+        managed_history.parent.symlink_to(managed_dir, target_is_directory=True)
+        backup(managed, root / "missing.git", success=False)
+        assert managed_history.parent.is_symlink()
+        assert managed_history.read_text() == "keep managed\n"
+        backup(managed)
+        assert managed_history.parent.is_symlink()
+        assert managed_history.resolve() == managed_state / ".local/state/bash/history"
+
         moved = environment("moved-remote")
         moved_state, moved_history = paths(moved)
         previous = root / "previous.git"
