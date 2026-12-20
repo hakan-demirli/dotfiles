@@ -8,6 +8,7 @@
     "infra:system/impermanence"
     "infra:system/ephemeral-root"
     "self:system/nix-settings"
+    "infra:system/nix-builds"
     "self:services/journal-labels"
     "self:system/fleet-deploy"
     "self:system/fleet-member"

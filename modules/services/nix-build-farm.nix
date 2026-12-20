@@ -31,6 +31,11 @@ let
     id:
     let
       inherit (cluster.hosts.${id}) hardware;
+      builds =
+        if cluster.hosts.${id}.nix_builds == null then
+          throw "nix-build-farm: builder ${id} needs nix_builds in its inventory entry"
+        else
+          cluster.hosts.${id}.nix_builds;
     in
     {
       hostName = aliasOf id;
@@ -38,7 +43,7 @@ let
       sshKey = config.sops.secrets.${sopsKey}.path;
       protocol = "ssh-ng";
       systems = nativeSystems hardware.arch;
-      maxJobs = lib.max 1 (logicalCpus hardware / 8);
+      maxJobs = builds.jobs;
       speedFactor = logicalCpus hardware;
       supportedFeatures = [
         "nixos-test"

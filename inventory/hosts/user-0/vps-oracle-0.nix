@@ -9,6 +9,10 @@
     "mgmt"
   ];
   state = "provisioned";
+  nix_builds = {
+    jobs = 2;
+    memory_mib = 8192;
+  };
 
   location = {
     kind = "cloud-vm";

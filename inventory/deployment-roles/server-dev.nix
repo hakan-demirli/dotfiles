@@ -6,6 +6,7 @@
     "infra:system/base"
     "infra:system/server-base"
     "self:system/nix-settings"
+    "infra:system/nix-builds"
     "self:services/journal-labels"
     "self:system/fleet-deploy"
     "self:system/fleet-member"

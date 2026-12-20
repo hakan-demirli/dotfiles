@@ -10,6 +10,10 @@
   ];
   slurm_weight = 100;
   system_reserved.memory_mib = 8192;
+  nix_builds = {
+    jobs = 4;
+    memory_mib = 16384;
+  };
   remote_execution_worker = {
     slots = 12;
     cache_gib = 12;
