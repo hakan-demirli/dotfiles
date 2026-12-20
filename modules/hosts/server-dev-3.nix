@@ -1,4 +1,18 @@
+{ inputs, pkgs, ... }:
 {
+  imports = [
+    "${inputs.infra-lib}/modules/services/desktop/remotedesktop.nix"
+    ../services/remotedesktop-session.nix
+    ../system/proton.nix
+  ];
+
+  services.remotedesktop.resolution = "1920x1080@60";
+
+  environment.systemPackages = [
+    pkgs.eden
+    pkgs.heroic
+  ];
+
   boot = {
     initrd.availableKernelModules = [
       "nvme"

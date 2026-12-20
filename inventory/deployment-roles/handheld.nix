@@ -24,6 +24,7 @@
     "self:services/sops"
     "self:services/input-profiles"
     "infra:system/x86-emulation"
+    "self:system/proton"
     "self:deployment-roles/handheld"
   ];
 }
