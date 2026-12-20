@@ -1,0 +1,34 @@
+From f860856e68a8aadb6343961ec3db3bf912b7d1da Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Sun, 20 Dec 2026 03:58:39 +0000
+Subject: [PATCH] power: supply: qcom_battmgr: Do not report power_now on
+ SM8550
+
+The BATT_POWER_NOW property of the SM8550 battery firmware is not the
+power the battery delivers. It stays near 48 W on the Retroid Pocket 6,
+whatever the load, while the current and the voltage give 2 W. It
+follows the estimate of the available power that Qualcomm gauge
+drivers report under this property, Vmin * (Vocv - Vmin) / ESR, which
+no unit conversion turns into the present power.
+
+Stop reporting power_now on SM8550, like the fix proposed for SM8750.
+User space then derives the power from current_now and voltage_now.
+---
+ drivers/power/supply/qcom_battmgr.c | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/drivers/power/supply/qcom_battmgr.c b/drivers/power/supply/qcom_battmgr.c
+index 6eaf0fd42..d1ee58bbe 100644
+--- a/drivers/power/supply/qcom_battmgr.c
++++ b/drivers/power/supply/qcom_battmgr.c
+@@ -951,7 +951,6 @@ static const enum power_supply_property sm8550_bat_props[] = {
+ 	POWER_SUPPLY_PROP_TIME_TO_EMPTY_AVG,
+ 	POWER_SUPPLY_PROP_INTERNAL_RESISTANCE,
+ 	POWER_SUPPLY_PROP_STATE_OF_HEALTH,
+-	POWER_SUPPLY_PROP_POWER_NOW,
+ 	POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
+ 	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD,
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
+-- 
+2.56.1
+

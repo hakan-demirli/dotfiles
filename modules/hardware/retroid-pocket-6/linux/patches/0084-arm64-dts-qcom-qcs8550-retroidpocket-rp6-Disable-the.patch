@@ -1,0 +1,37 @@
+From 6240fc67c643f5e5dfb67a4a7d6d936b5a1f0628 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Sun, 20 Dec 2026 04:13:43 +0000
+Subject: [PATCH] arm64: dts: qcom: qcs8550-retroidpocket-rp6: Disable the
+ crypto engine
+
+Since QCE is marked BROKEN, no driver binds to the crypto engine. The
+interconnect providers wait for it in sync_state() and keep their
+boot-time bandwidth votes, also in the sleep set:
+
+  qnoc-sm8550 1700000.interconnect: sync_state() pending due to 1dfa000.crypto
+
+DDR then never enters self-refresh and CX never collapses, in idle or
+in system suspend. Disable the node, as other QCS8550 handhelds do,
+until a driver can bind to it and drop its votes.
+---
+ arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+index 79a3d2459..e87e352cb 100644
+--- a/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
++++ b/arch/arm64/boot/dts/qcom/qcs8550-retroidpocket-rp6.dts
+@@ -142,6 +142,10 @@ sound {
+ 	};
+ };
+ 
++&crypto {
++	status = "disabled";
++};
++
+ &gpio_keys {
+ 	pinctrl-0 = <&volume_up_n>, <&paddle_keys_default>;
+ 
+-- 
+2.56.1
+
