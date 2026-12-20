@@ -24,6 +24,7 @@ in
     ../pkgs/nix/cmf_headphoned.nix
     ../pkgs/nix/deadlines.nix
     ../pkgs/nix/nwg-displays.nix
+    ../pkgs/nix/quickshell.nix
     ../pkgs/nix/screen-record.nix
   ]
   ++ lib.optional ((facts.location.kind or null) == "laptop") ../pkgs/nix/low_battery_notify.nix

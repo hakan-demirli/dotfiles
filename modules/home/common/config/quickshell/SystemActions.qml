@@ -16,7 +16,9 @@ Singleton {
     property int fanRpm: 0
     property int temperature: 0
     property var boardCommands: []
-    property string joystickLeds: ""
+    property string joystickLedColor: ""
+    property int joystickLedBrightness: 0
+    property var queuedJoystickLeds: []
     property var inputProfiles: []
     property string inputProfile: ""
     readonly property bool deviceAvailable: powerProfileAvailable || inputProfiles.length > 0 || boardCommands.includes("leds")
@@ -50,7 +52,7 @@ Singleton {
 
     function run(command) {
         Quickshell.execDetached({
-            command: command,
+            command: ["systemd-run", "--user", "--scope", "--quiet", "--", ...command],
             environment: {
                 QT_SCALE_FACTOR: null
             }
@@ -81,8 +83,27 @@ Singleton {
     }
 
     function setJoystickLeds(color) {
-        joystickLeds = color;
-        run(["power-profile", "leds", color]);
+        if (color === "off")
+            applyJoystickLeds(["off"]);
+        else
+            applyJoystickLeds([color, String(joystickLedBrightness > 0 ? joystickLedBrightness : 100)]);
+    }
+
+    function setJoystickLedBrightness(percent) {
+        if (joystickLedColor.length > 0)
+            applyJoystickLeds([joystickLedColor, String(percent)]);
+    }
+
+    function applyJoystickLeds(args) {
+        if (args[0] !== "off")
+            joystickLedColor = args[0];
+        joystickLedBrightness = args[0] === "off" ? 0 : Number(args[1]);
+        if (joystickLedsProcess.running) {
+            queuedJoystickLeds = args;
+            return;
+        }
+        joystickLedsProcess.command = ["power-profile", "leds", ...args];
+        joystickLedsProcess.running = true;
     }
 
     function setInputProfile(profile) {
@@ -136,6 +157,19 @@ Singleton {
         onExited: BatteryService.refresh()
     }
 
+    Process {
+        id: joystickLedsProcess
+
+        onExited: {
+            const args = root.queuedJoystickLeds;
+            root.queuedJoystickLeds = [];
+            if (args.length > 0)
+                root.applyJoystickLeds(args);
+            else
+                powerStatus.refresh();
+        }
+    }
+
     PollingCommand {
         id: recordingStatus
 
@@ -159,6 +193,11 @@ Singleton {
             root.fanRpm = status.rpm || 0;
             root.temperature = status.temperature || 0;
             root.boardCommands = status.commands || [];
+            const leds = (status.board || {}).leds;
+            if (leds && !joystickLedsProcess.running) {
+                root.joystickLedColor = leds.color;
+                root.joystickLedBrightness = leds.brightness;
+            }
         }
     }
 

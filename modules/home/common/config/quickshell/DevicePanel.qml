@@ -135,9 +135,31 @@ Item {
 
                     Layout.fillWidth: true
                     text: modelData.name
-                    checked: SystemActions.joystickLeds === modelData.color
+                    checked: modelData.color === "off" ? SystemActions.joystickLedBrightness === 0 : SystemActions.joystickLedBrightness > 0 && SystemActions.joystickLedColor === modelData.color
                     onActivated: SystemActions.setJoystickLeds(modelData.color)
                 }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: SystemActions.boardCommands.includes("leds")
+            spacing: Theme.space.medium
+
+            LevelSlider {
+                Layout.fillWidth: true
+                enabled: SystemActions.joystickLedColor.length > 0
+                value: SystemActions.joystickLedBrightness / 100
+                onMoved: value => SystemActions.setJoystickLedBrightness(Math.round(value * 100))
+            }
+
+            Text {
+                Layout.preferredWidth: Theme.metrics.percentageLabelWidth
+                text: `${SystemActions.joystickLedBrightness}%`
+                color: ShellPalette.foreground
+                horizontalAlignment: Text.AlignRight
+                font.family: Theme.font.mono
+                font.pixelSize: Theme.font.bodyMediumSize
             }
         }
     }

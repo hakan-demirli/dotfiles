@@ -12,7 +12,6 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("swayosd-server")
   hl.exec_cmd("nm-applet --indicator")
   hl.exec_cmd("blueman-applet")
-  hl.exec_cmd("QT_SCALE_FACTOR=" .. shellScale .. " qs -n")
   hl.exec_cmd("awww-daemon")
   hl.exec_cmd("gtk-applet-script-menu")
   hl.exec_cmd("sh -c 'mkdir -p ~/.local/state && exec auto_refresh >>~/.local/state/auto_refresh.log 2>&1'")
@@ -21,7 +20,12 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("systemctl start --user polkit-gnome-authentication-agent-1")
   hl.exec_cmd("hypridle &")
 
-  hl.exec_cmd("dbus-update-activation-environment --systemd --all")
+  hl.exec_cmd(
+    "dbus-update-activation-environment --systemd --all"
+      .. " && systemctl --user set-environment QUICKSHELL_SCALE="
+      .. shellScale
+      .. " && systemctl --user start quickshell.service"
+  )
   hl.exec_cmd("systemctl --user import-environment QT_QPA_PLATFORMTHEME")
   hl.exec_cmd("systemctl --user import-environment PATH && systemctl --user restart xdg-desktop-portal.service")
 
