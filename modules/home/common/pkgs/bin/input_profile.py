@@ -36,6 +36,8 @@ PR_SET_PDEATHSIG = 1
 INPUTPLUMBER_SERVICE = "org.shadowblip.InputPlumber"
 INPUTPLUMBER_ROOT = "/org/shadowblip/InputPlumber"
 COMPOSITE_DEVICE_INTERFACE = "org.shadowblip.Input.CompositeDevice"
+MANAGER_PATH = f"{INPUTPLUMBER_ROOT}/Manager"
+MANAGER_INTERFACE = "org.shadowblip.InputManager"
 OBJECT_MANAGER_INTERFACE = "org.freedesktop.DBus.ObjectManager"
 DBUS_SERVICE = "org.freedesktop.DBus"
 DBUS_PATH = "/org/freedesktop/DBus"
@@ -186,6 +188,18 @@ class InputPlumber:
         interface = await self._interface(device, COMPOSITE_DEVICE_INTERFACE)
         await interface.call_load_profile_path(profile.path)
 
+    async def low_latency(self) -> bool | None:
+        manager = await self._interface(MANAGER_PATH, MANAGER_INTERFACE)
+        getter = getattr(manager, "get_low_latency", None)
+        return None if getter is None else await getter()
+
+    async def set_low_latency(self, enabled: bool) -> None:
+        manager = await self._interface(MANAGER_PATH, MANAGER_INTERFACE)
+        setter = getattr(manager, "set_low_latency", None)
+        if setter is None:
+            raise ProfileError("InputPlumber has no low latency mode")
+        await setter(enabled)
+
 
 async def load_selection(plumber: InputPlumber, device: str, attempts: int) -> None:
     for attempt in range(attempts):
@@ -218,32 +232,48 @@ async def status() -> dict[str, Any]:
     choice = selected(profiles)
     hold = held(profiles)
     applied = False
+    low_latency = None
     try:
         plumber = await InputPlumber.connect()
     except (DBusError, OSError):
         plumber = None
     if plumber is not None:
         try:
-            devices = await plumber.devices()
-            applied = bool(devices) and all(
-                [
-                    await plumber.loaded(device) == (hold or choice).path
-                    for device in devices
-                ]
-            )
-        except DBusError:
-            applied = False
+            try:
+                devices = await plumber.devices()
+                applied = bool(devices) and all(
+                    [
+                        await plumber.loaded(device) == (hold or choice).path
+                        for device in devices
+                    ]
+                )
+            except DBusError:
+                applied = False
+            try:
+                if await plumber.running():
+                    low_latency = await plumber.low_latency()
+            except DBusError:
+                low_latency = None
         finally:
             plumber.disconnect()
     return {
         "selected": choice.id,
         "held": hold.id if hold else None,
         "applied": applied,
+        "low_latency": low_latency,
         "profiles": [
             {"id": profile.id, "name": profile.name, "description": profile.description}
             for profile in selectable(profiles)
         ],
     }
+
+
+async def set_low_latency(enabled: bool) -> None:
+    plumber = await InputPlumber.connect()
+    try:
+        await plumber.set_low_latency(enabled)
+    finally:
+        plumber.disconnect()
 
 
 async def select(profile_id: str) -> None:
@@ -403,6 +433,12 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         "then load the selected profile again",
     )
     keep.add_argument("profile")
+    latency = commands.add_parser(
+        "low-latency",
+        help="keep idle gamepads at their full poll rate (on), "
+        "or let them poll less often to save power (off)",
+    )
+    latency.add_argument("mode", choices=["on", "off"])
     return parser.parse_args(argv)
 
 
@@ -420,6 +456,8 @@ def main(argv: list[str] | None = None) -> int:
                 asyncio.run(hold(arguments.profile))
             case "daemon":
                 asyncio.run(daemon())
+            case "low-latency":
+                asyncio.run(set_low_latency(arguments.mode == "on"))
     except (ProfileError, DBusError, OSError) as e:
         log(e.text if isinstance(e, DBusError) else str(e))
         return 1

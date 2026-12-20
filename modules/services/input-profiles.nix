@@ -185,7 +185,8 @@ in
 
   security.polkit.extraConfig = ''
     polkit.addRule(function (action, subject) {
-      if (action.id == "org.shadowblip.Input.CompositeDevice.LoadProfilePath" &&
+      if ((action.id == "org.shadowblip.Input.CompositeDevice.LoadProfilePath" ||
+           action.id == "org.shadowblip.InputPlumber.SetLowLatency") &&
           subject.user == "${ownerUsername}") {
         return polkit.Result.YES;
       }

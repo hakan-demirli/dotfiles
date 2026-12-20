@@ -61,7 +61,12 @@ pkgs.testers.runNixOSTest {
       polkit.enable = true;
       pam.services.su.startSession = true;
     };
-    services.inputplumber.enable = true;
+    services.inputplumber = {
+      enable = true;
+      package = pkgs.callPackage (self + /modules/hardware/retroid-pocket-6/inputplumber/package.nix) {
+        libssc = pkgs.callPackage (self + /modules/hardware/retroid-pocket-6/ssc/libssc/package.nix) { };
+      };
+    };
     boot.kernelModules = [
       "uinput"
       "uhid"
@@ -194,6 +199,15 @@ pkgs.testers.runNixOSTest {
     with subtest("only the owner can load a profile"):
         machine.fail(as_user("bob", "input-profile set swapped"))
         assert profile(device, "ProfilePath") == f"{directory}/desktop.yaml"
+
+    with subtest("low latency starts off and only the owner switches it"):
+        assert status()["low_latency"] is False, status()
+        machine.succeed(as_user("alice", "input-profile low-latency on"))
+        assert status()["low_latency"] is True, status()
+        machine.fail(as_user("bob", "input-profile low-latency off"))
+        assert status("bob")["low_latency"] is True
+        machine.succeed(as_user("alice", "input-profile low-latency off"))
+        assert status()["low_latency"] is False, status()
 
     with subtest("the daemon loads the selection again after InputPlumber restarts"):
         machine.succeed(

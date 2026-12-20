@@ -1,0 +1,654 @@
+From 61a1674e62a8877dbafe02a723e6ff3cdd0f06bf Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Sun, 20 Dec 2026 02:50:31 +0000
+Subject: [PATCH] feat(source): poll idle evdev and SSC devices less often
+
+Every source device polls at 400 Hz, also when nothing happens. On a
+handheld, the gamepad, its keys and the SSC IMU wake the system about
+1200 times per second while it sits idle.
+
+Source drivers can now set an idle poll rate. An evdev or SSC device
+that saw no event and no command for a second polls every 16 ms,
+until its next event or command. Other drivers keep their poll rate,
+since some run timed work, like haptic pulses, in their poll.
+
+The new Manager property LowLatency keeps every source device at its
+full poll rate. It is off by default.
+---
+ .../dbus-xml/org.shadowblip.Input.Manager.xml |   6 +
+ .../org.shadowblip.InputPlumber.policy        |  20 +++
+ src/dbus/interface/manager.rs                 |  26 +++-
+ src/input/source/evdev.rs                     |  41 +++++--
+ src/input/source/fastrpc.rs                   |  12 +-
+ src/input/source/hidraw.rs                    |  22 ++++
+ src/input/source/iio.rs                       |   2 +
+ src/input/source/mod.rs                       | 114 ++++++++++++++++--
+ src/input/source/tty.rs                       |   2 +
+ 9 files changed, 226 insertions(+), 19 deletions(-)
+
+diff --git a/bindings/dbus-xml/org.shadowblip.Input.Manager.xml b/bindings/dbus-xml/org.shadowblip.Input.Manager.xml
+index 2b4a9b1..8910848 100644
+--- a/bindings/dbus-xml/org.shadowblip.Input.Manager.xml
++++ b/bindings/dbus-xml/org.shadowblip.Input.Manager.xml
+@@ -81,6 +81,12 @@
+      on the system that have a Composite Device configuration.
+      -->
+     <property name="ManageAllDevices" type="b" access="readwrite"/>
++    <!--
++     If set to 'true', idle source devices keep their full poll rate, for the
++     lowest input latency. Otherwise the ones that allow it poll less often
++     after a second without input, to save power.
++     -->
++    <property name="LowLatency" type="b" access="readwrite"/>
+     <!--
+      Returns a list of supported target device ids. E.g. ["xb360", "deck"]
+      -->
+diff --git a/rootfs/usr/share/polkit-1/actions/org.shadowblip.InputPlumber.policy b/rootfs/usr/share/polkit-1/actions/org.shadowblip.InputPlumber.policy
+index b926bcc..f117bb9 100644
+--- a/rootfs/usr/share/polkit-1/actions/org.shadowblip.InputPlumber.policy
++++ b/rootfs/usr/share/polkit-1/actions/org.shadowblip.InputPlumber.policy
+@@ -334,6 +334,26 @@
+     </defaults>
+   </action>
+ 
++  <action id="org.shadowblip.InputPlumber.LowLatency">
++    <description>Read LowLatency</description>
++    <message>Authorization required to read the low latency flag.</message>
++    <defaults>
++      <allow_any>yes</allow_any>
++      <allow_inactive>yes</allow_inactive>
++      <allow_active>yes</allow_active>
++    </defaults>
++  </action>
++
++  <action id="org.shadowblip.InputPlumber.SetLowLatency">
++    <description>Modify LowLatency flag</description>
++    <message>Authorization required to toggle low latency polling.</message>
++    <defaults>
++      <allow_any>no</allow_any>
++      <allow_inactive>auth_admin</allow_inactive>
++      <allow_active>auth_admin</allow_active>
++    </defaults>
++  </action>
++
+   <action id="org.shadowblip.InputPlumber.CreateCompositeDevice">
+     <description>Create a composite device</description>
+     <message>Authorization required to create a composite device.</message>
+diff --git a/src/dbus/interface/manager.rs b/src/dbus/interface/manager.rs
+index 9de6da8..227ee71 100644
+--- a/src/dbus/interface/manager.rs
++++ b/src/dbus/interface/manager.rs
+@@ -8,7 +8,7 @@ use crate::{
+     config::{CompositeDeviceConfig, LoadError},
+     constants::BUS_PREFIX,
+     dbus::{interface::Unregisterable, polkit::check_polkit},
+-    input::{manager::ManagerCommand, target::TargetDeviceTypeId},
++    input::{manager::ManagerCommand, source, target::TargetDeviceTypeId},
+ };
+ 
+ /// The [ManagerInterface] provides a DBus interface that can be exposed for managing
+@@ -121,6 +121,30 @@ impl ManagerInterface {
+         Ok(())
+     }
+ 
++    /// If set to 'true', idle source devices keep their full poll rate, for
++    /// the lowest input latency. Otherwise the ones that allow it poll less
++    /// often after a second without input, to save power.
++    #[zbus(property)]
++    async fn low_latency(
++        &self,
++        #[zbus(connection)] conn: &Connection,
++        #[zbus(header)] hdr: Option<Header<'_>>,
++    ) -> fdo::Result<bool> {
++        check_polkit(conn, hdr, "org.shadowblip.InputPlumber.LowLatency").await?;
++        Ok(source::low_latency())
++    }
++    #[zbus(property)]
++    async fn set_low_latency(
++        &self,
++        value: bool,
++        #[zbus(connection)] conn: &Connection,
++        #[zbus(header)] hdr: Option<Header<'_>>,
++    ) -> zbus::Result<()> {
++        check_polkit(conn, hdr, "org.shadowblip.InputPlumber.SetLowLatency").await?;
++        source::set_low_latency(value);
++        Ok(())
++    }
++
+     /// Returns a list of supported target device names. E.g. ["InputPlumber Mouse", "Microsoft
+     /// XBox 360 Gamepad"]
+     #[zbus(property)]
+diff --git a/src/input/source/evdev.rs b/src/input/source/evdev.rs
+index 2db1cad..eb29a0f 100644
+--- a/src/input/source/evdev.rs
++++ b/src/input/source/evdev.rs
+@@ -24,7 +24,9 @@ use crate::{
+ 
+ use self::{blocked::BlockedEventDevice, gamepad::GamepadEventDevice};
+ 
+-use super::{OutputError, SourceDeviceCompatible, SourceDriver, SourceDriverOptions};
++use super::{
++    OutputError, SourceDeviceCompatible, SourceDriver, SourceDriverOptions, IDLE_POLL_RATE,
++};
+ 
+ /// List of available drivers
+ enum DriverType {
+@@ -108,6 +110,15 @@ impl SourceDeviceCompatible for EventDevice {
+     }
+ }
+ 
++/// Evdev devices do no timed work in their poll, so they may slow down while
++/// idle.
++fn idle_options() -> SourceDriverOptions {
++    SourceDriverOptions {
++        idle_poll_rate: Some(IDLE_POLL_RATE),
++        ..Default::default()
++    }
++}
++
+ impl EventDevice {
+     pub fn new(
+         device_info: UdevDevice,
+@@ -132,6 +143,7 @@ impl EventDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(200),
+                     buffer_size: 4096,
++                    ..Default::default()
+                 };
+                 let device = BlockedEventDevice::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -145,8 +157,13 @@ impl EventDevice {
+             }
+             DriverType::Gamepad => {
+                 let device = GamepadEventDevice::new(device_info.clone(), capability_map)?;
+-                let source_device =
+-                    SourceDriver::new(composite_device, device, device_info.into(), conf);
++                let source_device = SourceDriver::new_with_options(
++                    composite_device,
++                    device,
++                    device_info.into(),
++                    idle_options(),
++                    conf,
++                );
+                 Ok(Self::Gamepad(source_device))
+             }
+             DriverType::Touchscreen => {
+@@ -156,14 +173,24 @@ impl EventDevice {
+                     .and_then(|c| c.touchscreen);
+                 let device =
+                     TouchscreenEventDevice::new(device_info.clone(), touch_config, capability_map)?;
+-                let source_device =
+-                    SourceDriver::new(composite_device, device, device_info.into(), conf);
++                let source_device = SourceDriver::new_with_options(
++                    composite_device,
++                    device,
++                    device_info.into(),
++                    idle_options(),
++                    conf,
++                );
+                 Ok(Self::Touchscreen(source_device))
+             }
+             DriverType::Keyboard => {
+                 let device = KeyboardEventDevice::new(device_info.clone(), &conf, capability_map)?;
+-                let source_device =
+-                    SourceDriver::new(composite_device, device, device_info.into(), conf);
++                let source_device = SourceDriver::new_with_options(
++                    composite_device,
++                    device,
++                    device_info.into(),
++                    idle_options(),
++                    conf,
++                );
+                 Ok(Self::Keyboard(source_device))
+             }
+         }
+diff --git a/src/input/source/fastrpc.rs b/src/input/source/fastrpc.rs
+index 4a88e0b..5bad9a4 100644
+--- a/src/input/source/fastrpc.rs
++++ b/src/input/source/fastrpc.rs
+@@ -87,8 +87,16 @@ impl FastRpcDevice {
+             // DriverType::Unknown => Err("No driver for FastRPC interface found".into()),
+             DriverType::SscImu => {
+                 let device = SscImu::new(device_info.clone(), imu_config)?;
+-                let source_device =
+-                    SourceDriver::new(composite_device, device, device_info.into(), conf);
++                let source_device = SourceDriver::new_with_options(
++                    composite_device,
++                    device,
++                    device_info.into(),
++                    super::SourceDriverOptions {
++                        idle_poll_rate: Some(super::IDLE_POLL_RATE),
++                        ..Default::default()
++                    },
++                    conf,
++                );
+                 Ok(Self::SscImu(source_device))
+             }
+         }
+diff --git a/src/input/source/hidraw.rs b/src/input/source/hidraw.rs
+index ff3dc67..e802d32 100644
+--- a/src/input/source/hidraw.rs
++++ b/src/input/source/hidraw.rs
+@@ -366,6 +366,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 1024,
++                    idle_poll_rate: None,
+                 };
+                 let source_device = SourceDriver::new_with_options(
+                     composite_device,
+@@ -386,6 +387,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(500),
+                     buffer_size: 4096,
++                    idle_poll_rate: None,
+                 };
+                 let device = BlockedHidrawDevice::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -401,6 +403,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(1),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = DualSenseController::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -416,6 +419,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = DeckController::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -431,6 +435,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = LegionGoController::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -446,6 +451,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = LegionGo2Controller::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -461,6 +467,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = LegionGoSImuController::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -476,6 +483,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = LegionGoSTouchpadController::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -491,6 +499,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = LegionGoSXInputController::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -506,6 +515,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = LegionGoTouchpad::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -521,6 +531,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = MsiClawController::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -536,6 +547,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = OrangePiNeoTouchpad::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -557,6 +569,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 1024,
++                    idle_poll_rate: None,
+                 };
+                 let device = XpadUhid::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -573,6 +586,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: drivers::rog_ally::GAMEPAD_WRITE_TIMEOUT,
+                     buffer_size: 1024,
++                    idle_poll_rate: None,
+                 };
+                 let source_device = SourceDriver::new_with_options(
+                     composite_device,
+@@ -587,6 +601,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = HoripadSteam::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -603,6 +618,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 1024,
++                    idle_poll_rate: None,
+                 };
+                 let source_device = SourceDriver::new_with_options(
+                     composite_device,
+@@ -618,6 +634,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(500),
+                     buffer_size: 1024,
++                    idle_poll_rate: None,
+                 };
+                 let source_device = SourceDriver::new_with_options(
+                     composite_device,
+@@ -632,6 +649,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 1024,
++                    idle_poll_rate: None,
+                 };
+                 let device = GpdTouchpad2023::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -647,6 +665,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 1024,
++                    idle_poll_rate: None,
+                 };
+                 let device = GpdTouchpad2024::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -662,6 +681,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 1024,
++                    idle_poll_rate: None,
+                 };
+                 let device = GpdMacroKeyboard::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -677,6 +697,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 1024,
++                    idle_poll_rate: None,
+                 };
+                 let device = OxpHid::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -693,6 +714,7 @@ impl HidRawDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 1024,
++                    idle_poll_rate: None,
+                 };
+                 let device = Ultimate2::new(device_info.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+diff --git a/src/input/source/iio.rs b/src/input/source/iio.rs
+index fae452f..2876710 100644
+--- a/src/input/source/iio.rs
++++ b/src/input/source/iio.rs
+@@ -99,6 +99,7 @@ impl IioDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = BmiImu::new(device_info.clone(), conf.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -114,6 +115,7 @@ impl IioDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(0),
+                     buffer_size: 2048,
++                    idle_poll_rate: None,
+                 };
+                 let device = AccelGyro3dImu::new(device_info.clone(), conf.clone())?;
+                 let source_device = SourceDriver::new_with_options(
+diff --git a/src/input/source/mod.rs b/src/input/source/mod.rs
+index 2264078..877dd5f 100644
+--- a/src/input/source/mod.rs
++++ b/src/input/source/mod.rs
+@@ -3,7 +3,10 @@ use std::{
+     env,
+     error::Error,
+     str::FromStr,
+-    sync::{Arc, Mutex, MutexGuard},
++    sync::{
++        atomic::{AtomicBool, Ordering},
++        Arc, Mutex, MutexGuard,
++    },
+     thread,
+     time::{Duration, Instant},
+ };
+@@ -48,6 +51,37 @@ pub mod tty;
+ const BUFFER_SIZE: usize = 2048;
+ /// Default poll rate (2.5ms/400Hz)
+ const POLL_RATE: Duration = Duration::from_micros(2500);
++/// Poll rate of an idle source device that allows it (16ms/62.5Hz)
++pub const IDLE_POLL_RATE: Duration = Duration::from_millis(16);
++/// Time without events or commands after which a source device is idle
++const IDLE_AFTER: Duration = Duration::from_secs(1);
++
++/// Whether idle source devices keep their full poll rate
++static LOW_LATENCY: AtomicBool = AtomicBool::new(false);
++
++/// Returns whether idle source devices keep their full poll rate.
++pub fn low_latency() -> bool {
++    LOW_LATENCY.load(Ordering::Relaxed)
++}
++
++/// Keeps idle source devices at their full poll rate, for the lowest input
++/// latency, or lets the ones that allow it poll at their idle poll rate, to
++/// save power. The first event after an idle period then waits up to the
++/// idle poll rate.
++pub fn set_low_latency(enabled: bool) {
++    LOW_LATENCY.store(enabled, Ordering::Relaxed);
++}
++
++/// Returns the time between two polls of a source device that saw its last
++/// event or command `idle` ago.
++fn poll_interval(options: &SourceDriverOptions, idle: Duration, low_latency: bool) -> Duration {
++    match options.idle_poll_rate {
++        Some(idle_poll_rate) if !low_latency && idle >= IDLE_AFTER => {
++            options.poll_rate.max(idle_poll_rate)
++        }
++        _ => options.poll_rate,
++    }
++}
+ 
+ /// Possible errors for a source device client
+ #[derive(Error, Debug)]
+@@ -216,6 +250,9 @@ pub enum EventDemand {
+ #[derive(Debug)]
+ pub struct SourceDriverOptions {
+     pub poll_rate: Duration,
++    /// Poll rate while the device is idle, unless low latency is on. Only
++    /// devices whose implementation does no timed work in its poll set it.
++    pub idle_poll_rate: Option<Duration>,
+     pub buffer_size: usize,
+ }
+ 
+@@ -223,6 +260,7 @@ impl Default for SourceDriverOptions {
+     fn default() -> Self {
+         Self {
+             poll_rate: POLL_RATE,
++            idle_poll_rate: None,
+             buffer_size: BUFFER_SIZE,
+         }
+     }
+@@ -419,6 +457,7 @@ impl<T: SourceInputDevice + SourceOutputDevice + Send + 'static> SourceDriver<T>
+                 if let Err(e) = implementation.update_event_filter(event_filter.clone()) {
+                     log::error!("Failed to set default event filter for {device_id}: {e}");
+                 };
++                let mut last_activity = Instant::now();
+                 loop {
+                     let poll_time_start = Instant::now();
+ 
+@@ -441,6 +480,9 @@ impl<T: SourceInputDevice + SourceOutputDevice + Send + 'static> SourceDriver<T>
+                         poll_span.start();
+                     }
+                     let events = implementation.poll()?;
++                    if !events.is_empty() {
++                        last_activity = Instant::now();
++                    }
+                     if let Some(ref mut context) = context {
+                         let poll_span = context.metrics_mut().get_mut("source_poll").unwrap();
+                         poll_span.finish();
+@@ -484,18 +526,24 @@ impl<T: SourceInputDevice + SourceOutputDevice + Send + 'static> SourceDriver<T>
+                     }
+ 
+                     // Receive commands/output events
+-                    if let Err(e) = SourceDriver::receive_commands(
++                    match SourceDriver::receive_commands(
+                         &mut rx,
+                         &mut implementation,
+                         &mut event_filter,
+                     ) {
+-                        log::debug!("Error receiving commands: {:?}", e);
+-                        break;
++                        Ok(0) => (),
++                        Ok(_) => last_activity = Instant::now(),
++                        Err(e) => {
++                            log::debug!("Error receiving commands: {:?}", e);
++                            break;
++                        }
+                     }
+ 
+                     let poll_time = poll_time_start.elapsed();
++                    let interval =
++                        poll_interval(&self.options, last_activity.elapsed(), low_latency());
+                     // Sleep up to the configured duration after polling timeout
+-                    if let Some(remaining) = self.options.poll_rate.checked_sub(poll_time) {
++                    if let Some(remaining) = interval.checked_sub(poll_time) {
+                         log::trace!("{:?}: Sleep time remaining: {remaining:?}", device_id);
+                         thread::sleep(remaining);
+                     } else {
+@@ -515,12 +563,12 @@ impl<T: SourceInputDevice + SourceOutputDevice + Send + 'static> SourceDriver<T>
+     }
+ 
+     /// Read commands sent to this device from the channel until it is
+-    /// empty.
++    /// empty, and return how many it read.
+     fn receive_commands(
+         rx: &mut mpsc::Receiver<SourceCommand>,
+         implementation: &mut MutexGuard<'_, T>,
+         event_filter: &mut HashSet<Capability>,
+-    ) -> Result<(), Box<dyn Error>> {
++    ) -> Result<u8, Box<dyn Error>> {
+         const MAX_COMMANDS: u8 = 64;
+         let mut commands_processed = 0;
+         loop {
+@@ -591,7 +639,7 @@ impl<T: SourceInputDevice + SourceOutputDevice + Send + 'static> SourceDriver<T>
+                     }
+                 },
+                 Err(e) => match e {
+-                    TryRecvError::Empty => return Ok(()),
++                    TryRecvError::Empty => return Ok(commands_processed),
+                     TryRecvError::Disconnected => {
+                         log::debug!("Receive channel disconnected");
+                         return Err("Receive channel disconnected".into());
+@@ -602,7 +650,7 @@ impl<T: SourceInputDevice + SourceOutputDevice + Send + 'static> SourceDriver<T>
+             // Only process MAX_COMMANDS messages at a time
+             commands_processed += 1;
+             if commands_processed >= MAX_COMMANDS {
+-                return Ok(());
++                return Ok(commands_processed);
+             }
+         }
+     }
+@@ -930,3 +978,51 @@ impl HapticPulseSeries {
+         self.finished
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use std::time::Duration;
++
++    use super::{poll_interval, SourceDriverOptions, IDLE_AFTER, IDLE_POLL_RATE, POLL_RATE};
++
++    fn idle_options() -> SourceDriverOptions {
++        SourceDriverOptions {
++            idle_poll_rate: Some(IDLE_POLL_RATE),
++            ..Default::default()
++        }
++    }
++
++    #[test]
++    fn active_devices_poll_at_the_full_rate() {
++        let busy = IDLE_AFTER - Duration::from_millis(1);
++        assert_eq!(poll_interval(&idle_options(), busy, false), POLL_RATE);
++    }
++
++    #[test]
++    fn idle_devices_slow_down_unless_low_latency_is_on() {
++        assert_eq!(
++            poll_interval(&idle_options(), IDLE_AFTER, false),
++            IDLE_POLL_RATE
++        );
++        assert_eq!(poll_interval(&idle_options(), IDLE_AFTER, true), POLL_RATE);
++    }
++
++    #[test]
++    fn devices_without_an_idle_rate_keep_their_rate() {
++        let options = SourceDriverOptions::default();
++        assert_eq!(poll_interval(&options, IDLE_AFTER * 10, false), POLL_RATE);
++    }
++
++    #[test]
++    fn the_idle_rate_never_speeds_up_a_slower_device() {
++        let options = SourceDriverOptions {
++            poll_rate: Duration::from_millis(200),
++            idle_poll_rate: Some(IDLE_POLL_RATE),
++            ..Default::default()
++        };
++        assert_eq!(
++            poll_interval(&options, IDLE_AFTER, false),
++            Duration::from_millis(200)
++        );
++    }
++}
+diff --git a/src/input/source/tty.rs b/src/input/source/tty.rs
+index cf9fd91..70c8d0b 100644
+--- a/src/input/source/tty.rs
++++ b/src/input/source/tty.rs
+@@ -98,6 +98,7 @@ impl TtyDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(TTY_TIMEOUT),
+                     buffer_size: 4096,
++                    idle_poll_rate: None,
+                 };
+                 let device = OneXFlySerial::new(device_info.clone(), OxpDriverType::OneXFly)?;
+                 let source_device = SourceDriver::new_with_options(
+@@ -113,6 +114,7 @@ impl TtyDevice {
+                 let options = SourceDriverOptions {
+                     poll_rate: Duration::from_millis(TTY_TIMEOUT),
+                     buffer_size: 4096,
++                    idle_poll_rate: None,
+                 };
+                 let device = OxpX1Serial::new(device_info.clone(), OxpDriverType::OxpX1)?;
+                 let source_device = SourceDriver::new_with_options(
+-- 
+2.56.1
+

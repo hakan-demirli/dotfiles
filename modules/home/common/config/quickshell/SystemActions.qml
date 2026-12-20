@@ -21,6 +21,8 @@ Singleton {
     property var queuedJoystickLeds: []
     property var inputProfiles: []
     property string inputProfile: ""
+    property bool lowLatencyAvailable: false
+    property bool lowLatency: false
     readonly property bool deviceAvailable: powerProfileAvailable || inputProfiles.length > 0 || boardCommands.includes("leds")
     property string refreshPolicy: "unknown"
     property int refreshRate: 0
@@ -109,6 +111,11 @@ Singleton {
     function setInputProfile(profile) {
         inputProfile = profile;
         run(["input-profile", "set", profile]);
+    }
+
+    function toggleLowLatency() {
+        lowLatency = !lowLatency;
+        run(["input-profile", "low-latency", lowLatency ? "on" : "off"]);
     }
 
     function setChargeLimit(limit) {
@@ -226,6 +233,8 @@ Singleton {
             const status = root.parseJson(text);
             root.inputProfiles = status.profiles || [];
             root.inputProfile = status.selected || "";
+            root.lowLatencyAvailable = typeof status.low_latency === "boolean";
+            root.lowLatency = status.low_latency === true;
         }
     }
 

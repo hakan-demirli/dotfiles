@@ -96,6 +96,55 @@ Item {
             }
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            visible: SystemActions.lowLatencyAvailable
+            implicitHeight: Theme.metrics.controlRowHeight
+            radius: Theme.shape.large
+            color: ShellPalette.surface
+            border.width: Theme.metrics.stroke
+            border.color: ShellPalette.indicator
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.space.medium
+                anchors.rightMargin: Theme.space.medium
+                spacing: Theme.space.medium
+
+                Text {
+                    text: "\ue9e4"
+                    color: SystemActions.lowLatency ? ShellPalette.foreground : ShellPalette.foregroundMuted
+                    font.family: Theme.font.symbols
+                    font.pixelSize: Theme.icon.medium
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+
+                    Text {
+                        text: "Low latency"
+                        color: ShellPalette.foreground
+                        font.family: Theme.font.plain
+                        font.pixelSize: Theme.font.bodyLargeSize
+                        font.weight: Theme.font.titleMediumWeight
+                    }
+
+                    Text {
+                        text: SystemActions.lowLatency ? "Full-rate input polling" : "Slower polling while idle saves power"
+                        color: ShellPalette.foregroundMuted
+                        font.family: Theme.font.plain
+                        font.pixelSize: Theme.font.bodySmallSize
+                    }
+                }
+
+                ToggleSwitch {
+                    checked: SystemActions.lowLatency
+                    onToggled: SystemActions.toggleLowLatency()
+                }
+            }
+        }
+
         SectionTitle {
             visible: SystemActions.boardCommands.includes("leds")
             text: "Joystick lights"

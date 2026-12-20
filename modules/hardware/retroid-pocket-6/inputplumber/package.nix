@@ -39,6 +39,7 @@ inputplumber.overrideAttrs (
       ./patches/0004-feat-ssc-suspend-source-devices-across-system-sleep.patch
       ./patches/0005-feat-ssc-mount-correction-from-the-environment.patch
       ./patches/0006-feat-ssc-stream-only-while-a-target-device-reads-mot.patch
+      ./patches/0007-feat-source-poll-idle-evdev-and-SSC-devices-less-oft.patch
     ];
 
     cargoDeps = rustPlatform.fetchCargoVendor {
