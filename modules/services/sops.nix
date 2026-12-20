@@ -124,21 +124,22 @@ in
         .${cfg.scope};
       useSystemdActivation = true;
 
-      secrets = {
-        "munge-key" = {
-          owner = "munge";
-          group = "munge";
-          path = "/etc/munge/munge.key";
-          mode = "0400";
+      secrets =
+        lib.optionalAttrs config.services.munge.enable {
+          "munge-key" = {
+            owner = "munge";
+            group = "munge";
+            path = "/etc/munge/munge.key";
+            mode = "0400";
+          };
+        }
+        // lib.optionalAttrs (cfg.scope == "fleet") {
+          "ssh/id_ed25519_proton" = {
+            owner = "root";
+            path = personalKeyPath;
+            mode = "0600";
+          };
         };
-      }
-      // lib.optionalAttrs (cfg.scope == "fleet") {
-        "ssh/id_ed25519_proton" = {
-          owner = "root";
-          path = personalKeyPath;
-          mode = "0600";
-        };
-      };
     };
 
     system.activationScripts.warnMissingSopsKey = lib.mkIf (cfg.scope == "fleet") (

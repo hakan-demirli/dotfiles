@@ -201,11 +201,18 @@ let
         let
           munge = config.sops.secrets."munge-key";
         in
-        builtins.hashFile "sha256" munge.sopsFile
-        == builtins.hashFile "sha256" (self + /secrets/system.yaml)
-        && munge.key == "munge-key"
-        && munge.path == "/etc/munge/munge.key"
+        !config.services.munge.enable
+        || (
+          builtins.hashFile "sha256" munge.sopsFile
+          == builtins.hashFile "sha256" (self + /secrets/system.yaml)
+          && munge.key == "munge-key"
+          && munge.path == "/etc/munge/munge.key"
+        )
       );
+    munge-key-follows-munge = everyHost (
+      _hostId: config:
+      !(config.services ? sops) || config.sops.secrets ? "munge-key" == config.services.munge.enable
+    );
     missing-system-key-fails = everyFleetSecretHost (
       _hostId: config:
       config.systemd.services.sops-install-secrets.unitConfig.AssertFileNotEmpty
@@ -246,9 +253,12 @@ let
       let
         munge = config.sops.secrets."munge-key";
       in
-      builtins.hashFile "sha256" munge.sopsFile == builtins.hashFile "sha256" (hostSecretsFile hostId)
-      && munge.key == "munge-key"
-      && munge.path == "/etc/munge/munge.key"
+      !config.services.munge.enable
+      || (
+        builtins.hashFile "sha256" munge.sopsFile == builtins.hashFile "sha256" (hostSecretsFile hostId)
+        && munge.key == "munge-key"
+        && munge.path == "/etc/munge/munge.key"
+      )
     );
     host-secrets-use-own-recipients = everyHostScopedHost (
       hostId: _config:

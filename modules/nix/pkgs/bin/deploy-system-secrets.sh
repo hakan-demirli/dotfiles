@@ -65,6 +65,10 @@ configured_host="$(
 scope="$(
   nix eval --raw "$flake#nixosConfigurations.$host.config.services.sops.scope" 2> /dev/null
 )" || die "cannot evaluate the secret scope of '$host'"
+munge="$(
+  nix eval --raw "$flake#nixosConfigurations.$host.config.services.munge.enable" \
+    --apply 'enabled: if enabled then "yes" else "no"' 2> /dev/null
+)" || die "cannot evaluate whether '$host' runs munge"
 case $scope in
   fleet | host) ;;
   *) die "unknown secret scope for '$host': $scope" ;;
@@ -173,7 +177,9 @@ log "Switching NixOS host $host"
 
 "$sudo_command" test -s /persist/system/var/lib/sops-nix/bootstrap-password.key
 "$sudo_command" test -s /persist/system/var/lib/sops-nix/bootstrap-tailscale.key
-"$sudo_command" test -s /etc/munge/munge.key
+if [[ $munge == yes ]]; then
+  "$sudo_command" test -s /etc/munge/munge.key
+fi
 if [[ $scope == fleet ]]; then
   "$sudo_command" test -s /persist/system/var/lib/sops-nix/key.txt
   "$sudo_command" test -s /root/.ssh/id_ed25519_proton
