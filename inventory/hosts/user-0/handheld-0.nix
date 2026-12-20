@@ -1,7 +1,7 @@
 {
   id = "handheld-0";
   deployment_roles = [ "handheld" ];
-  topology_roles = [ "admin-client" ];
+  topology_roles = [ "external" ];
   state = "provisioned";
   location.kind = "laptop";
 
@@ -46,6 +46,7 @@
   labels = {
     backlight = "ae94000.dsi.0";
     disk_image = "true";
+    tailscale_authority = "true";
   };
 
   monitoring = {

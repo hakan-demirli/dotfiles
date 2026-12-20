@@ -9,6 +9,7 @@
 }:
 let
   personal = (import ../../common/lib.nix).allowsPersonalData facts;
+  handheld = lib.elem "handheld" (facts.deploymentRoles or [ ]);
   inherit (inputs.self.lib) forge inventory;
   stateRemote = forge.remote "state";
 in
@@ -26,8 +27,8 @@ in
       logBranch = "hosts/${facts.id}";
     })
   ]
+  ++ lib.optional (personal && profile == "desktop" && !handheld) ./wallpaper.nix
   ++ lib.optionals (personal && profile == "desktop") [
-    ./wallpaper.nix
     (import ../../common/pkgs/nix/ntfy-listener.nix { })
     (import ../../common/pkgs/nix/forgejo_backup.nix {
       inherit (forge) owner;
