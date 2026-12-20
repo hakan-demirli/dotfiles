@@ -143,6 +143,7 @@ pkgs.runCommand "router-0-config-overlay"
       requiredTokens =
         lib.optionals (!bootstrap) [
           "__IOT_WIFI_PASSWORD__"
+          "__GUEST_WIFI_PASSWORD__"
           "__LAN_WIFI_PASSWORD__"
           "__SHELLY_PLUG_0_MAC__"
           "__SWITCH_0_MAC__"

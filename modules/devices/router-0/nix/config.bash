@@ -174,15 +174,28 @@ import pathlib
 import re
 import sys
 
-deploy = json.load(open(sys.argv[1]))["iot"]
-password = deploy["wifi_password"]
-mac = deploy["devices"]["plug_0_mac"]
-if not isinstance(password, str) or len(password) < 32 or "\n" in password:
-    raise SystemExit("IoT Wi-Fi password must be a single line with at least 32 characters")
+deploy = json.load(open(sys.argv[1]))
+
+
+def wifi_password(section):
+    password = deploy.get(section, {}).get("wifi_password")
+    if (
+        not isinstance(password, str)
+        or not re.fullmatch(r"[\x20-\x7e]{32,63}", password)
+        or "\x27" in password
+    ):
+        raise SystemExit(
+            f"{section}.wifi_password must be 32 to 63 printable ASCII characters without a single quote"
+        )
+    return password
+
+
+mac = deploy["iot"]["devices"]["plug_0_mac"]
 if not isinstance(mac, str) or not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", mac):
     raise SystemExit("plug_0_mac must be a MAC address")
 for filename, token, value in (
-    (sys.argv[2], "__IOT_WIFI_PASSWORD__", password),
+    (sys.argv[2], "__IOT_WIFI_PASSWORD__", wifi_password("iot")),
+    (sys.argv[2], "__GUEST_WIFI_PASSWORD__", wifi_password("guest")),
     (sys.argv[3], "__SHELLY_PLUG_0_MAC__", mac),
 ):
     target = pathlib.Path(filename)
@@ -248,7 +261,7 @@ target.write_text(text)
   } >> "$secret_material"
 fi
 
-for token in __IOT_WIFI_PASSWORD__ __LAN_WIFI_PASSWORD__ __SHELLY_PLUG_0_MAC__ __SWITCH_0_MAC__ __ROUTED_HOST_MAC_; do
+for token in __IOT_WIFI_PASSWORD__ __GUEST_WIFI_PASSWORD__ __LAN_WIFI_PASSWORD__ __SHELLY_PLUG_0_MAC__ __SWITCH_0_MAC__ __ROUTED_HOST_MAC_; do
   if grep -rlF "$token" "$stage/root" > /dev/null 2>&1; then
     die "unresolved $token token remains in the staged tree"
   fi

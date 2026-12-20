@@ -23,6 +23,13 @@ config zone
 	option forward 'REJECT'
 
 config zone
+	option name 'guest'
+	list network 'guest'
+	option input 'REJECT'
+	option output 'ACCEPT'
+	option forward 'REJECT'
+
+config zone
 	option name 'wan'
 	list network 'usbwan'
 	list network 'wwan'
@@ -41,6 +48,10 @@ config zone
 
 config forwarding
 	option src 'lan'
+	option dest 'wan'
+
+config forwarding
+	option src 'guest'
 	option dest 'wan'
 
 config rule
@@ -64,6 +75,22 @@ config rule
 	option src 'iot'
 	option proto 'udp'
 	option dest_port '123'
+	option target 'ACCEPT'
+
+config rule
+	option name 'Allow-Guest-DHCP'
+	option src 'guest'
+	option proto 'udp'
+	option src_port '68'
+	option dest_port '67'
+	option family 'ipv4'
+	option target 'ACCEPT'
+
+config rule
+	option name 'Allow-Guest-DNS'
+	option src 'guest'
+	option proto 'tcp udp'
+	option dest_port '53'
 	option target 'ACCEPT'
 
 config rule
