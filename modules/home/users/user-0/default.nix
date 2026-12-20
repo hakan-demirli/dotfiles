@@ -95,6 +95,16 @@ in
       ".local/state/opencode" = "persistent";
       ".local/state/pi" = "persistent";
       ".local/state/wireplumber" = "persistent";
+    }
+    // lib.optionalAttrs handheld {
+      ".config/ARMSX2" = "persistent";
+      ".config/Moonlight Game Streaming Project" = "persistent";
+      ".config/Vita3K" = "persistent";
+      ".config/eden" = "persistent";
+      ".local/share/Vita3K" = "persistent";
+      ".local/share/eden" = "persistent";
+      ".local/share/umu" = "persistent";
+      Games = "persistent";
     };
   };
 }
