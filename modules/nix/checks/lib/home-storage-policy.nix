@@ -11,12 +11,12 @@ let
     headless = self.homeConfigurations."emre@server-dev-1";
     vps-oracle-0 = self.homeConfigurations."user-0@vps-oracle-0";
   };
-  profiles = [
-    homes.desktop
-    homes.desktop-nvidia
-    homes.headless
-    homes.vps-oracle-0
-  ];
+  profileHosts = {
+    laptop-1 = homes.desktop;
+    laptop-0 = homes.desktop-nvidia;
+    server-dev-1 = homes.headless;
+    inherit (homes) vps-oracle-0;
+  };
   expectedPaths = {
     ".cache" = "persistent";
     ".config/mozilla" = "persistent";
@@ -37,6 +37,19 @@ let
     Downloads = "persistent";
     Videos = "persistent";
   };
+  # Sunshine hosts also keep their streaming identity and paired clients.
+  expectedPathsOf =
+    id:
+    expectedPaths
+    //
+      lib.optionalAttrs
+        (lib.elem (self.lib.inventory.hosts.${id}.labels.sunshine or "false") [
+          "true"
+          "headless"
+        ])
+        {
+          ".config/sunshine" = "persistent";
+        };
   actual = homes.desktop.config;
   publication = actual.home.activation.publishHomeStorageGeneration;
   storageEntries = [
@@ -76,11 +89,15 @@ let
     real-identity = actual.home.username == "emre" && actual.home.homeDirectory == "/home/emre";
     real-policy-enabled = actual.homeStorage.enable;
     real-policy-is-temporary-by-default = actual.homeStorage.default == "temporary";
-    real-persistent-paths = actual.homeStorage.paths == expectedPaths;
+    real-persistent-paths = actual.homeStorage.paths == expectedPathsOf "laptop-1";
     policy-is-profile-independent = lib.all (
-      home:
-      home.config.homeStorage.default == "temporary" && home.config.homeStorage.paths == expectedPaths
-    ) profiles;
+      id:
+      let
+        home = profileHosts.${id};
+      in
+      home.config.homeStorage.default == "temporary"
+      && home.config.homeStorage.paths == expectedPathsOf id
+    ) (lib.attrNames profileHosts);
     storage-is-checked-before-writes-and-applied-before-links = lib.all activationOrder (
       lib.attrValues self.homeConfigurations
     );

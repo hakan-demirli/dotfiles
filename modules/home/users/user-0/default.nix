@@ -10,6 +10,10 @@
 let
   personal = (import ../../common/lib.nix).allowsPersonalData facts;
   handheld = lib.elem "handheld" (facts.deploymentRoles or [ ]);
+  sunshine = lib.elem (facts.labels.sunshine or "false") [
+    "true"
+    "headless"
+  ];
   inherit (inputs.self.lib) forge inventory;
   stateRemote = forge.remote "state";
 in
@@ -105,6 +109,10 @@ in
       ".local/share/eden" = "persistent";
       ".local/share/umu" = "persistent";
       Games = "persistent";
+    }
+    // lib.optionalAttrs sunshine {
+      # The identity of the Sunshine host and its paired Moonlight clients.
+      ".config/sunshine" = "persistent";
     };
   };
 }
