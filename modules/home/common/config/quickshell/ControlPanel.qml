@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Bluetooth
+import Quickshell.Wayland
 import Quickshell.Services.Pipewire
 
 Item {
@@ -36,6 +37,17 @@ Item {
             title: "Control center"
             onClose: root.requestClose()
             actions: [
+                HeaderButton {
+                    readonly property var app: ToplevelManager.activeToplevel
+
+                    visible: app !== null
+                    icon: "\ue879"
+                    tooltip: app ? `Close ${app.title || app.appId}` : ""
+                    onActivated: {
+                        app.close();
+                        root.requestClose();
+                    }
+                },
                 HeaderButton {
                     icon: NotificationService.doNotDisturb ? "\ue644" : "\ue7f4"
                     badge: NotificationService.unseen > 0 ? String(NotificationService.unseen) : ""
