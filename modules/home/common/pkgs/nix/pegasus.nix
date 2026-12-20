@@ -56,6 +56,21 @@ in
 {
   home.packages = [ pkgs.pegasus-frontend ];
 
+  # The launcher is the home screen of the handheld, so it comes back when it exits.
+  systemd.user.services.pegasus = {
+    Unit = {
+      Description = "Pegasus game launcher";
+      PartOf = [ "graphical-session.target" ];
+      After = [ "graphical-session.target" ];
+    };
+    Service = {
+      Type = "exec";
+      ExecStart = lib.getExe pkgs.pegasus-frontend;
+      Restart = "always";
+      RestartSec = "1";
+    };
+  };
+
   xdg.configFile = {
     "pegasus-frontend/metafiles/games.metadata.pegasus.txt".text =
       metafile "${config.home.homeDirectory}/Desktop/Games";

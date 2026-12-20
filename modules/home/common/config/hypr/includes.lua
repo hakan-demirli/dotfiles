@@ -6,6 +6,7 @@ editor = "hx"
 locker = "loginctl lock-session"
 idleDaemon = "hypridle"
 sessionApps = { "firefox", "kitty tmux_home.sh" }
+sessionServices = { "quickshell.service" }
 shellScale = 1
 
 hl.on("hyprland.start", function()
@@ -26,7 +27,8 @@ hl.on("hyprland.start", function()
     "dbus-update-activation-environment --systemd --all"
       .. " && systemctl --user set-environment QUICKSHELL_SCALE="
       .. shellScale
-      .. " && systemctl --user start quickshell.service"
+      .. " && systemctl --user start "
+      .. table.concat(sessionServices, " ")
   )
   hl.exec_cmd("systemctl --user import-environment QT_QPA_PLATFORMTHEME")
   hl.exec_cmd("systemctl --user import-environment PATH && systemctl --user restart xdg-desktop-portal.service")

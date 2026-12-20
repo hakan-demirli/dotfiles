@@ -9,6 +9,7 @@ hl.monitor({
 shellScale = 4 / 3
 idleDaemon = "hypridle --config ~/.config/hypr/hypridle-no-lock.conf"
 sessionApps = {}
+sessionServices = { "quickshell.service", "pegasus.service" }
 
 hl.config({
   input = {
@@ -21,10 +22,6 @@ hl.config({
     enable_anr_dialog = false,
   },
 })
-
-hl.on("hyprland.start", function()
-  hl.exec_cmd("pegasus-fe")
-end)
 
 hl.bind("Pause", hl.dsp.exec_cmd("game_pause.py toggle"))
 hl.bind("XF86Launch1", hl.dsp.exec_cmd("qs ipc --any-display call shell navigate control"))
