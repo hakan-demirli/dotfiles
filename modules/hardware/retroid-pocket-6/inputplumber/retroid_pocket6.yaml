@@ -40,34 +40,16 @@ mapping:
     target_event:
       gamepad:
         button: DPadRight
-  - name: Quick Panel
-    mapping_type:
-      evdev: chord
+  # The compositor tells a tap of Home (control center) from a hold (Guide).
+  - name: Home Button
     source_events:
       - evdev:
           event_type: KEY
           event_code: BTN_MODE
-          value_type: button
-      - evdev:
-          event_type: KEY
-          event_code: BTN_BACK
           value_type: button
     target_event:
       keyboard: KeyProg1
-  - name: Home Button
-    mapping_type:
-      evdev: delayed_chord
-    source_events:
-      - evdev:
-          event_type: KEY
-          event_code: BTN_MODE
-          value_type: button
-    target_event:
-      gamepad:
-        button: Guide
   - name: Back Button
-    mapping_type:
-      evdev: delayed_chord
     source_events:
       - evdev:
           event_type: KEY

@@ -29,5 +29,23 @@ hl.config({
 hl.window_rule({ name = "fullscreen", match = { class = ".*" }, fullscreen = true })
 
 hl.bind("Pause", hl.dsp.exec_cmd("game_pause.py toggle"))
-hl.bind("XF86Launch1", hl.dsp.exec_cmd("qs ipc --any-display call shell navigate control"))
+-- The Home button opens the control center when tapped, and presses the
+-- Guide button of the game when held.
+local homeHeld = false
+local homeHold = hl.timer(function()
+  homeHeld = true
+  hl.exec_cmd("input-profile guide")
+end, { timeout = 500, type = "oneshot" })
+homeHold:set_enabled(false)
+
+hl.bind("XF86Launch1", function()
+  homeHeld = false
+  homeHold:set_enabled(true)
+end)
+hl.bind("XF86Launch1", function()
+  homeHold:set_enabled(false)
+  if not homeHeld then
+    hl.exec_cmd("qs ipc --any-display call shell navigate control")
+  end
+end, { release = true })
 hl.bind(mainMod .. " + SHIFT + K", hl.dsp.exec_cmd("qs ipc --any-display call osk toggle"))
