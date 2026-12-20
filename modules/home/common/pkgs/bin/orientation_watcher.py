@@ -216,7 +216,7 @@ def sensor_command() -> list[str] | None:
     if not mon:
         return None
     stdbuf = shutil.which("stdbuf")
-    return [stdbuf, "-oL", mon] if stdbuf else [mon]
+    return [stdbuf, "-oL", mon, "--accel"] if stdbuf else [mon, "--accel"]
 
 
 def run() -> int:

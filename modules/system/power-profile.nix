@@ -32,6 +32,16 @@ let
     text = builtins.readFile cfg.backend;
   };
 
+  forgetProfile = mkRootScript {
+    name = "power-profile-forget";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      if [[ -e /run/power-profile/state ]]; then
+        printf 'unknown\n' > /run/power-profile/state
+      fi
+    '';
+  };
+
   powerProfile = mkRootScript {
     name = "power-profile";
     runtimeInputs = [
@@ -98,5 +108,9 @@ in
     ];
 
     systemd.tmpfiles.rules = [ "d /run/power-profile 0755 root root -" ];
+
+    services.udev.extraRules = lib.mkIf config.services.tlp.enable ''
+      SUBSYSTEM=="power_supply", ATTR{type}=="Mains", ACTION=="change", RUN+="${lib.getExe forgetProfile}"
+    '';
   };
 }

@@ -215,6 +215,23 @@ set_hwp() {
   fi
 }
 
+set_max_freq() {
+  local khz=$1 policy max limit fail=0 n=0
+  for policy in /sys/devices/system/cpu/cpufreq/policy*; do
+    [ -d "$policy" ] || continue
+    n=$((n + 1))
+    max=$(cat "$policy/cpuinfo_max_freq" 2> /dev/null) || {
+      fail=$((fail + 1))
+      continue
+    }
+    limit=$max
+    [ "$khz" = max ] || [ "$khz" -ge "$max" ] || limit=$khz
+    printf '%s\n' "$limit" > "$policy/scaling_max_freq" 2> /dev/null || fail=$((fail + 1))
+  done
+  echo "scaling_max_freq=$khz ($n): $([ "$fail" -eq 0 ] && echo ok || echo "FAIL on $fail")"
+  [ "$fail" -eq 0 ]
+}
+
 read_w() { awk '{printf "%d", $1/1000000}' "$1" 2> /dev/null || echo "?"; }
 
 read_fan_rpm() {
@@ -270,23 +287,23 @@ cmd_status() {
 }
 
 apply() {
-  local mode=$1 pl1=$2 pl2=$3 gov=$4 epp=$5 profile=$6 afan=$7 hwp_max=$8 fail=0
+  local mode=$1 pl1=$2 pl2=$3 gov=$4 epp=$5 profile=$6 afan=$7 max_khz=$8 fail=0
   check_firmware || return $?
-  echo "==> $mode: PL=${pl1}/${pl2}W gov=$gov EPP=$epp profile=$profile AFAN=0x$afan HWP=0x$hwp_max"
+  echo "==> $mode: PL=${pl1}/${pl2}W gov=$gov EPP=$epp profile=$profile AFAN=0x$afan max=${max_khz}kHz"
   set_rapl "$pl1" "$pl2" || fail=1
   set_governor "$gov" || fail=1
+  set_max_freq "$max_khz" || fail=1
   set_epp "$epp" || fail=1
   set_platform_profile "$profile" || fail=1
   set_afan "$afan" || fail=1
-  set_hwp "$hwp_max" || fail=1
   return "$fail"
 }
 
 cmd_apply() {
   case "${1:-}" in
-    turbo) apply turbo 37 95 performance performance performance 00 37 ;;
-    balanced) apply balanced 28 55 performance performance balanced 44 1a ;;
-    silent) apply silent 15 25 powersave power cool 88 13 ;;
+    turbo) apply turbo 37 95 performance performance performance 00 max ;;
+    balanced) apply balanced 28 55 powersave balance_performance balanced 44 2600000 ;;
+    silent) apply silent 15 25 powersave power cool 88 1900000 ;;
     *)
       echo "unknown mode: ${1:-}" >&2
       return 2
@@ -461,9 +478,11 @@ Needs board 8CDE, BIOS "W75 Ver. 01.05.00" 04/13/2026 and EC 48.52 (hp-bioscfg 3
 The EC map, dsdt.aml and the ISH firmware come from it. apply, afan, probe and monitor
 refuse other firmware. To check a new BIOS: HP_POWER_FIRMWARE_ALLOW_ANY=1.
 
-  turbo                   PL=37/95W perf perf perf  AFAN=0x00 HWP=0x37 (~5.5GHz)
-  balanced                PL=28/55W perf perf bal   AFAN=0x44 HWP=0x1a (~2.6GHz)
-  silent                  PL=15/25W save power cool AFAN=0x88 HWP=0x13 (~1.9GHz)
+  turbo                   PL=37/95W perf perf perf  AFAN=0x00 max=cpuinfo_max_freq
+  balanced                PL=28/55W save bal_perf bal AFAN=0x44 max=2.6GHz
+  silent                  PL=15/25W save power cool AFAN=0x88 max=1.9GHz
+  The governor, EPP and max frequency go through intel_pstate, which keeps
+  the HWP request of each core consistent.
   afan [hex] [sudo]       read or write EC byte 0x2D
   hwp  [hex] [sudo]       read or write MSR 0x774 max_perf. valid: 01 13 1a 26 30 37
   probe      [sudo]       sweep AFAN 0x88->0x00 showing fan RPM + temps

@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
   ishFirmwareZip = pkgs.fetchurl {
     url = "https://github.com/user-attachments/files/27080938/ish.zip";
@@ -47,6 +47,8 @@ in
   };
 
   environment.systemPackages = [ pkgs.msr-tools ];
+
+  services.tlp.settings.PLATFORM_PROFILE_ON_BAT = lib.mkForce "quiet";
 
   hardware = {
     powerProfile = {
