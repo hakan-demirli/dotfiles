@@ -1,0 +1,83 @@
+From e086fd87725650f80c661241a63ea8ea43e323c8 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Sun, 20 Dec 2026 20:29:52 +0000
+Subject: [PATCH] media: qcom: iris: Print the firmware failure reason on a
+ system error
+
+On a system error the firmware writes the reason into the SFR buffer,
+for example the faulting address or the NoC error log. The driver does
+not show it, so the kernel log only has the type of the error.
+
+Print the SFR text with the system error, as the downstream driver does.
+---
+ .../media/platform/qcom/iris/iris_hfi_gen1_response.c  |  4 +++-
+ .../media/platform/qcom/iris/iris_hfi_gen2_response.c  |  1 +
+ drivers/media/platform/qcom/iris/iris_hfi_queue.c      | 10 ++++++++++
+ drivers/media/platform/qcom/iris/iris_hfi_queue.h      |  1 +
+ 4 files changed, 15 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c b/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c
+index ffa98139f..3130632f7 100644
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen1_response.c
+@@ -220,10 +220,12 @@ iris_hfi_gen1_sys_event_notify(struct iris_core *core, void *packet)
+ 	struct hfi_msg_event_notify_pkt *pkt = packet;
+ 	struct iris_inst *instance;
+ 
+-	if (pkt->event_id == HFI_EVENT_SYS_ERROR)
++	if (pkt->event_id == HFI_EVENT_SYS_ERROR) {
+ 		dev_err(core->dev, "sys error (type: %x, session id:%x, data1:%x, data2:%x)\n",
+ 			pkt->event_id, pkt->shdr.session_id, pkt->event_data1,
+ 			pkt->event_data2);
++		iris_hfi_queue_print_sfr(core);
++	}
+ 
+ 	core->state = IRIS_CORE_ERROR;
+ 
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen2_response.c b/drivers/media/platform/qcom/iris/iris_hfi_gen2_response.c
+index f0782c4b1..fe0a2dad4 100644
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen2_response.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen2_response.c
+@@ -279,6 +279,7 @@ static int iris_hfi_gen2_handle_system_error(struct iris_core *core,
+ 
+ 	if (pkt)
+ 		dev_err(core->dev, "received system error of type %#x\n", pkt->type);
++	iris_hfi_queue_print_sfr(core);
+ 
+ 	core->state = IRIS_CORE_ERROR;
+ 
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_queue.c b/drivers/media/platform/qcom/iris/iris_hfi_queue.c
+index bf6db23b5..15e92be85 100644
+--- a/drivers/media/platform/qcom/iris/iris_hfi_queue.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_queue.c
+@@ -289,6 +289,16 @@ int iris_hfi_queues_init(struct iris_core *core)
+ 	return 0;
+ }
+ 
++void iris_hfi_queue_print_sfr(struct iris_core *core)
++{
++	if (!core->sfr_vaddr)
++		return;
++
++	/* The firmware writes the reason after the size word of the buffer. */
++	dev_err(core->dev, "firmware failure reason: %.*s\n", (int)(SFR_SIZE - sizeof(u32)),
++		(const char *)core->sfr_vaddr + sizeof(u32));
++}
++
+ void iris_hfi_queues_deinit(struct iris_core *core)
+ {
+ 	u32 queue_size;
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_queue.h b/drivers/media/platform/qcom/iris/iris_hfi_queue.h
+index 2174fc5ce..48da44756 100644
+--- a/drivers/media/platform/qcom/iris/iris_hfi_queue.h
++++ b/drivers/media/platform/qcom/iris/iris_hfi_queue.h
+@@ -178,5 +178,6 @@ int iris_hfi_queue_cmd_write_locked(struct iris_core *core, void *pkt, u32 pkt_s
+ int iris_hfi_queue_cmd_write(struct iris_core *core, void *pkt, u32 pkt_size);
+ int iris_hfi_queue_msg_read(struct iris_core *core, void *pkt);
+ int iris_hfi_queue_dbg_read(struct iris_core *core, void *pkt);
++void iris_hfi_queue_print_sfr(struct iris_core *core);
+ 
+ #endif
+-- 
+2.56.1
+

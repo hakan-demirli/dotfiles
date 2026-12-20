@@ -1,0 +1,41 @@
+From 5420700ea384f8e61f7eed74e9465d793a4567de Mon Sep 17 00:00:00 2001
+From: Vishnu Reddy <busanna.reddy@oss.qualcomm.com>
+Date: Thu, 3 Dec 2026 06:59:05 +0000
+Subject: [PATCH] Revert "media: qcom: iris: use disable_irq() during
+ power-off"
+
+iris_vpu_power_off() is always called with core->lock held. Its callers
+are core init, core deinit and the runtime PM suspend and resume
+callbacks, and each of them takes core->lock before calling it.
+
+The threaded IRQ handler also requires core->lock to proceed. If the
+handler is woken and queued around the same time power-off is entered,
+it cannot acquire core->lock because it is held by the power-off caller.
+disable_irq() waits for the handler to complete, resulting in a
+deadlock.
+
+Fixes: b9c2215bdedc9c ("media: qcom: iris: use disable_irq() during power-off")
+Cc: stable@vger.kernel.org
+Reviewed-by: Vikash Garodia <vikash.garodia@oss.qualcomm.com>
+Tested-by: Wangao Wang <wangao.wang@oss.qualcomm.com>
+Signed-off-by: Vishnu Reddy <busanna.reddy@oss.qualcomm.com>
+---
+ drivers/media/platform/qcom/iris/iris_vpu_common.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/iris/iris_vpu_common.c b/drivers/media/platform/qcom/iris/iris_vpu_common.c
+index 243bd8453..1e183fc4e 100644
+--- a/drivers/media/platform/qcom/iris/iris_vpu_common.c
++++ b/drivers/media/platform/qcom/iris/iris_vpu_common.c
+@@ -240,7 +240,7 @@ void iris_vpu_power_off(struct iris_core *core)
+ 	iris_unset_icc_bw(core);
+ 
+ 	if (!iris_vpu_watchdog(core, core->intr_status))
+-		disable_irq(core->irq);
++		disable_irq_nosync(core->irq);
+ }
+ 
+ int iris_vpu_power_on_controller(struct iris_core *core)
+-- 
+2.56.1
+
