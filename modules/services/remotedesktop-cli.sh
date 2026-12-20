@@ -3,6 +3,8 @@ set -euo pipefail
 
 SUNSHINE_USER_UNIT="sunshine"
 HEADLESS_SYSTEM_UNIT="remotedesktop"
+SUNSHINE_PORT="${SUNSHINE_PORT:-47989}"
+SUNSHINE_API="${SUNSHINE_API:-https://localhost:47990/api}"
 SYSTEMCTL="${SYSTEMCTL:-/run/current-system/sw/bin/systemctl}"
 SUDO="${SUDO:-/run/wrappers/bin/sudo}"
 
@@ -42,9 +44,23 @@ status() {
   fi
 }
 
+# Waits until Sunshine accepts Moonlight connections.
+wait_ready() {
+  local _
+  for _ in $(seq 1 60); do
+    if (exec 3<> "/dev/tcp/127.0.0.1/$SUNSHINE_PORT") 2> /dev/null; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "Sunshine did not start listening on port $SUNSHINE_PORT." >&2
+  return 1
+}
+
 start() {
   if headless_active || sunshine_active; then
     echo "Remote desktop is already running."
+    wait_ready
     status
     return 0
   fi
@@ -54,7 +70,7 @@ start() {
     || "$SYSTEMCTL" --user is-active --quiet graphical-session.target 2> /dev/null; then
     echo "Graphical session detected. Starting Sunshine for current display..."
     "$SYSTEMCTL" --user start "$SUNSHINE_USER_UNIT"
-    sleep 1
+    wait_ready
     status
     return 0
   fi
@@ -62,7 +78,7 @@ start() {
   if "$SUDO" -n "$SYSTEMCTL" cat "$HEADLESS_SYSTEM_UNIT" &> /dev/null; then
     echo "No graphical session. Starting headless Hyprland + Sunshine..."
     "$SUDO" -n "$SYSTEMCTL" start "$HEADLESS_SYSTEM_UNIT"
-    sleep 3
+    wait_ready
     status
     return 0
   fi
@@ -94,12 +110,43 @@ stop() {
   fi
 }
 
+# Accepts the pairing request of the Moonlight client that connected over SSH
+# with PIN. The Sunshine web credentials are the account name, as provisioned.
+pair() {
+  local pin=$1 name=$2 client=${SSH_CONNECTION%% *} auth id _
+  auth="$(id -un):$(id -un)"
+  if [[ -z $client ]]; then
+    echo "pair must run over SSH from the Moonlight client." >&2
+    return 2
+  fi
+  for _ in $(seq 1 30); do
+    id=$(curl -fsSk -u "$auth" "$SUNSHINE_API/pin" \
+      | jq -r --arg client "$client" 'first(.pairings[] | select(.address == $client) | .id) // empty')
+    [[ -n $id ]] && break
+    sleep 1
+  done
+  if [[ -z $id ]]; then
+    echo "No pairing request from $client." >&2
+    return 1
+  fi
+  curl -fsSk -u "$auth" -H 'Content-Type: application/json' -X POST "$SUNSHINE_API/pin" \
+    -d "$(jq -cn --arg id "$id" --arg pin "$pin" --arg name "$name" '{pairing_id: $id, pin: $pin, name: $name}')" \
+    | jq -e '.status == true' > /dev/null
+}
+
 case "${1:-status}" in
   start) start ;;
   stop) stop ;;
   status) status ;;
+  pair)
+    if (($# != 3)); then
+      echo "Usage: ${0##*/} pair PIN NAME" >&2
+      exit 2
+    fi
+    pair "$2" "$3"
+    ;;
   *)
-    echo "Usage: ${0##*/} [start|stop|status]" >&2
+    echo "Usage: ${0##*/} [start|stop|status|pair PIN NAME]" >&2
     exit 2
     ;;
 esac

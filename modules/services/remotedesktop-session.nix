@@ -120,7 +120,9 @@ let
     name = "rd.sh";
     runtimeInputs = with pkgs; [
       coreutils
+      curl
       gawk
+      jq
       tailscale
     ];
     text = builtins.readFile ./remotedesktop-cli.sh;
@@ -139,6 +141,7 @@ in
         (mkRdCommand "rd-start.sh" "start")
         (mkRdCommand "rd-stop.sh" "stop")
         (mkRdCommand "rd-status.sh" "status")
+        (mkRdCommand "rd-pair.sh" "pair")
       ];
     })
 
