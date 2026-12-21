@@ -25,6 +25,7 @@
     "infra:services/tailscale"
     "self:services/sops"
     "self:services/input-profiles"
+    "self:services/transmission"
     "infra:system/x86-emulation"
     "self:system/proton"
     "self:deployment-roles/handheld"

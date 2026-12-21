@@ -18,6 +18,7 @@
     "infra:services/bees"
     "infra:services/slurm"
     "infra:services/buildbarn"
+    "self:services/transmission"
     "self:services/sops"
     "infra:services/nix-farm"
     "self:services/nix-farm"

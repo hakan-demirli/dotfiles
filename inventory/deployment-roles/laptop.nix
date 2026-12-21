@@ -33,6 +33,7 @@
     "infra:services/yubikey"
     "self:services/sops"
     "infra:services/apptainer"
+    "self:services/transmission"
     "self:deployment-roles/laptop"
   ];
 }

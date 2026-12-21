@@ -21,7 +21,7 @@
     "infra:services/buildbarn"
     "self:services/homepage"
     "infra:services/jellyfin"
-    "infra:services/transmission"
+    "self:services/transmission"
     "infra:services/fail2ban"
     "infra:services/forgejo"
     "infra:services/forgejo-merge-queue"

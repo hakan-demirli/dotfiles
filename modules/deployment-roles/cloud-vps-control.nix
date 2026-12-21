@@ -89,11 +89,7 @@ in
     slurm-cluster.enable = true;
     cluster-slurm-metrics.enable = true;
 
-    transmission-cluster = {
-      inherit downloadDir incompleteDir;
-      openPeerPorts = false;
-      rpcWhitelist = "127.0.0.1,::1,100.64.*.*";
-    };
+    transmission-cluster = { inherit downloadDir incompleteDir; };
 
     homepage = {
       hosts = lib.mkMerge [
@@ -106,10 +102,6 @@ in
             {
               name = "Jellyfin";
               url = "${tailnetUrl}:8096";
-            }
-            {
-              name = "Transmission";
-              url = "${tailnetUrl}:9091/transmission/web/";
             }
             {
               name = "Grafana";
@@ -164,6 +156,12 @@ in
           {
             name = "OpenCode";
             url = "${inputs.self.lib.opencode.url id}/";
+          }
+        ]))
+        (lib.genAttrs inputs.self.lib.transmission.hosts (id: [
+          {
+            name = "Transmission";
+            url = inputs.self.lib.transmission.url id;
           }
         ]))
       ];

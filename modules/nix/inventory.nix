@@ -120,6 +120,20 @@ let
       hosts = lib.filter (id: allowsPersonalData inventory.hosts.${id}) service.hosts;
       url = id: "http://${tailnet.fqdn id}:${toString service.port}";
     };
+
+  transmission = rec {
+    # infra:services/transmission serves its web interface on this port.
+    port = 9091;
+    # Only hosts that may hold personal data run it.
+    hosts = lib.filter (
+      id:
+      allowsPersonalData inventory.hosts.${id}
+      && lib.any (
+        role: lib.elem "self:services/transmission" inventory.deploymentRoles.${role}.modules
+      ) inventory.hostDeploymentRoles.${id}
+    ) inventory.deployableHosts;
+    url = id: "http://${tailnet.fqdn id}:${toString port}/transmission/web/";
+  };
 in
 {
   flake = {
@@ -133,6 +147,7 @@ in
         kexecRootKeys
         forge
         opencode
+        transmission
         tailnet
         tailnetZone
         deployPlanUrl
