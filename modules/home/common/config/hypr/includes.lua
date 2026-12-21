@@ -12,21 +12,22 @@ shellScale = 1
 shellConsole = false
 
 hl.on("hyprland.start", function()
-  -- The layout is for a keyboard, which a console does not have. The keys
-  -- that its gamepad sends keep their meaning.
+  -- A console has no keyboard, no bar, no tray and no wallpaper. Its shell
+  -- connects to networks and devices without the applets, and none of its
+  -- actions asks for a password. The keys that its gamepad sends keep their
+  -- meaning.
   if not shellConsole then
     hl.exec_cmd("xremap ~/.config/xremap/config.yml")
+    hl.exec_cmd("tailscale-systray")
+    hl.exec_cmd("nm-applet --indicator")
+    hl.exec_cmd("blueman-applet")
+    hl.exec_cmd("awww-daemon")
+    hl.exec_cmd("gtk-applet-script-menu")
+    hl.exec_cmd("battery_status.py collect")
+    hl.exec_cmd("systemctl start --user polkit-gnome-authentication-agent-1")
   end
-  hl.exec_cmd("tailscale-systray")
   hl.exec_cmd("swayosd-server")
-  hl.exec_cmd("nm-applet --indicator")
-  hl.exec_cmd("blueman-applet")
-  hl.exec_cmd("awww-daemon")
-  hl.exec_cmd("gtk-applet-script-menu")
   hl.exec_cmd("sh -c 'mkdir -p ~/.local/state && exec auto_refresh >>~/.local/state/auto_refresh.log 2>&1'")
-  hl.exec_cmd("battery_status.py collect")
-
-  hl.exec_cmd("systemctl start --user polkit-gnome-authentication-agent-1")
   hl.exec_cmd(idleDaemon .. " &")
 
   hl.exec_cmd(
