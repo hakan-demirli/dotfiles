@@ -182,6 +182,8 @@ let
             games = "${home}/Desktop/Games";
             shell = lib.getExe pkgs.bash;
             stream = lib.getExe streamGame;
+            # Steam answers with the details of the app that has this id.
+            steam = "https://store.steampowered.com/api/appdetails?appids={id}";
             systems = map (system: system // { directory = "${home}/Games/${system.id}"; }) systems;
             inherit programs;
             hosts = streamingHosts;

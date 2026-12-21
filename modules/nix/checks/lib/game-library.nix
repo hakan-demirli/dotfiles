@@ -8,6 +8,7 @@ let
       library = "@root@/data/game-library/library.json";
       games = "@root@/games";
       inherit shell stream;
+      steam = "file://@root@/steam/{id}.json";
       systems = [
         {
           id = "switch";
@@ -172,6 +173,30 @@ pkgs.runCommand "game-library"
       --slurpfile previous "$TMPDIR/previous.json"
     expect 'titles("off-0") == ["Desktop", "Doom"]'
     expect 'titles("dark-0") == []'
+
+    # The cover of a game comes from the Steam app with the given id, and replaces the cover that the game has.
+    steam="$TMPDIR/steam"
+    mkdir -p "$steam"
+    printf 'the picture of the app' > "$steam/header.jpg"
+    jq -n --arg picture "file://$steam/header.jpg?t=1" \
+      '{"7": {success: true, data: {name: "Tux Racer", header_image: $picture}}}' > "$steam/7.json"
+    printf '%s\n' '{"8": {"success": false}}' > "$steam/8.json"
+    touch "$games/Tux Racer/cover.png"
+    expect 'column("games").items | map(.art) == [null, null, null]'
+
+    python3 ${gameLibrary} art "Tux Racer" 7
+    test "$(cat "$games/Tux Racer/cover.jpg")" = 'the picture of the app'
+    test ! -e "$games/Tux Racer/cover.png"
+    expect 'column("games").items | map(.art) == [null, "\($ENV.root)/games/Tux Racer/cover.jpg", null]'
+
+    python3 ${gameLibrary} art "Zelda" 7
+    expect 'column("switch").items | map(.art) == [null, "\($ENV.root)/roms/switch/Zelda.jpg"]'
+
+    # A game that is not on this device, an app that Steam does not have and a title in place of the id get no cover.
+    if python3 ${gameLibrary} art "Doom" 7; then exit 1; fi
+    if python3 ${gameLibrary} art "pong" 8; then exit 1; fi
+    if python3 ${gameLibrary} art "pong" "Tux Racer"; then exit 1; fi
+    test ! -e "$games/pong/cover.jpg"
 
     touch "$out"
   ''

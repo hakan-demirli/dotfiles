@@ -5,9 +5,11 @@ import asyncio
 import json
 import os
 import sys
+import urllib.request
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import urlsplit
 
 PROGRAM = "game-library"
 DESKTOP = "Desktop"
@@ -17,6 +19,7 @@ STREAM_WINDOW = " - Moonlight$"
 ART_EXTENSIONS = ("png", "jpg", "jpeg", "webp")
 CONNECT_TIMEOUT_SECONDS = 4
 QUERY_TIMEOUT_SECONDS = 10
+FETCH_TIMEOUT_SECONDS = 20
 
 
 class LibraryError(RuntimeError):
@@ -46,11 +49,26 @@ class Host:
 
 
 @dataclass(frozen=True)
+class Cover:
+    # The place of the cover of a game: a picture with this name in this directory.
+    directory: Path
+    name: str
+
+
+@dataclass(frozen=True)
+class Picture:
+    title: str
+    extension: str
+    data: bytes
+
+
+@dataclass(frozen=True)
 class Config:
     library: Path
     games: Path
     shell: str
     stream: str
+    steam: str
     systems: tuple[System, ...]
     programs: tuple[Program, ...]
     hosts: tuple[Host, ...]
@@ -68,6 +86,7 @@ def load_config(path: str) -> Config:
             games=Path(raw["games"]),
             shell=str(raw["shell"]),
             stream=str(raw["stream"]),
+            steam=str(raw["steam"]),
             systems=tuple(
                 System(
                     id=str(system["id"]),
@@ -112,28 +131,21 @@ def column(
     }
 
 
-def art(directory: Path, name: str) -> dict[str, str]:
-    # The cover of a game is a picture in the directory, with this name.
+def art(cover: Cover) -> dict[str, str]:
     for extension in ART_EXTENSIONS:
-        picture = directory / f"{name}.{extension}"
+        picture = cover.directory / f"{cover.name}.{extension}"
         if picture.is_file():
             return {"art": str(picture)}
     return {}
 
 
-def local_games(config: Config) -> list[dict[str, Any]]:
+def game_directories(config: Config) -> list[Path]:
     # A game is a directory of the games folder that holds start.sh. The name
     # of the directory is the title of the game.
     if not config.games.is_dir():
         return []
     return [
-        {
-            "title": directory.name,
-            "detail": "On this device",
-            "command": [config.shell, str(directory / START)],
-            "directory": str(directory),
-            **art(directory, COVER),
-        }
+        directory
         for directory in sorted(
             config.games.iterdir(), key=lambda path: path.name.lower()
         )
@@ -141,22 +153,102 @@ def local_games(config: Config) -> list[dict[str, Any]]:
     ]
 
 
-def roms(system: System) -> list[dict[str, Any]]:
+def game_cover(directory: Path) -> Cover:
+    return Cover(directory, COVER)
+
+
+def local_games(config: Config) -> list[dict[str, Any]]:
+    return [
+        {
+            "title": directory.name,
+            "detail": "On this device",
+            "command": [config.shell, str(directory / START)],
+            "directory": str(directory),
+            **art(game_cover(directory)),
+        }
+        for directory in game_directories(config)
+    ]
+
+
+def rom_files(system: System) -> list[Path]:
     if not system.directory.is_dir():
         return []
     return [
-        {
-            "title": path.stem,
-            "detail": system.title,
-            "command": [*system.emulator, str(path)],
-            # A game of a system is one file, so its cover has the name of the file.
-            **art(system.directory, path.stem),
-        }
+        path
         for path in sorted(
             system.directory.iterdir(), key=lambda path: path.name.lower()
         )
         if path.is_file() and path.suffix.lower().removeprefix(".") in system.extensions
     ]
+
+
+def rom_cover(path: Path) -> Cover:
+    # A game of a system is one file, so its cover has the name of the file.
+    return Cover(path.parent, path.stem)
+
+
+def roms(system: System) -> list[dict[str, Any]]:
+    return [
+        {
+            "title": path.stem,
+            "detail": system.title,
+            "command": [*system.emulator, str(path)],
+            **art(rom_cover(path)),
+        }
+        for path in rom_files(system)
+    ]
+
+
+def cover_of(config: Config, title: str) -> Cover:
+    covers = {
+        game_cover(directory)
+        for directory in game_directories(config)
+        if directory.name == title
+    } | {
+        rom_cover(path)
+        for system in config.systems
+        for path in rom_files(system)
+        if path.stem == title
+    }
+    if not covers:
+        raise LibraryError(f"{title} is not a game of this device")
+    if len(covers) > 1:
+        raise LibraryError(f"more than one game of this device has the title {title}")
+    return covers.pop()
+
+
+def fetch(url: str) -> bytes:
+    try:
+        with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
+            return response.read()
+    except (OSError, ValueError) as e:
+        raise LibraryError(f"cannot get {url}: {e}") from e
+
+
+def steam_picture(config: Config, app: int) -> Picture:
+    # The id names one app, so the picture is of that app and not a guess from a title.
+    answer = fetch(config.steam.replace("{id}", str(app)))
+    try:
+        entry = json.loads(answer)[str(app)]
+        if not entry["success"]:
+            raise LibraryError(f"Steam has no app {app}")
+        title = str(entry["data"]["name"])
+        url = str(entry["data"]["header_image"])
+    except (ValueError, KeyError, TypeError) as e:
+        raise LibraryError(f"Steam gave an unknown answer for the app {app}") from e
+    extension = PurePosixPath(urlsplit(url).path).suffix.lower().removeprefix(".")
+    if extension not in ART_EXTENSIONS:
+        raise LibraryError(f"Steam gave a picture of an unknown type: {url}")
+    return Picture(title, extension, fetch(url))
+
+
+def put(cover: Cover, picture: Picture) -> Path:
+    # A game has one cover, so the picture replaces the covers of the other types.
+    for extension in ART_EXTENSIONS:
+        (cover.directory / f"{cover.name}.{extension}").unlink(missing_ok=True)
+    path = cover.directory / f"{cover.name}.{picture.extension}"
+    path.write_bytes(picture.data)
+    return path
 
 
 def streamed(config: Config, host: Host, titles: list[str]) -> list[dict[str, Any]]:
@@ -280,6 +372,16 @@ def write(path: Path, library: dict[str, Any]) -> bool:
     return True
 
 
+def steam_app(text: str) -> int:
+    try:
+        app = int(text)
+    except ValueError:
+        app = 0
+    if app <= 0:
+        raise argparse.ArgumentTypeError(f"{text} is not the id of a Steam app")
+    return app
+
+
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
@@ -287,6 +389,13 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("sync", help="write the library of the home screen")
+    cover = commands.add_parser(
+        "art", help="get the cover of a game of this device from Steam"
+    )
+    cover.add_argument("title", help="the title of the game on the home screen")
+    cover.add_argument(
+        "app", type=steam_app, metavar="STEAM_ID", help="the id of the game on Steam"
+    )
     return parser.parse_args(argv)
 
 
@@ -301,6 +410,12 @@ def main(argv: list[str] | None = None) -> int:
             case "sync":
                 if write(config.library, asyncio.run(build(config))):
                     log("the library changed")
+            case "art":
+                cover = cover_of(config, arguments.title)
+                picture = steam_picture(config, arguments.app)
+                path = put(cover, picture)
+                log(f"{arguments.title} has the cover of {picture.title}: {path}")
+                write(config.library, asyncio.run(build(config)))
     except (LibraryError, OSError) as e:
         log(str(e))
         return 1
