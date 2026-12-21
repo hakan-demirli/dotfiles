@@ -2784,7 +2784,7 @@ let
           description = "Most memory that the unit of one build held, over the builds of the last hour. A build slot is sized for the largest builds; a median far below it means that many more small builds fit on a builder.";
           x = 0;
           y = 158;
-          w = 24;
+          w = 12;
           unit = "bytes";
           min = 0;
           links = nixFarmLinks;
@@ -2803,6 +2803,47 @@ let
               expression = nixFarmMemoryPeak "1";
               legend = "max";
               refId = "C";
+            })
+          ];
+        })
+        (mkTimeSeries {
+          id = 72;
+          title = "Build Memory Held by Host";
+          description = "Memory that the units of the running builds allow them together. A builder gives each build a unit by what builds of its name needed before, and holds a build back while the units would allow more than the builder has for builds.";
+          x = 12;
+          y = 158;
+          w = 12;
+          unit = "bytes";
+          min = 0;
+          links = nixFarmLinks;
+          targets = [
+            (mkTarget {
+              expression = "sum by (host) (${withHost ''nix_grpc_build_memory_held_bytes{job="nix-farm-daemon"}''})";
+              legend = "{{host}}";
+              refId = "A";
+            })
+          ];
+        })
+        (mkTimeSeries {
+          id = 73;
+          title = "Builds Without Memory";
+          description = "Builds that wait on their builder for memory, and builds of the last hour that took more than their unit allowed and started again in a larger one. Many of the first: the farm has too little memory for its slots. Many of the second: builders do not know the builds yet.";
+          x = 0;
+          y = 166;
+          w = 24;
+          unit = "short";
+          min = 0;
+          links = nixFarmLinks;
+          targets = [
+            (mkTarget {
+              expression = ''sum(nix_grpc_inflight{job="nix-farm-daemon",kind="build_memory"})'';
+              legend = "Wait for memory";
+              refId = "A";
+            })
+            (mkTarget {
+              expression = ''sum(increase(nix_grpc_events_total{job="nix-farm-daemon",kind="build_memory_again"}[1h]))'';
+              legend = "Started again in 1 h";
+              refId = "B";
             })
           ];
         })
@@ -2838,7 +2879,7 @@ let
       timezone = "browser";
       title = "Fleet Overview";
       uid = fleetUid;
-      version = 11;
+      version = 12;
       weekStart = "";
     }
   );
