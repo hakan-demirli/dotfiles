@@ -107,7 +107,7 @@ in
       systemd.user.timers.fleet-home-upgrade = {
         Unit.Description = "Follow the system revision with Home Manager";
         Timer = {
-          OnCalendar = "*-*-* 04..06:05/10:00";
+          OnCalendar = "*:5/10";
           Persistent = true;
           RandomizedDelaySec = "5m";
         };

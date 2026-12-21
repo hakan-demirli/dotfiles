@@ -18,6 +18,7 @@
     "self:services/sleep-report"
     "self:system/user-managed-home"
     "self:system/fleet-deploy"
+    "self:system/fleet-deploy-at-night"
     "self:system/fleet-member"
     "infra:services/desktop/hyprland"
     "infra:services/tailscale"
