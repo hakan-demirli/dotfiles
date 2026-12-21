@@ -12,7 +12,11 @@ shellScale = 1
 shellConsole = false
 
 hl.on("hyprland.start", function()
-  hl.exec_cmd("xremap ~/.config/xremap/config.yml")
+  -- The layout is for a keyboard, which a console does not have. The keys
+  -- that its gamepad sends keep their meaning.
+  if not shellConsole then
+    hl.exec_cmd("xremap ~/.config/xremap/config.yml")
+  end
   hl.exec_cmd("tailscale-systray")
   hl.exec_cmd("swayosd-server")
   hl.exec_cmd("nm-applet --indicator")
