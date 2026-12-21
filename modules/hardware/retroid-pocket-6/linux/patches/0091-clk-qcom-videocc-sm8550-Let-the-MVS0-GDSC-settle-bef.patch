@@ -1,0 +1,88 @@
+From 7be14fc0352cde78516e6b5e90be94943568e392 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Mon, 21 Dec 2026 01:03:40 +0000
+Subject: [PATCH] clk: qcom: videocc-sm8550: Let the MVS0 GDSC settle before
+ MVS0C collapses
+
+On each system resume, genpd powers on the MVS0C and MVS0 GDSCs of the
+attached iris device in the noirq phase and powers them off again when
+the transition completes. No video clock runs then, and MVS0C collapses
+about 100 us after MVS0.
+
+On SM8550 (Retroid Pocket 6) this can leave the video core in a state
+where each decode session fails: the VCODEC reads address 0 with the
+stream ID of the iris device, the SMMU reports a translation fault at
+IOVA 0 and the firmware reports a "VCODEC access fault" NoC error
+(HFI_SYS_ERROR_NOC or HFI_SYS_ERROR_FATAL). Runtime power cycles, a
+firmware reload and a driver reload do not repair the state. Only a
+later system suspend can repair it. In the failing state the memory
+acknowledge bits (11:10) of the register after VIDEO_CC_MVS0_CBCR
+(0x80bc) are both set before the first power-on after the resume.
+
+In a pm_test=platform loop with the decoder idle at suspend, 10 of 24
+cycles broke the decoder. With 2 ms between the collapse of MVS0 and
+the collapse of MVS0C, 0 of 28 cycles broke it. The same result occurs
+when genpd does not touch the two GDSCs during the resume (0 of 8).
+
+The hardware reason is not known. Add a settle time to the GDSC
+description and use it for MVS0.
+---
+ drivers/clk/qcom/gdsc.c           | 3 +++
+ drivers/clk/qcom/gdsc.h           | 3 +++
+ drivers/clk/qcom/videocc-sm8550.c | 5 +++++
+ 3 files changed, 11 insertions(+)
+
+diff --git a/drivers/clk/qcom/gdsc.c b/drivers/clk/qcom/gdsc.c
+index be9c14eb7..ae2521e3b 100644
+--- a/drivers/clk/qcom/gdsc.c
++++ b/drivers/clk/qcom/gdsc.c
+@@ -386,6 +386,9 @@ static int gdsc_disable(struct generic_pm_domain *domain)
+ 	if (sc->flags & CLAMP_IO)
+ 		gdsc_assert_clamp_io(sc);
+ 
++	if (sc->off_settle_us)
++		fsleep(sc->off_settle_us);
++
+ 	return 0;
+ }
+ 
+diff --git a/drivers/clk/qcom/gdsc.h b/drivers/clk/qcom/gdsc.h
+index 2f9665b66..c11f8007e 100644
+--- a/drivers/clk/qcom/gdsc.h
++++ b/drivers/clk/qcom/gdsc.h
+@@ -28,6 +28,8 @@ struct reset_controller_dev;
+  * @en_rest_wait_val: transition delay value for receiving enr ack signal
+  * @en_few_wait_val: transition delay value for receiving enf ack signal
+  * @clk_dis_wait_val: transition delay value for halting clock
++ * @off_settle_us: time the domain needs after power-off before its parent can
++ *                 collapse
+  * @resets: ids of resets associated with this gdsc
+  * @reset_count: number of @resets
+  * @rcdev: reset controller
+@@ -46,6 +48,7 @@ struct gdsc {
+ 	unsigned int			en_rest_wait_val;
+ 	unsigned int			en_few_wait_val;
+ 	unsigned int			clk_dis_wait_val;
++	unsigned int			off_settle_us;
+ 	const u8			pwrsts;
+ /* Powerdomain allowable state bitfields */
+ #define PWRSTS_OFF		BIT(0)
+diff --git a/drivers/clk/qcom/videocc-sm8550.c b/drivers/clk/qcom/videocc-sm8550.c
+index c2f11489a..1c676373b 100644
+--- a/drivers/clk/qcom/videocc-sm8550.c
++++ b/drivers/clk/qcom/videocc-sm8550.c
+@@ -469,6 +469,11 @@ static struct gdsc video_cc_mvs0_gdsc = {
+ 	.pwrsts = PWRSTS_OFF_ON,
+ 	.parent = &video_cc_mvs0c_gdsc.pd,
+ 	.flags = POLL_CFG_GDSCR | RETAIN_FF_ENABLE | HW_CTRL_TRIGGER,
++	/*
++	 * The parent must not collapse directly after this domain, or the
++	 * video decoder fails until a later system suspend.
++	 */
++	.off_settle_us = 2000,
+ };
+ 
+ static struct gdsc video_cc_mvs1c_gdsc = {
+-- 
+2.56.1
+
