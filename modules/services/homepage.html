@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%23282a36' width='100' height='100' rx='20'/><text y='.9em' x='50' text-anchor='middle' font-size='70'>🏠</text></svg>"
+    />
+    <title>Home</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <div class="toolbar">
+        <button class="add-btn" id="addBtn" title="Add" aria-label="Add">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M10 4v12M4 10h12" />
+          </svg>
+        </button>
+        <button class="edit-btn" id="editBtn" title="Edit" aria-label="Edit">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M12.5 4.5l3 3L7 16H4v-3z" />
+          </svg>
+        </button>
+      </div>
+      <div class="columns" id="columns"></div>
+    </div>
+
+    <div class="modal" id="modal">
+      <div class="modal-content">
+        <h3>Add Shortcut</h3>
+        <label for="inputName">Name</label>
+        <input type="text" id="inputName" />
+        <label for="inputUrl">URL</label>
+        <input type="text" id="inputUrl" placeholder="http://" />
+        <label for="inputSection">Card</label>
+        <select id="inputSection"></select>
+        <label for="inputKind">Kind</label>
+        <select id="inputKind">
+          <option value="link">Link (clickable)</option>
+          <option value="address">Address (display only)</option>
+        </select>
+        <div class="modal-buttons">
+          <button class="btn-cancel" id="btnCancel">Cancel</button>
+          <button class="btn-save" id="btnSave">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="data.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

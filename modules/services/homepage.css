@@ -1,0 +1,304 @@
+:root {
+  --bg: #282a36;
+  --card: #343746;
+  --hover: #44475a;
+  --fg: #f8f8f2;
+  --entry: #cfd1de;
+  --muted: #bdc0d4;
+  --comment: #6272a4;
+  --green: #50fa7b;
+  --orange: #ffb86c;
+  --purple: #bd93f9;
+  --red: #ff5555;
+  --row: 36px;
+  --address-row: 44px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --row: 44px;
+    --address-row: 52px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  padding: 24px;
+}
+
+.page {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.toolbar button {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 8px;
+  background: var(--card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toolbar button:hover {
+  background: var(--hover);
+}
+
+.add-btn {
+  color: var(--green);
+}
+
+.edit-btn {
+  color: var(--orange);
+}
+
+.edit-btn.active,
+.edit-btn.active:hover {
+  background: var(--orange);
+  color: var(--bg);
+}
+
+.columns {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.column {
+  flex: 0 0 var(--column-width);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.card {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.card.drop-target {
+  outline: 2px dashed var(--green);
+  outline-offset: -2px;
+}
+
+.card-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  padding: 8px 8px 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row);
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--entry);
+  text-decoration: none;
+}
+
+a.entry:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.entry:focus-visible,
+.delete-btn:focus-visible,
+.toolbar button:focus-visible,
+.modal-content :focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: -2px;
+}
+
+.entry.address {
+  min-height: var(--address-row);
+}
+
+.entry.dragging {
+  opacity: 0.4;
+}
+
+.entry.drop-before {
+  box-shadow: inset 0 2px 0 var(--green);
+}
+
+.entry.drop-after {
+  box-shadow: inset 0 -2px 0 var(--green);
+}
+
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--purple);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.icon img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.url {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.delete-btn {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--red);
+  display: flex;
+  cursor: pointer;
+}
+
+.delete-btn:hover,
+.delete-btn:focus-visible {
+  background: var(--red);
+  color: var(--bg);
+}
+
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(40, 42, 54, 0.9);
+  z-index: 200;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.modal.show {
+  display: flex;
+}
+
+.modal-content {
+  width: 100%;
+  max-width: 400px;
+  background: var(--card);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.modal-content h3 {
+  font-size: 16px;
+  line-height: 24px;
+  margin-bottom: 16px;
+}
+
+.modal-content label {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.modal-content input,
+.modal-content select {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  margin-bottom: 12px;
+  background: var(--bg);
+  border: 1px solid var(--hover);
+  border-radius: 8px;
+  color: var(--fg);
+  font: inherit;
+}
+
+.modal-buttons {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.modal-buttons button {
+  flex: 1;
+  height: 36px;
+  border: none;
+  border-radius: 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn-cancel {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.btn-save {
+  background: var(--green);
+  color: var(--bg);
+}

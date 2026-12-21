@@ -96,53 +96,79 @@ in
     };
 
     homepage = {
-      extraServices = [
+      hosts = lib.mkMerge [
         {
-          name = "Transmission";
-          url = "${tailnetUrl}:9091/transmission/web/";
+          ${host.id} = [
+            {
+              name = "ntfy";
+              url = "${tailnetUrl}:${toString config.cluster.services.ntfy.port}";
+            }
+            {
+              name = "Jellyfin";
+              url = "${tailnetUrl}:8096";
+            }
+            {
+              name = "Transmission";
+              url = "${tailnetUrl}:9091/transmission/web/";
+            }
+            {
+              name = "Grafana";
+              url = "${tailnetUrl}:${toString config.services.cluster-grafana.listenPort}/";
+            }
+            {
+              name = "VictoriaMetrics";
+              url = "${tailnetUrl}:${toString config.services.cluster-victoriametrics.listenPort}/vmui/";
+            }
+            {
+              name = "VictoriaLogs";
+              url = "${tailnetUrl}:${toString config.services.cluster-victorialogs.listenPort}/select/vmui/";
+            }
+            {
+              name = "Alertmanager";
+              url = "${tailnetUrl}:${toString config.services.cluster-alertmanager.listenPort}/";
+            }
+            {
+              name = "Alert rules";
+              url = "${tailnetUrl}:${toString config.services.cluster-vmalert.listenPort}/";
+            }
+            {
+              name = "Forgejo";
+              url = "${tailnetUrl}:${toString config.cluster.services.forgejo.port}/";
+            }
+            {
+              name = "nixbot";
+              url = "${tailnetUrl}:${toString config.cluster.services.nixbot.port}/";
+            }
+            {
+              name = "Headscale";
+              url = "https://${config.services.headscale-server.serverUrl}";
+              kind = "address";
+            }
+            {
+              name = "Nix Cache";
+              url = "${tailnetUrl}:${toString config.cluster.services.nix-cache.port}";
+              kind = "address";
+            }
+          ];
         }
         {
-          name = "Grafana";
-          url = "${tailnetUrl}:${toString config.services.cluster-grafana.listenPort}/";
+          ${cluster.deployController} = [
+            {
+              name = "Deploy Plan";
+              url = config.cluster.autoUpgrade.planUrl;
+              kind = "address";
+            }
+          ];
         }
-        {
-          name = "VictoriaMetrics";
-          url = "${tailnetUrl}:${toString config.services.cluster-victoriametrics.listenPort}/vmui/";
-        }
-        {
-          name = "VictoriaLogs";
-          url = "${tailnetUrl}:${toString config.services.cluster-victorialogs.listenPort}/select/vmui/";
-        }
-        {
-          name = "Alertmanager";
-          url = "${tailnetUrl}:${toString config.services.cluster-alertmanager.listenPort}/";
-        }
-        {
-          name = "Alert rules";
-          url = "${tailnetUrl}:${toString config.services.cluster-vmalert.listenPort}/";
-        }
-        {
-          name = "Forgejo";
-          url = "${tailnetUrl}:${toString config.cluster.services.forgejo.port}/";
-        }
-        {
-          name = "nixbot";
-          url = "${tailnetUrl}:${toString config.cluster.services.nixbot.port}/";
-        }
-      ]
-      ++ map (id: {
-        name = "OpenCode ${id}";
-        url = "${inputs.self.lib.opencode.url id}/";
-      }) inputs.self.lib.opencode.hosts;
-
-      extraAddresses = [
-        {
-          name = "Deploy Plan";
-          url = config.cluster.autoUpgrade.planUrl;
-        }
+        (lib.genAttrs inputs.self.lib.opencode.hosts (id: [
+          {
+            name = "OpenCode";
+            url = "${inputs.self.lib.opencode.url id}/";
+          }
+        ]))
       ];
 
-      extraLan = [
+      other = [
         {
           name = "plug-0";
           url = "http://plug-0.lan";
