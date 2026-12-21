@@ -55,6 +55,10 @@ in
   # is set, and a pairing does not store its keys.
   hardware.bluetooth.settings.General.AlwaysPairable = true;
 
+  # No action of the console asks for a password, so its session has no
+  # polkit agent.
+  systemd.user.services.polkit-gnome-authentication-agent-1.enable = false;
+
   users.users.${ownerUsername}.extraGroups = [
     "input"
     "uinput"
