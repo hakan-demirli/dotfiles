@@ -279,6 +279,8 @@ async def query(host: Host) -> list[str] | None:
         f"ConnectTimeout={CONNECT_TIMEOUT_SECONDS}",
         host.address,
         "rd-games.sh",
+        # The input of the caller is not for the host.
+        stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )

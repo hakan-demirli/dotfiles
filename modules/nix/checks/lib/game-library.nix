@@ -74,10 +74,11 @@ let
     }
   );
   # A host answers with the file of its address in $MOCK_STATE. A host without
-  # a file is offline.
+  # a file is offline. As the real ssh, it reads the input that it gets.
   mockSsh = pkgs.writeShellScriptBin "ssh" ''
     address=''${*: -2:1}
     [[ " $* " == *" BatchMode=yes "* && ''${*: -1} == rd-games.sh ]] || exit 2
+    [[ -z $(cat) ]] || exit 2
     if [[ -e $MOCK_STATE/$address ]]; then
       cat "$MOCK_STATE/$address"
     else
@@ -125,7 +126,8 @@ pkgs.runCommand "game-library"
     printf '%s\n' '["Zeta", "Desktop", "", "Two\nLines", "alpha", "Beta"]' > "$MOCK_STATE/desk-0.ts.example.test"
     printf '%s\n' '["Celeste", "Desktop", "Antichamber"]' > "$MOCK_STATE/box-0.ts.example.test"
 
-    python3 ${gameLibrary} sync
+    # The input of the caller stays with the caller.
+    python3 ${gameLibrary} sync <<< 'input that is not for the hosts'
 
     expect '[.columns[] | [.id, .kind]] == [
       ["games", "games"], ["desk-0", "host"], ["box-0", "host"], ["off-0", "host"], ["dark-0", "host"],
