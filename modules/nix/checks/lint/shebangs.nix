@@ -1,4 +1,7 @@
-{ inputs, ... }:
+{ lib, ... }:
+let
+  inherit (import ../lib/first-lines.nix { inherit lib; }) root files;
+in
 {
   perSystem =
     { pkgs, ... }:
@@ -6,7 +9,12 @@
       checks.shebangs =
         pkgs.runCommand "check-shebangs"
           {
-            src = inputs.self;
+            src = lib.fileset.toSource {
+              inherit root;
+              fileset = lib.fileset.unions (
+                map (file: file.path) (lib.filter (file: lib.hasPrefix "#!" file.line) files)
+              );
+            };
             passthru.ciScope = "portable";
           }
           ''
