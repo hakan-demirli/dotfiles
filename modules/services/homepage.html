@@ -13,6 +13,12 @@
   <body>
     <div class="page">
       <div class="toolbar">
+        <label class="switch" id="addressLabel">
+          <span class="switch-side">Names</span>
+          <input type="checkbox" role="switch" id="addressSwitch" />
+          <span class="switch-track"></span>
+          <span class="switch-side">Addresses</span>
+        </label>
         <button class="add-btn" id="addBtn" title="Add" aria-label="Add">
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="M10 4v12M4 10h12" />
@@ -49,6 +55,7 @@
     </div>
 
     <script src="data.js"></script>
+    <script src="addresses.js"></script>
     <script src="script.js"></script>
   </body>
 </html>

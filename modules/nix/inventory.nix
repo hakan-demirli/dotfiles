@@ -82,7 +82,11 @@ let
     fqdn = hostId: "${hostId}.${domain}";
   };
 
-  deployPlanUrl = controller: "http://${tailnet.fqdn controller}:5102/plan.json";
+  deployPlan = rec {
+    port = 5102;
+    path = "/plan.json";
+    url = controller: "http://${tailnet.fqdn controller}:${toString port}${path}";
+  };
 
   forge =
     let
@@ -118,12 +122,12 @@ let
       inherit (service) port;
       # Only hosts that may hold personal data run the server.
       hosts = lib.filter (id: allowsPersonalData inventory.hosts.${id}) service.hosts;
-      url = id: "http://${tailnet.fqdn id}:${toString service.port}";
     };
 
-  transmission = rec {
-    # infra:services/transmission serves its web interface on this port.
+  transmission = {
+    # infra:services/transmission serves its web interface on this port and path.
     port = 9091;
+    path = "/transmission/web/";
     # Only hosts that may hold personal data run it.
     hosts = lib.filter (
       id:
@@ -132,7 +136,6 @@ let
         role: lib.elem "self:services/transmission" inventory.deploymentRoles.${role}.modules
       ) inventory.hostDeploymentRoles.${id}
     ) inventory.deployableHosts;
-    url = id: "http://${tailnet.fqdn id}:${toString port}/transmission/web/";
   };
 in
 {
@@ -150,7 +153,7 @@ in
         transmission
         tailnet
         tailnetZone
-        deployPlanUrl
+        deployPlan
         secretScope
         ;
     };

@@ -65,7 +65,7 @@ in
   options.fleetHomeUpgrade = {
     planUrl = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
-      default = if managed then inputs.self.lib.deployPlanUrl plan.controller else null;
+      default = if managed then inputs.self.lib.deployPlan.url plan.controller else null;
       description = "Deployment plan of the fleet. Null disables the upgrade timer.";
     };
     flake = lib.mkOption {

@@ -7,7 +7,7 @@
 {
   cluster.autoUpgrade = {
     enable = true;
-    planUrl = inputs.self.lib.deployPlanUrl cluster.deployController;
+    planUrl = inputs.self.lib.deployPlan.url cluster.deployController;
     flake = inputs.self.lib.forge.flake "dotfiles";
     onCalendar = lib.mkDefault "*:0/10";
     pushKeys = [

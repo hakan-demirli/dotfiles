@@ -1,4 +1,5 @@
 const STORAGE_KEY = "homepageEdits";
+const ADDRESSES_KEY = "homepageAddresses";
 const OTHER_SECTION = "other";
 const COLUMN_WIDTH = 260;
 const GAP = 16;
@@ -33,6 +34,24 @@ function saveEdits() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(edits));
 }
 
+// A page that was opened at an address most likely has no name service.
+function loadShowAddresses() {
+  const saved = localStorage.getItem(ADDRESSES_KEY);
+  return saved === null ? /^[\d.]+$/.test(location.hostname) : saved === "true";
+}
+
+const addresses = window.HOMEPAGE_ADDRESSES || {};
+const addressesKnown = Object.keys(addresses).length > 0;
+let showAddresses = addressesKnown && loadShowAddresses();
+
+function urlOf(entry) {
+  const address =
+    showAddresses && entry.service && addresses[entry.service.host];
+  return address
+    ? `http://${address}:${entry.service.port}${entry.service.path}`
+    : entry.url;
+}
+
 const edits = loadEdits();
 let editMode = false;
 let dragKey = null;
@@ -49,6 +68,7 @@ function allEntries() {
         const moved = edits.moved[key];
         return {
           ...entry,
+          url: urlOf(entry),
           key,
           home: section.key,
           section: sectionKeys.has(moved) ? moved : section.key,
@@ -364,6 +384,19 @@ new ResizeObserver(() => {
     render();
   }
 }).observe(document.getElementById("columns"));
+
+const addressSwitch = document.getElementById("addressSwitch");
+addressSwitch.checked = showAddresses;
+addressSwitch.disabled = !addressesKnown;
+if (!addressesKnown) {
+  document.getElementById("addressLabel").title =
+    "The addresses of the hosts are not available";
+}
+addressSwitch.addEventListener("change", () => {
+  showAddresses = addressSwitch.checked;
+  localStorage.setItem(ADDRESSES_KEY, showAddresses);
+  render();
+});
 
 // Edit mode toggle
 const editBtn = document.getElementById("editBtn");

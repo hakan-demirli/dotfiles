@@ -14,12 +14,16 @@ let
   incompleteDir = "${downloadDir}/.incomplete";
   mediaDir = "${downloadDir}/media";
   tailnetAddress = "100.64.0.1";
-  tailnetUrl = "http://${tailnetAddress}";
   inherit (inputs.self.lib) tailnetZone;
   sites = {
     ${tailnetZone} = config.services.homepage.port;
     ${inputs.self.lib.forge.site} = config.cluster.services.forgejo.port;
     "ci.${tailnetZone}" = config.cluster.services.nixbot.port;
+  };
+  # A service of this host on the home page, with the site that serves its port.
+  service = port: path: {
+    inherit port path;
+    site = lib.findFirst (name: sites.${name} == port) null (lib.attrNames sites);
   };
   inherit (inputs.self.lib) tailnet;
   impermanenceEnabled = host.impermanence.enable or false;
@@ -53,11 +57,16 @@ in
       ) sites
       // {
         # Hosts outside the farm read the farm cache at the tailnet address.
-        "http://${tailnetAddress}:${toString config.cluster.services.nix-cache.port}".extraConfig = ''
-          reverse_proxy ${lib.removePrefix "http://" config.services.cluster-nix-farm.cacheUrl} {
-            header_up Host localhost
-          }
-        '';
+        "http://${tailnetAddress}:${toString config.cluster.services.nix-cache.port}" = {
+          serverAliases = [
+            "http://${tailnet.fqdn host.id}:${toString config.cluster.services.nix-cache.port}"
+          ];
+          extraConfig = ''
+            reverse_proxy ${lib.removePrefix "http://" config.services.cluster-nix-farm.cacheUrl} {
+              header_up Host localhost
+            }
+          '';
+        };
       };
 
     headscale-server = {
@@ -97,48 +106,48 @@ in
           ${host.id} = [
             {
               name = "ntfy";
-              url = "${tailnetUrl}:${toString config.cluster.services.ntfy.port}";
+              target.service = service config.cluster.services.ntfy.port "/";
             }
             {
               name = "Jellyfin";
-              url = "${tailnetUrl}:8096";
+              target.service = service 8096 "/";
             }
             {
               name = "Grafana";
-              url = "${tailnetUrl}:${toString config.services.cluster-grafana.listenPort}/";
+              target.service = service config.services.cluster-grafana.listenPort "/";
             }
             {
               name = "VictoriaMetrics";
-              url = "${tailnetUrl}:${toString config.services.cluster-victoriametrics.listenPort}/vmui/";
+              target.service = service config.services.cluster-victoriametrics.listenPort "/vmui/";
             }
             {
               name = "VictoriaLogs";
-              url = "${tailnetUrl}:${toString config.services.cluster-victorialogs.listenPort}/select/vmui/";
+              target.service = service config.services.cluster-victorialogs.listenPort "/select/vmui/";
             }
             {
               name = "Alertmanager";
-              url = "${tailnetUrl}:${toString config.services.cluster-alertmanager.listenPort}/";
+              target.service = service config.services.cluster-alertmanager.listenPort "/";
             }
             {
               name = "Alert rules";
-              url = "${tailnetUrl}:${toString config.services.cluster-vmalert.listenPort}/";
+              target.service = service config.services.cluster-vmalert.listenPort "/";
             }
             {
               name = "Forgejo";
-              url = "${tailnetUrl}:${toString config.cluster.services.forgejo.port}/";
+              target.service = service config.cluster.services.forgejo.port "/";
             }
             {
               name = "nixbot";
-              url = "${tailnetUrl}:${toString config.cluster.services.nixbot.port}/";
+              target.service = service config.cluster.services.nixbot.port "/";
             }
             {
               name = "Headscale";
-              url = "https://${config.services.headscale-server.serverUrl}";
+              target.url = "https://${config.services.headscale-server.serverUrl}";
               kind = "address";
             }
             {
               name = "Nix Cache";
-              url = "${tailnetUrl}:${toString config.cluster.services.nix-cache.port}";
+              target.service = service config.cluster.services.nix-cache.port "/";
               kind = "address";
             }
           ];
@@ -147,21 +156,21 @@ in
           ${cluster.deployController} = [
             {
               name = "Deploy Plan";
-              url = config.cluster.autoUpgrade.planUrl;
+              target.service = { inherit (inputs.self.lib.deployPlan) port path; };
               kind = "address";
             }
           ];
         }
-        (lib.genAttrs inputs.self.lib.opencode.hosts (id: [
+        (lib.genAttrs inputs.self.lib.opencode.hosts (_: [
           {
             name = "OpenCode";
-            url = "${inputs.self.lib.opencode.url id}/";
+            target.service = { inherit (inputs.self.lib.opencode) port; };
           }
         ]))
-        (lib.genAttrs inputs.self.lib.transmission.hosts (id: [
+        (lib.genAttrs inputs.self.lib.transmission.hosts (_: [
           {
             name = "Transmission";
-            url = inputs.self.lib.transmission.url id;
+            target.service = { inherit (inputs.self.lib.transmission) port path; };
           }
         ]))
       ];
@@ -169,7 +178,7 @@ in
       other = [
         {
           name = "plug-0";
-          url = "http://plug-0.lan";
+          target.url = "http://plug-0.lan";
         }
       ];
     };

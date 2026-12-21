@@ -51,6 +51,60 @@ body {
   margin-bottom: 16px;
 }
 
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin-right: auto;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switch-track {
+  flex: none;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+
+.switch-track::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+
+.switch input:checked + .switch-track::before {
+  transform: translateX(16px);
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+
+.switch:has(input:not(:checked)) .switch-side:first-child,
+.switch:has(input:checked) .switch-side:last-child {
+  color: var(--fg);
+}
+
+.switch:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .toolbar button {
   width: 36px;
   height: 36px;
