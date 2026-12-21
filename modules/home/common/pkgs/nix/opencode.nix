@@ -60,6 +60,37 @@ let
       fi
     '';
   };
+
+  renewServer = pkgs.writeShellApplication {
+    name = "opencode-serve-renew";
+    runtimeInputs = [
+      opencodePackage
+      pkgs.coreutils
+      pkgs.jq
+      pkgs.systemd
+    ];
+    text = ''
+      server() {
+        systemctl --user show --property MainPID --value opencode-serve.service
+      }
+
+      # A restart stops every agent that runs, and the agent does not continue by itself.
+      stale=$(server)
+      quiet=0
+      while [[ "$(server)" == "$stale" ]] && (( quiet < 3 )); do
+        if running=$(opencode api --server ${lib.escapeShellArg serverUrl} get /api/session/active | jq '.data | length') && (( running == 0 )); then
+          quiet=$((quiet + 1))
+        else
+          quiet=0
+        fi
+        sleep 10
+      done
+
+      if [[ "$(server)" == "$stale" ]]; then
+        systemctl --user restart opencode-serve.service
+      fi
+    '';
+  };
 in
 {
   assertions = [
@@ -100,24 +131,40 @@ in
     recursive = true;
   };
 
-  systemd.user.services.opencode-serve = lib.mkIf ((import ../../lib.nix).allowsPersonalData facts) {
-    Unit = {
-      Description = "OpenCode node server on ${listenUrl}";
-      Wants = [ "sops-nix.service" ];
-      After = [ "sops-nix.service" ];
-      X-Restart-Triggers = [ "${opencodeConfig}" ];
+  systemd.user.services = lib.mkIf ((import ../../lib.nix).allowsPersonalData facts) {
+    opencode-serve = {
+      Unit = {
+        Description = "OpenCode node server on ${listenUrl}";
+        Wants = [ "sops-nix.service" ];
+        After = [ "sops-nix.service" ];
+        X-Restart-Triggers = [ "${opencodeConfig}" ];
+        X-SwitchMethod = "reload";
+      };
+      Service = {
+        Type = "simple";
+        EnvironmentFile = serviceEnvFile;
+        Environment = commonServiceEnv;
+        ExecStartPre = "${requireServerPassword}/bin/opencode-require-server-password";
+        ExecStart = "${opencodePackage}/bin/opencode serve --hostname ${listenAddress} --port ${toString port}";
+        ExecReload = "${pkgs.systemd}/bin/systemctl --user start --no-block opencode-serve-renew.service";
+        Restart = "always";
+        RestartSec = 10;
+        RestartSteps = 5;
+        RestartMaxDelaySec = 300;
+      };
+      Install.WantedBy = [ "default.target" ];
     };
-    Service = {
-      Type = "simple";
-      EnvironmentFile = serviceEnvFile;
-      Environment = commonServiceEnv;
-      ExecStartPre = "${requireServerPassword}/bin/opencode-require-server-password";
-      ExecStart = "${opencodePackage}/bin/opencode serve --hostname ${listenAddress} --port ${toString port}";
-      Restart = "always";
-      RestartSec = 10;
-      RestartSteps = 5;
-      RestartMaxDelaySec = 300;
+
+    opencode-serve-renew = {
+      Unit = {
+        Description = "Restart the OpenCode server when no agent runs";
+        X-SwitchMethod = "keep-old";
+      };
+      Service = {
+        Type = "exec";
+        EnvironmentFile = serviceEnvFile;
+        ExecStart = "${renewServer}/bin/opencode-serve-renew";
+      };
     };
-    Install.WantedBy = [ "default.target" ];
   };
 }

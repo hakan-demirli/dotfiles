@@ -70,6 +70,15 @@ let
       && home.config.sops.templates ? git_tokens
       && home.config.systemd.user.services ? opencode-serve
     ) trusted;
+    opencode-server-restarts-only-when-no-agent-runs = lib.all (
+      home:
+      let
+        inherit (home.config.systemd.user) services;
+      in
+      services.opencode-serve.Unit.X-SwitchMethod == "reload"
+      && lib.hasSuffix "opencode-serve-renew.service" services.opencode-serve.Service.ExecReload
+      && services ? opencode-serve-renew
+    ) trusted;
     missing-home-key-fails = lib.all (
       home:
       home.config.systemd.user.services.sops-nix.Unit.AssertFileNotEmpty == home.config.sops.age.keyFile
