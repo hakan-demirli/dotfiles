@@ -27,6 +27,8 @@
         ];
       };
 
-      checks = lib.mapAttrs' (name: lib.nameValuePair "devshell-${name}") config.devShells;
+      checks = lib.mapAttrs' (
+        name: shell: lib.nameValuePair "devshell-${name}" (shell // { ciScope = "portable"; })
+      ) config.devShells;
     };
 }

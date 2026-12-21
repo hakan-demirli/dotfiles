@@ -18,9 +18,11 @@ let
   ] "native";
 
   # A large package that changes with every commit declares the evaluation scope:
-  # CI instantiates it and does not build it.
+  # CI instantiates it and does not build it. A package with the same output on
+  # every system, as generated text, declares the portable scope.
   packageScopeOf = trait "packages" "ciScope" [
     "native"
+    "portable"
     "evaluation"
   ] "native";
 
@@ -53,10 +55,16 @@ let
 
   packages = lib.genAttrs ciSystems (
     system:
-    lib.mapAttrs (
-      name: package:
-      if packageScopeOf system name == "native" then package else instantiated system name package
-    ) (removeAttrs inputs.self.packages.${system} deviceJobNames)
+    lib.mapAttrs
+      (
+        name: package:
+        if packageScopeOf system name == "evaluation" then instantiated system name package else package
+      )
+      (
+        lib.filterAttrs (name: _: packageScopeOf system name != "portable" || system == portableSystem) (
+          removeAttrs inputs.self.packages.${system} deviceJobNames
+        )
+      )
   );
 in
 {

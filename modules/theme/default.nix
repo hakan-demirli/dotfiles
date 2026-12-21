@@ -418,7 +418,7 @@ in
           '';
     in
     {
-      packages = {
+      packages = lib.mapAttrs (_: package: package // { ciScope = "portable"; }) {
         theme-render = rendered;
         diagrams-theme = diagramsTheme;
         theme-tones = tones;

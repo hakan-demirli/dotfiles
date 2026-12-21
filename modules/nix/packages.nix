@@ -310,35 +310,38 @@
           '';
     in
     {
-      packages = {
-        default = codegen.sopsYaml { inherit pkgs; };
-        sops-yaml = codegen.sopsYaml { inherit pkgs; };
-        matchbox = codegen.matchbox { inherit pkgs; };
-        kea = codegen.kea { inherit pkgs; };
-        headscale-acl = codegen.headscaleAcl { inherit pkgs; };
-        intent-report = intentReport;
-        bootstrap-deploy = bootstrapDeploy;
-        deploy-home-secrets = deployHomeSecrets;
-        deploy-system-secrets = deploySystemSecrets;
-        send-to-laptop = sendToLaptop;
+      packages =
+        lib.mapAttrs (_: package: package // { ciScope = "portable"; }) {
+          default = codegen.sopsYaml { inherit pkgs; };
+          sops-yaml = codegen.sopsYaml { inherit pkgs; };
+          matchbox = codegen.matchbox { inherit pkgs; };
+          kea = codegen.kea { inherit pkgs; };
+          headscale-acl = codegen.headscaleAcl { inherit pkgs; };
+          intent-report = intentReport;
 
-        inventory-dump = pkgs.writeShellApplication {
-          name = "inventory-dump";
-          runtimeInputs = [ pkgs.jq ];
-          text = "jq . ${pkgs.writeText "inventory.json" (builtins.toJSON inputs.self.lib.inventory)}";
-        };
-      }
-      // lib.optionalAttrs (lib.hasSuffix "-linux" system) {
-        kexec =
-          inputs.infra-lib.lib.mkKexecBundle {
-            inherit inputs system;
-            rootKeys = kexecRootKeys;
-          }
-          // {
-            meta.description = "Self-extracting kexec bundle: bash <bundle> on a foreign distro to take over the box.";
+          inventory-dump = pkgs.writeShellApplication {
+            name = "inventory-dump";
+            runtimeInputs = [ pkgs.jq ];
+            text = "jq . ${pkgs.writeText "inventory.json" (builtins.toJSON inputs.self.lib.inventory)}";
           };
+        }
+        // {
+          bootstrap-deploy = bootstrapDeploy;
+          deploy-home-secrets = deployHomeSecrets;
+          deploy-system-secrets = deploySystemSecrets;
+          send-to-laptop = sendToLaptop;
+        }
+        // lib.optionalAttrs (lib.hasSuffix "-linux" system) {
+          kexec =
+            inputs.infra-lib.lib.mkKexecBundle {
+              inherit inputs system;
+              rootKeys = kexecRootKeys;
+            }
+            // {
+              meta.description = "Self-extracting kexec bundle: bash <bundle> on a foreign distro to take over the box.";
+            };
 
-      };
+        };
 
       checks = lib.optionalAttrs (lib.hasSuffix "-linux" system) {
         test-bootstrap-deploy = bootstrapDeployCheck;

@@ -22,7 +22,7 @@
       };
     in
     {
-      packages = {
+      packages = lib.mapAttrs (_: package: package // { ciScope = "portable"; }) {
         diagrams-tailnet = d.tailnet;
         diagrams-ssh-matrix = d.sshMatrix;
         diagrams-slurm-submit = d.slurmSubmit;
