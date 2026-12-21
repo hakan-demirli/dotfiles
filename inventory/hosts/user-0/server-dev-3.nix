@@ -69,6 +69,7 @@
   };
 
   deploy.controller = true;
+  deploy.hold.reason = "local storage moves /tmp at the next reboot";
 
   monitoring = {
     enabled = true;
