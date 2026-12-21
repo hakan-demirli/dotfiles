@@ -31,5 +31,7 @@
     };
 
     nixbot.follows = "infra-lib/nixbot";
+    nix-grpc-store.follows = "infra-lib/nix-grpc-store";
+    niks3.follows = "infra-lib/niks3";
   };
 }

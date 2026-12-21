@@ -63,6 +63,15 @@ in
         non-inventory users that should be trusted for nix daemon ops.
       '';
     };
+    farmCache = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = ''
+        Binary cache of the build farm on a host that is a member of the
+        farm. A member reads the cache through its own storage node, not
+        through the tailnet address.
+      '';
+    };
     excludeSubstituters = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
@@ -78,6 +87,7 @@ in
       {
         assertion =
           !cfg.hasTailscaleAuthority
+          || cfg.farmCache != null
           || lib.any (lib.hasInfix "100.64.0.1:5101") config.nix.settings.substituters;
         message = "nix.custom.hasTailscaleAuthority=true requires the tailnet cache substituter.";
       }
@@ -135,16 +145,17 @@ in
               "https://cache.nixos-cuda.org"
               "https://numtide.cachix.org"
             ];
-            tailnet = lib.optionals cfg.hasTailscaleAuthority [
+            tailnet = lib.optionals (cfg.hasTailscaleAuthority && cfg.farmCache == null) [
               "http://100.64.0.1:5101?priority=60"
             ];
+            farm = lib.optional (cfg.farmCache != null) "${cfg.farmCache}?priority=40";
             deploy = lib.optionals useDeployCache [
               "http://${inputs.self.lib.tailnet.fqdn deployController}:5101?priority=50"
             ];
           in
           lib.filter (
             s: !(lib.lists.any (excluded: lib.strings.hasInfix excluded s) cfg.excludeSubstituters)
-          ) (base ++ nvidia ++ tailnet ++ deploy)
+          ) (base ++ nvidia ++ tailnet ++ farm ++ deploy)
         );
 
         trusted-public-keys = lib.mkForce (
@@ -158,7 +169,7 @@ in
               "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
               "numtide.cachix.org-1:2ps1kLBUWjxIneOy1Ik6cQjb41X0iXVXeHigGmycPPE="
             ];
-            tailnet = lib.optionals cfg.hasTailscaleAuthority [
+            tailnet = lib.optionals (cfg.hasTailscaleAuthority || cfg.farmCache != null) [
               "binary-cache-key:YUqGpOpjoO0zIREJVH0PAdjy9L3DWi917Z8/eFqQqy8="
             ];
             deploy = lib.optional useDeployCache deployCacheKey;

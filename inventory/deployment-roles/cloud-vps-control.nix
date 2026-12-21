@@ -16,7 +16,6 @@
     "infra:services/tailscale"
     "infra:services/ntfy"
     "infra:services/reverse-ssh-server"
-    "infra:services/harmonia"
     "infra:services/slurm"
     "infra:services/slurm-metrics"
     "infra:services/buildbarn"
@@ -27,7 +26,8 @@
     "infra:services/forgejo"
     "self:services/forgejo-repositories"
     "self:services/forge-ci"
-    "self:services/nix-build-farm"
+    "infra:services/nix-farm"
+    "self:services/nix-farm"
     "self:services/sops"
     "self:deployment-roles/cloud-vps-control"
   ];

@@ -19,7 +19,8 @@
     "infra:services/slurm"
     "infra:services/buildbarn"
     "self:services/sops"
-    "self:services/nix-build-farm"
+    "infra:services/nix-farm"
+    "self:services/nix-farm"
     "self:deployment-roles/server-dev"
   ];
 }

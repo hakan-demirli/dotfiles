@@ -40,16 +40,25 @@ in
     };
 
     # The public listener also carries these names; only tailnet peers are served.
-    caddy.virtualHosts = lib.mapAttrs' (
-      name: port:
-      lib.nameValuePair "http://${name}" {
-        extraConfig = ''
-          @outside not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
-          abort @outside
-          reverse_proxy 127.0.0.1:${toString port}
+    caddy.virtualHosts =
+      lib.mapAttrs' (
+        name: port:
+        lib.nameValuePair "http://${name}" {
+          extraConfig = ''
+            @outside not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+            abort @outside
+            reverse_proxy 127.0.0.1:${toString port}
+          '';
+        }
+      ) sites
+      // {
+        # Hosts outside the farm read the farm cache at the tailnet address.
+        "http://${tailnetAddress}:${toString config.cluster.services.nix-cache.port}".extraConfig = ''
+          reverse_proxy ${lib.removePrefix "http://" config.services.cluster-nix-farm.cacheUrl} {
+            header_up Host localhost
+          }
         '';
-      }
-    ) sites;
+      };
 
     headscale-server = {
       enable = true;
@@ -139,14 +148,6 @@ in
           url = "http://plug-0.lan";
         }
       ];
-    };
-
-    cluster-harmonia = {
-      firewallInterface = config.services.tailscale.interfaceName;
-      signKey = {
-        source = "sops";
-        sopsKeyName = "nix-serve-key";
-      };
     };
 
     cluster-victoriametrics = {

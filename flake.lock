@@ -171,7 +171,9 @@
         "flake-parts": "flake-parts",
         "impermanence": "impermanence",
         "import-tree": "import-tree",
+        "niks3": "niks3",
         "nix-darwin": "nix-darwin",
+        "nix-grpc-store": "nix-grpc-store",
         "nixbot": "nixbot",
         "nixos-hardware": "nixos-hardware",
         "nixpkgs": "nixpkgs",
@@ -180,17 +182,38 @@
         "srvos": "srvos"
       },
       "locked": {
-        "lastModified": 1797763502,
-        "narHash": "sha256-SPb2qwpJvMmvAWDNZsd5O+12espJkJPZY8KgED3/Gxg=",
+        "lastModified": 1797817738,
+        "narHash": "sha256-1c0A0c2xHck8d2WvdzCkgGlFoQtP+koemqLHa/9EH5I=",
         "owner": "hakan-demirli",
         "repo": "infra-lib",
-        "rev": "0ea7272df8eea7faa3892c230be721f7ddb5d820",
+        "rev": "0e00a752646b598ebdb25423a074f1f572ee3d21",
         "type": "github"
       },
       "original": {
         "owner": "hakan-demirli",
         "ref": "main",
         "repo": "infra-lib",
+        "type": "github"
+      }
+    },
+    "niks3": {
+      "inputs": {
+        "nixpkgs": [
+          "infra-lib",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797585618,
+        "narHash": "sha256-3y9gxZd/D8Pb63U/lonJGWemw9s+Df7cM/Lv8eKbajw=",
+        "owner": "Mic92",
+        "repo": "niks3",
+        "rev": "51e30e3dfbd46b0954a885267737a8b1fe30cb6e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Mic92",
+        "repo": "niks3",
         "type": "github"
       }
     },
@@ -212,6 +235,31 @@
       "original": {
         "owner": "LnL7",
         "repo": "nix-darwin",
+        "type": "github"
+      }
+    },
+    "nix-grpc-store": {
+      "inputs": {
+        "niks3": [
+          "infra-lib",
+          "niks3"
+        ],
+        "nixpkgs": [
+          "infra-lib",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797590590,
+        "narHash": "sha256-URx4h1akheQ8lV9K/gR37+A8FcIZdYexal6p4Cyp2n0=",
+        "owner": "Mic92",
+        "repo": "nix-grpc-store",
+        "rev": "9b1f4d61b19d6da9222f444e661594713e90a570",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Mic92",
+        "repo": "nix-grpc-store",
         "type": "github"
       }
     },
@@ -388,9 +436,17 @@
           "import-tree"
         ],
         "infra-lib": "infra-lib",
+        "niks3": [
+          "infra-lib",
+          "niks3"
+        ],
         "nix-darwin": [
           "infra-lib",
           "nix-darwin"
+        ],
+        "nix-grpc-store": [
+          "infra-lib",
+          "nix-grpc-store"
         ],
         "nixbot": [
           "infra-lib",

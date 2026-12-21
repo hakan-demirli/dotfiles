@@ -42,6 +42,30 @@
     action_memory_gib = 16;
   };
 
+  nix_farm = {
+    scheduler = "vps-oracle-0";
+    builders = [
+      "server-dev-1"
+      "server-dev-2"
+      "server-dev-3"
+      "server-dev-4"
+      "server-dev-5"
+    ];
+    # The dev servers with the most free disk space.
+    storage = [
+      "server-dev-1"
+      "server-dev-4"
+      "server-dev-5"
+    ];
+    systems = [
+      "x86_64-linux"
+      "i686-linux"
+      "aarch64-linux"
+      "riscv64-linux"
+    ];
+    cache_public_key = "binary-cache-key:YUqGpOpjoO0zIREJVH0PAdjy9L3DWi917Z8/eFqQqy8=";
+  };
+
   members = {
     hosts = [
       "handheld-0"
@@ -110,8 +134,37 @@
         role = "controller";
         firewall = "public";
       };
-      nix-build-farm = {
-        port = 2222;
+      # Hosts outside the farm read the farm cache here.
+      nix-cache = {
+        port = 5101;
+        role = "controller";
+      };
+      nix-farm-scheduler = {
+        port = 50052;
+        role = "controller";
+      };
+      nix-farm-cache-index = {
+        port = 5751;
+        role = "controller";
+      };
+      nix-farm-storage-control = {
+        port = 3901;
+        role = "controller";
+      };
+      nix-farm-agents = {
+        port = 8011;
+        role = "controller";
+      };
+      nix-farm-builder = {
+        port = 50052;
+        role = "compute";
+      };
+      nix-farm-storage = {
+        port = 3901;
+        role = "compute";
+      };
+      nix-farm-storage-admin = {
+        port = 3903;
         role = "compute";
       };
       ntfy = {

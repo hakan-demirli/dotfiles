@@ -15,6 +15,7 @@
   nix_builds = {
     jobs = 8;
     memory_mib = 32768;
+    evaluation_memory_mib = 24576;
   };
   remote_execution_worker = {
     slots = 24;

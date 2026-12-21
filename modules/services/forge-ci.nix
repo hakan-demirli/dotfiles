@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  inputs,
   host,
   ...
 }:
@@ -16,10 +15,7 @@ let
   tokenFile = "${stateDir}/forgejo-token";
   impermanenceEnabled = host.impermanence.enable or false;
 
-  buildSystems = lib.unique (
-    [ pkgs.stdenv.hostPlatform.system ]
-    ++ lib.concatMap (machine: machine.systems) config.nix.buildMachines
-  );
+  buildSystems = config.services.cluster-nix-farm.systems;
 
   requiredStatuses = [
     "nixbot/nix-eval"
@@ -89,8 +85,6 @@ let
   };
 in
 {
-  imports = [ inputs.nixbot.nixosModules.nixbot ];
-
   services = {
     forgejo.settings.webhook.ALLOWED_HOST_LIST = "loopback";
 
@@ -113,8 +107,8 @@ in
       admins = [ "gitea:${forge.admin.username}" ];
       # The UI is reachable from the fleet's tailnet only.
       allowUnauthenticatedControl = true;
-      evalWorkerCount = 2;
-      evalMaxMemorySize = 6144;
+      # The agents on the builders evaluate, and the farm runs the builds.
+      buildConcurrency = 32;
 
       gitea = {
         enable = true;
