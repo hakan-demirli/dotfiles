@@ -790,6 +790,9 @@ let
   nixFarmCacheRequestTime =
     endpoint:
     ''sum(rate(api_s3_request_duration_sum{job="nix-farm-storage",api_endpoint="${endpoint}"}[5m])) / sum(rate(api_s3_request_duration_count{job="nix-farm-storage",api_endpoint="${endpoint}"}[5m]))'';
+  nixFarmMemoryPeak =
+    quantile:
+    ''histogram_quantile(${quantile}, sum by (le) (increase(nix_grpc_build_memory_peak_bytes_bucket{job="nix-farm-daemon"}[1h])))'';
   fleetDashboardLinks = [
     {
       asDropdown = false;
@@ -2775,6 +2778,34 @@ let
             })
           ];
         })
+        (mkTimeSeries {
+          id = 71;
+          title = "Build Memory Peak";
+          description = "Most memory that the unit of one build held, over the builds of the last hour. A build slot is sized for the largest builds; a median far below it means that many more small builds fit on a builder.";
+          x = 0;
+          y = 158;
+          w = 24;
+          unit = "bytes";
+          min = 0;
+          links = nixFarmLinks;
+          targets = [
+            (mkTarget {
+              expression = nixFarmMemoryPeak "0.5";
+              legend = "p50";
+              refId = "A";
+            })
+            (mkTarget {
+              expression = nixFarmMemoryPeak "0.95";
+              legend = "p95";
+              refId = "B";
+            })
+            (mkTarget {
+              expression = nixFarmMemoryPeak "1";
+              legend = "max";
+              refId = "C";
+            })
+          ];
+        })
       ];
       refresh = "30s";
       schemaVersion = 42;
@@ -2807,7 +2838,7 @@ let
       timezone = "browser";
       title = "Fleet Overview";
       uid = fleetUid;
-      version = 10;
+      version = 11;
       weekStart = "";
     }
   );
