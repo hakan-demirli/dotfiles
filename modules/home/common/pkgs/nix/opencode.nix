@@ -74,11 +74,23 @@ let
         systemctl --user show --property MainPID --value opencode-serve.service
       }
 
+      api() {
+        opencode api --server ${lib.escapeShellArg serverUrl} get "$1"
+      }
+
+      # An agent that waits for a command in the background is not active, but it needs the server.
+      idle() {
+        local agents commands
+        agents=$(api /api/session/active | jq '.data | length') || return 1
+        commands=$(api /api/experimental/job | jq '[.data[] | select(.status == "running")] | length') || return 1
+        (( agents + commands == 0 ))
+      }
+
       # A restart stops every agent that runs, and the agent does not continue by itself.
       stale=$(server)
       quiet=0
       while [[ "$(server)" == "$stale" ]] && (( quiet < 3 )); do
-        if running=$(opencode api --server ${lib.escapeShellArg serverUrl} get /api/session/active | jq '.data | length') && (( running == 0 )); then
+        if idle; then
           quiet=$((quiet + 1))
         else
           quiet=0
