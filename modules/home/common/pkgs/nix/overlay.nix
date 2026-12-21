@@ -147,17 +147,22 @@ in
 // prev.lib.optionalAttrs prev.stdenv.hostPlatform.isAarch64 {
   # The V4L2 decoders of ARM SoCs return DRM PRIME frames with this patch, so
   # Moonlight renders them without copying each frame through the CPU.
-  moonlight-qt = prev.moonlight-qt.override {
-    ffmpeg = prev.ffmpeg.overrideAttrs (oldAttrs: {
-      patches = (oldAttrs.patches or [ ]) ++ [
-        # https://github.com/LibreELEC/LibreELEC.tv/tree/master/packages/multimedia/ffmpeg/patches/v4l2-drmprime
-        (final.fetchurl {
-          url = "https://raw.githubusercontent.com/LibreELEC/LibreELEC.tv/cd0c6aab93d91cfd1a6043753c80616f551f5218/packages/multimedia/ffmpeg/patches/v4l2-drmprime/0001-v4l2-drmprime.patch";
-          hash = "sha256-NAbLTsoaovRNYhAqmaOT4TVFvZKmS9lam00g+67at64=";
-        })
-      ];
-      # FATE expects decoders without a pixel format list, and the patch declares one.
-      doCheck = false;
-    });
-  };
+  moonlight-qt =
+    (prev.moonlight-qt.override {
+      ffmpeg = prev.ffmpeg.overrideAttrs (oldAttrs: {
+        patches = (oldAttrs.patches or [ ]) ++ [
+          # https://github.com/LibreELEC/LibreELEC.tv/tree/master/packages/multimedia/ffmpeg/patches/v4l2-drmprime
+          (final.fetchurl {
+            url = "https://raw.githubusercontent.com/LibreELEC/LibreELEC.tv/cd0c6aab93d91cfd1a6043753c80616f551f5218/packages/multimedia/ffmpeg/patches/v4l2-drmprime/0001-v4l2-drmprime.patch";
+            hash = "sha256-NAbLTsoaovRNYhAqmaOT4TVFvZKmS9lam00g+67at64=";
+          })
+        ];
+        # FATE expects decoders without a pixel format list, and the patch declares one.
+        doCheck = false;
+      });
+    }).overrideAttrs
+      (oldAttrs: {
+        # A program that pairs with a PIN gets the result as the exit status.
+        patches = (oldAttrs.patches or [ ]) ++ [ ./patches/moonlight-pair-ends-without-a-dialog.patch ];
+      });
 }
