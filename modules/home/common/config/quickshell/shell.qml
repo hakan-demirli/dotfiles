@@ -287,6 +287,47 @@ ShellRoot {
         }
     }
 
+    Binding {
+        target: LevelService
+        property: "menu"
+        value: shell.activeMenu
+    }
+
+    PanelWindow {
+        screen: panel.screen
+        // The window stays for the time that the popup fades out.
+        visible: LevelService.active || levelPopup.opacity > 0
+
+        anchors.bottom: true
+        margins.bottom: Theme.space.extraExtraLarge
+
+        implicitWidth: levelPopup.implicitWidth
+        implicitHeight: levelPopup.implicitHeight
+
+        color: "transparent"
+
+        mask: Region {}
+
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "quickshell-level"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        LevelPopup {
+            id: levelPopup
+
+            anchors.fill: parent
+            opacity: LevelService.active ? 1 : 0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.duration.short3
+                    easing.type: Easing.OutCubic
+                }
+            }
+        }
+    }
+
     IpcHandler {
         target: "shell"
 

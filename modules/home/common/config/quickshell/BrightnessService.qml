@@ -9,7 +9,8 @@ Singleton {
 
     property string device: ""
     readonly property int maximum: readInteger(maximumFile)
-    readonly property int percent: maximum > 0 ? Math.round(readInteger(valueFile) * 100 / maximum) : -1
+    // The percent is -1 until the device gave its brightness.
+    readonly property int percent: maximum > 0 && valueFile.loaded ? Math.round(readInteger(valueFile) * 100 / maximum) : -1
 
     signal applied
 
