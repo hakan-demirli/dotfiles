@@ -7,11 +7,20 @@ hl.monitor({
 })
 
 shellScale = 4 / 3
+shellConsole = true
 idleDaemon = "hypridle --config ~/.config/hypr/hypridle-no-lock.conf"
 sessionApps = {}
-sessionServices = { "quickshell.service", "pegasus.service" }
+sessionServices = { "quickshell.service", "game-library.service" }
 
 hl.config({
+  ecosystem = {
+    no_donation_nag = true,
+  },
+  decoration = {
+    blur = {
+      enabled = false,
+    },
+  },
   input = {
     touchdevice = {
       output = "DSI-1",

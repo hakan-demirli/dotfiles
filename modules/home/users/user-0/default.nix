@@ -107,6 +107,7 @@ in
       ".config/eden" = "persistent";
       ".local/share/Vita3K" = "persistent";
       ".local/share/eden" = "persistent";
+      ".local/share/game-library" = "persistent";
       ".local/share/umu" = "persistent";
       ".local/state/input-profile" = "persistent";
       Games = "persistent";

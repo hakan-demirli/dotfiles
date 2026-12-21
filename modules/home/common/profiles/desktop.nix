@@ -31,7 +31,7 @@ in
   ++ lib.optionals (lib.elem "handheld" (facts.deploymentRoles or [ ])) [
     ../pkgs/nix/gamepad_idle_inhibit.nix
     ../pkgs/nix/input_profile.nix
-    ../pkgs/nix/pegasus.nix
+    ../pkgs/nix/game_library.nix
   ];
 
   home = {
