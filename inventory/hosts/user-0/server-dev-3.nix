@@ -50,6 +50,12 @@
     swap_size = "32G";
   };
 
+  local_storage = {
+    tmp.disk = "/dev/disk/by-id/nvme-Samsung_SSD_980_PRO_with_Heatsink_1TB_S6WSNS0TA15950R";
+    scratch.disk = "/dev/disk/by-id/nvme-Samsung_SSD_980_PRO_with_Heatsink_1TB_S6WSNS0TA15950R";
+    persistent_tmp = [ "opencode" ];
+  };
+
   impermanence = {
     enable = true;
     rollback_backend = "btrfs";
