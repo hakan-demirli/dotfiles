@@ -117,6 +117,8 @@ in
       allowUnauthenticatedControl = true;
       # The agents on the builders evaluate, and the farm runs the builds.
       buildConcurrency = 32;
+      # An evaluation takes two to three minutes. One that stands still ends here.
+      evalTimeout = 15 * 60;
 
       gitea = {
         enable = true;
