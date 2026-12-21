@@ -331,6 +331,15 @@ Item {
                     font.pixelSize: Theme.font.bodyLargeSize
                     onTextChanged: root.password = text
                     Keys.onReturnPressed: root.connectPending()
+                    // A console has no keyboard, so the on-screen one comes with the field.
+                    onActiveFocusChanged: {
+                        if (!SystemActions.consoleShell)
+                            return;
+                        if (activeFocus)
+                            KeyboardService.open();
+                        else
+                            KeyboardService.close();
+                    }
                 }
 
                 Text {

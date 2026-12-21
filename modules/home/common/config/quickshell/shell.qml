@@ -41,7 +41,7 @@ ShellRoot {
         }
 
         screen: Quickshell.screens[0]
-        visible: shell.barVisible && !fullscreenActive
+        visible: shell.barVisible && !fullscreenActive && !SystemActions.consoleShell
 
         anchors.bottom: true
         anchors.right: true
@@ -90,8 +90,8 @@ ShellRoot {
         anchors.bottom: true
         anchors.right: true
         margins.top: Theme.space.small
-        margins.bottom: panel.thickness + Theme.space.small
-        margins.right: panel.thickness + Theme.space.small
+        margins.bottom: (SystemActions.consoleShell ? 0 : panel.thickness) + Theme.space.small
+        margins.right: (SystemActions.consoleShell ? 0 : panel.thickness) + Theme.space.small
         implicitWidth: menuSurface.implicitWidth
         color: "transparent"
 
@@ -138,7 +138,18 @@ ShellRoot {
 
     Process {
         command: ["input-profile", "hold", "navigate"]
-        running: shell.navigating && menuWindow.visible && SystemActions.inputProfiles.length > 0
+        running: SystemActions.inputProfilesInstalled && (shell.navigating && menuWindow.visible || SystemActions.consoleShell && Launcher.navigation)
+    }
+
+    // A console has a home screen in place of a desktop.
+    LazyLoader {
+        active: SystemActions.consoleShell
+
+        ConsoleShell {
+            screen: panel.screen
+            menuVisible: menuWindow.visible
+            onMenuRequested: menu => shell.navigate(menu)
+        }
     }
 
     PanelWindow {
@@ -212,7 +223,7 @@ ShellRoot {
         id: deadlineWindow
 
         screen: panel.screen
-        visible: DeadlineService.timelineVisible && !panel.fullscreenActive
+        visible: DeadlineService.timelineVisible && !panel.fullscreenActive && !SystemActions.consoleShell
 
         anchors.bottom: true
         anchors.left: true

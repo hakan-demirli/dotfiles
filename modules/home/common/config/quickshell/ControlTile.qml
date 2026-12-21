@@ -7,6 +7,8 @@ Rectangle {
     property string icon: ""
     property string title: ""
     property string subtitle: ""
+    // The tile opens a menu, which its chevron shows.
+    property bool navigates: true
 
     signal activated
 
@@ -57,6 +59,7 @@ Rectangle {
         }
 
         Text {
+            visible: root.navigates
             text: "\ue5cc"
             color: ShellPalette.foregroundMuted
             font.family: Theme.font.symbols

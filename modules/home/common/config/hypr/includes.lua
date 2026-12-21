@@ -8,6 +8,8 @@ idleDaemon = "hypridle"
 sessionApps = { "firefox", "kitty tmux_home.sh" }
 sessionServices = { "quickshell.service" }
 shellScale = 1
+-- A console shell has a home screen in place of a desktop.
+shellConsole = false
 
 hl.on("hyprland.start", function()
   hl.exec_cmd("xremap ~/.config/xremap/config.yml")
@@ -27,6 +29,8 @@ hl.on("hyprland.start", function()
     "dbus-update-activation-environment --systemd --all"
       .. " && systemctl --user set-environment QUICKSHELL_SCALE="
       .. shellScale
+      .. " QUICKSHELL_CONSOLE="
+      .. (shellConsole and 1 or 0)
       .. " && systemctl --user start "
       .. table.concat(sessionServices, " ")
   )

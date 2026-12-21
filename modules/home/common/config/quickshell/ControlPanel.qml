@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Bluetooth
-import Quickshell.Wayland
 import Quickshell.Services.Pipewire
+import Quickshell.Wayland
 
 Item {
     id: root
@@ -38,17 +38,6 @@ Item {
             onClose: root.requestClose()
             actions: [
                 HeaderButton {
-                    readonly property var app: ToplevelManager.activeToplevel
-
-                    visible: app !== null
-                    icon: "\ue879"
-                    tooltip: app ? `Close ${app.title || app.appId}` : ""
-                    onActivated: {
-                        app.close();
-                        root.requestClose();
-                    }
-                },
-                HeaderButton {
                     icon: NotificationService.doNotDisturb ? "\ue644" : "\ue7f4"
                     badge: NotificationService.unseen > 0 ? String(NotificationService.unseen) : ""
                     tooltip: NotificationService.unseen > 0 ? `${NotificationService.unseen} new notifications` : "Notifications"
@@ -60,6 +49,19 @@ Item {
                     onActivated: root.requestMenu("power")
                 }
             ]
+        }
+
+        ControlTile {
+            Layout.fillWidth: true
+            visible: SystemActions.consoleShell && (Launcher.phase === Launcher.Phase.Running || Launcher.phase === Launcher.Phase.Starting)
+            navigates: false
+            icon: "\ue879"
+            title: `${Launcher.phase === Launcher.Phase.Starting ? "Cancel" : "Quit"} ${Launcher.item?.title ?? ToplevelManager.activeToplevel?.title ?? "the app"}`
+            subtitle: "Back to the home screen"
+            onActivated: {
+                root.requestClose();
+                Launcher.quit();
+            }
         }
 
         RowLayout {

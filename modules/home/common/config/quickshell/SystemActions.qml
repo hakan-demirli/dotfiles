@@ -23,8 +23,12 @@ Singleton {
     property var inputProfiles: []
     property string inputProfile: ""
     property bool inputProfilesInstalled: false
-    // The controls follow the app in front, which keeps its own profile.
-    readonly property string frontApp: ToplevelManager.activeToplevel?.appId ?? ""
+    // The game that a console started. It has the screen before its first window.
+    property string frontGame: ""
+    // The controls follow the game or the app in front, which keeps its own profile.
+    readonly property string frontApp: frontGame.length > 0 ? frontGame : ToplevelManager.activeToplevel?.appId ?? ""
+    // A console has a home screen in place of a desktop, and touch and gamepad input but no keyboard.
+    readonly property bool consoleShell: Quickshell.env("QUICKSHELL_CONSOLE") === "1"
     property bool lowLatencyAvailable: false
     property bool lowLatency: false
     readonly property bool deviceAvailable: powerProfileAvailable || inputProfiles.length > 0 || boardCommands.includes("leds")

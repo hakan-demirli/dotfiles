@@ -201,6 +201,8 @@ QtObject {
         readonly property int textFieldHeight: metrics.listRowHeight
         readonly property int batteryGaugeHeight: metrics.controlRowHeight * 3
 
+        readonly property int gestureEdge: Theme.space.large
+
         readonly property int keyboardKeyHeight: metrics.touchTarget
         readonly property int keyboardGap: Theme.space.extraSmall
         readonly property int keyboardMaximumWidth: metrics.touchTarget * 24
