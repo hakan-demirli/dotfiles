@@ -231,23 +231,15 @@ for i = 1, 9 do
 end
 hl.bind(mainMod .. " + CTRL + 0", hl.dsp.window.move({ workspace = 10 }))
 
-hl.bind(
-  "XF86AudioRaiseVolume",
-  hl.dsp.exec_cmd("swayosd-client --output-volume +5"),
-  { locked = true, repeating = true }
-)
-hl.bind(
-  "XF86AudioLowerVolume",
-  hl.dsp.exec_cmd("swayosd-client --output-volume -5"),
-  { locked = true, repeating = true }
-)
-hl.bind("XF86AudioMute", hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle"), { locked = true })
+-- The shell shows the volume and the brightness when they change.
+local volumeUp = hl.dsp.exec_cmd("wpctl set-volume --limit 1 @DEFAULT_AUDIO_SINK@ 5%+")
+local volumeDown = hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-")
 
-hl.bind(
-  "XF86AudioMicMute",
-  hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle && swayosd-client --input-volume +0"),
-  { locked = true }
-)
+hl.bind("XF86AudioRaiseVolume", volumeUp, { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume", volumeDown, { locked = true, repeating = true })
+hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true })
+
+hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true })
 
 hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightness_step.sh up"), { locked = true, repeating = true })
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightness_step.sh down"), { locked = true, repeating = true })
@@ -264,8 +256,8 @@ hl.bind("XF86ScreenSaver", hl.dsp.dpms({ action = "toggle" }), { locked = true }
 
 hl.bind("XF86Launch6", hl.dsp.dpms({ action = "toggle" }), { locked = true })
 
-hl.bind("XF86Launch8", hl.dsp.exec_cmd("swayosd-client --output-volume 5"), { locked = true })
-hl.bind("XF86Launch7", hl.dsp.exec_cmd("swayosd-client --output-volume -5"), { locked = true })
+hl.bind("XF86Launch8", volumeUp, { locked = true })
+hl.bind("XF86Launch7", volumeDown, { locked = true })
 hl.bind("XF86Tools", hl.dsp.exec_cmd("brightness_step.sh up"), { locked = true })
 hl.bind("XF86Launch5", hl.dsp.exec_cmd("brightness_step.sh down"), { locked = true })
 

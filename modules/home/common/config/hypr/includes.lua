@@ -26,7 +26,6 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("battery_status.py collect")
     hl.exec_cmd("systemctl start --user polkit-gnome-authentication-agent-1")
   end
-  hl.exec_cmd("swayosd-server")
   hl.exec_cmd("sh -c 'mkdir -p ~/.local/state && exec auto_refresh >>~/.local/state/auto_refresh.log 2>&1'")
   hl.exec_cmd(idleDaemon .. " &")
 

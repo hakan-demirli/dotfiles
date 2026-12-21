@@ -119,7 +119,6 @@ rec {
       sioyek
       slurp
       sunshine
-      swayosd
       tailscale-systray
       tor-browser
       transmission_4-qt

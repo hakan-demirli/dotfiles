@@ -22,4 +22,4 @@ else
   step=10
 fi
 
-exec swayosd-client --min-brightness 0 --brightness "$sign$step"
+exec brightnessctl --quiet set "$step%$sign"
