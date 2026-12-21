@@ -21,6 +21,7 @@
     "self:system/fleet-deploy-at-night"
     "self:system/fleet-member"
     "infra:services/desktop/hyprland"
+    "self:services/hyprland"
     "infra:services/tailscale"
     "self:services/sops"
     "self:services/input-profiles"

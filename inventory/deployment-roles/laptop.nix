@@ -27,6 +27,7 @@
     "self:system/fleet-deploy-at-night"
     "self:system/fleet-member"
     "infra:services/desktop/hyprland"
+    "self:services/hyprland"
     "infra:services/tailscale"
     "infra:services/slurm-client"
     "infra:services/yubikey"
