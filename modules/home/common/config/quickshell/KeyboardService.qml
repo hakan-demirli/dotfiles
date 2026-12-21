@@ -128,4 +128,19 @@ Singleton {
             root.lockedCode = 0;
         }
     }
+
+    // A console has no keyboard. A text field of any app that gets the focus
+    // opens this keyboard, and the keyboard closes when the field loses the focus.
+    Process {
+        command: ["oskd-focus"]
+        running: SystemActions.consoleShell
+        stdout: SplitParser {
+            onRead: line => {
+                if (line === "active")
+                    root.open();
+                else if (line === "inactive")
+                    root.close();
+            }
+        }
+    }
 }
