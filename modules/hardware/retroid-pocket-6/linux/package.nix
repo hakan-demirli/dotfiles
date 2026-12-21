@@ -224,6 +224,8 @@ let
       NTFS3_FS = module;
       ISO9660_FS = module;
       UDF_FS = module;
+      BLK_DEV_LOOP = yes;
+      EROFS_FS = module;
 
       NF_NAT = module;
       NF_TABLES = module;
