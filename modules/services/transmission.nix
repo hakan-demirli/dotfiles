@@ -12,11 +12,23 @@ let
   inherit (config.services.transmission.settings) rpc-port;
   # Downloads are personal data. infra:services/transmission has no enable option, so the import decides.
   enabled = lib.elem host.id transmission.hosts;
+  scratch = ((host.local_storage or null).scratch.disk or null) != null;
+  scratchDir = "/scratch/transmission";
 in
 {
   imports = lib.optional enabled "${inputs.infra-lib}/modules/services/transmission.nix";
 
   config = lib.optionalAttrs enabled {
+    # The service sees only the directories that it gets. With this one, a
+    # torrent can have the scratch disk as its destination.
+    systemd = lib.mkIf scratch {
+      tmpfiles.rules = [ "d ${scratchDir} 2770 transmission transmission -" ];
+      services.transmission = {
+        unitConfig.RequiresMountsFor = [ "/scratch" ];
+        serviceConfig.BindPaths = [ scratchDir ];
+      };
+    };
+
     assertions = [
       {
         assertion = rpc-port == transmission.port;
