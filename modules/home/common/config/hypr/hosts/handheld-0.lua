@@ -30,6 +30,9 @@ hl.config({
   misc = {
     enable_anr_dialog = false,
     exit_window_retains_fullscreen = true,
+    -- A key press or a touch on the dark screen only wakes the screen. It
+    -- does not also start the selected game or change the volume.
+    dpms_wake_consumes_input = true,
   },
 })
 

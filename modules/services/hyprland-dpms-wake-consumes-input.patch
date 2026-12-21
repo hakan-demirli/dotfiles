@@ -1,0 +1,143 @@
+From f96be1b5dc92f225ac5630a82e1a956aed73c785 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Mon, 21 Dec 2026 22:03:24 +0100
+Subject: [PATCH] input: add misc:dpms_wake_consumes_input
+
+With misc:key_press_enables_dpms, a key press that arrives while DPMS is
+off goes to the binds and to the focused client first, and then wakes
+the monitors. A touch on a dark monitor goes to the surface below the
+finger.
+
+With misc:dpms_wake_consumes_input, such a key press only wakes the
+monitors. The event handlers, the binds, the input method and the
+clients get neither the press nor its release, and the press is not
+part of the key state that the keyboards share. A touch that starts
+while DPMS is off is consumed until it ends, like a touch of a
+workspace swipe. It still counts as activity, so an idle daemon can
+wake the monitors.
+
+The default is off, which keeps the current behaviour.
+---
+ src/config/values/ConfigValues.cpp  |  1 +
+ src/managers/input/InputManager.cpp | 29 +++++++++++++++++++++++++++--
+ src/managers/input/InputManager.hpp | 11 +++++++++++
+ src/managers/input/Touch.cpp        |  4 +++-
+ 4 files changed, 42 insertions(+), 3 deletions(-)
+
+diff --git a/src/config/values/ConfigValues.cpp b/src/config/values/ConfigValues.cpp
+index deabc8a..28d9737 100644
+--- a/src/config/values/ConfigValues.cpp
++++ b/src/config/values/ConfigValues.cpp
+@@ -571,6 +571,7 @@ std::vector<SP<IValue>> Values::getConfigValues() {
+                 {.min = 0, .max = 3, .map = OptionMap{{"off", 0}, {"on", 1}, {"fullscreen", 2}, {"fullscreen_game", 3}}, .refresh = Supplementary::REFRESH_MONITOR_STATES}),
+         MS<Bool>("misc:mouse_move_enables_dpms", "If DPMS is set to off, wake up the monitors if the mouse moves", false),
+         MS<Bool>("misc:key_press_enables_dpms", "If DPMS is set to off, wake up the monitors if a key is pressed.", false),
++        MS<Bool>("misc:dpms_wake_consumes_input", "If DPMS is set to off, do not pass a key press that wakes up the monitors, or a touch, to binds and apps.", false),
+         MS<Bool>("misc:name_vk_after_proc", "Name virtual keyboards after the processes that create them.", true),
+         MS<Bool>("misc:always_follow_on_dnd", "Will make mouse focus follow the mouse when drag and dropping.", true),
+         MS<Bool>("misc:layers_hog_keyboard_focus", "If true, will make keyboard-interactive layers keep their focus on mouse move.", true,
+diff --git a/src/managers/input/InputManager.cpp b/src/managers/input/InputManager.cpp
+index 3698c69..d8f496e 100644
+--- a/src/managers/input/InputManager.cpp
++++ b/src/managers/input/InputManager.cpp
+@@ -1159,7 +1159,8 @@ void CInputManager::setupKeyboard(SP<IKeyboard> keeb) {
+     keeb->m_keyboardEvents.key.listenStatic([this, keeb = keeb.get()](const IKeyboard::SKeyEvent& event) {
+         auto PKEEB = keeb->m_self.lock();
+ 
+-        onKeyboardKey(event, PKEEB);
++        if (!consumeDPMSWakeKey(event, PKEEB))
++            onKeyboardKey(event, PKEEB);
+ 
+         if (PKEEB->m_enabled)
+             PROTO::idle->onActivity();
+@@ -1546,6 +1547,7 @@ void CInputManager::destroyKeyboard(SP<IKeyboard> pKeyboard) {
+     Keybinds::mgr()->onDeviceRemoved(pKeyboard);
+     g_pSeatManager->m_keyboardEventHandlers.onKeyboardRemoved(pKeyboard);
+     std::erase_if(m_keyboards, [pKeyboard](const auto& other) { return other == pKeyboard; });
++    std::erase_if(m_dpmsWakeKeys, [pKeyboard](const auto& k) { return k.keyboard == pKeyboard; });
+ 
+     if (!m_keyboards.empty()) {
+         bool found = false;
+@@ -1699,6 +1701,28 @@ uint32_t CInputManager::hyprlandModsToXkb(SP<IKeyboard> relative, Input::Modifie
+     return xkb;
+ }
+ 
++bool CInputManager::consumeDPMSWakeKey(const IKeyboard::SKeyEvent& event, SP<IKeyboard> pKeyboard) {
++    static auto PDPMS     = CConfigValue<Config::INTEGER>("misc:key_press_enables_dpms");
++    static auto PDPMSWAKE = CConfigValue<Config::BOOL>("misc:dpms_wake_consumes_input");
++
++    if (event.state == WL_KEYBOARD_KEY_STATE_RELEASED)
++        return std::erase_if(m_dpmsWakeKeys, [&](const auto& k) { return k.keyboard == pKeyboard && k.keycode == event.keycode; }) > 0;
++
++    if (isDPMSWakeKey(pKeyboard, event.keycode))
++        return true;
++
++    // a press that arrives while DPMS is off only wakes the monitors, see setupKeyboard
++    if (event.state != WL_KEYBOARD_KEY_STATE_PRESSED || !*PDPMSWAKE || !pKeyboard->m_enabled || !*PDPMS || g_pCompositor->m_dpmsStateOn)
++        return false;
++
++    m_dpmsWakeKeys.emplace_back(SDPMSWakeKey{.keyboard = pKeyboard, .keycode = event.keycode});
++    return true;
++}
++
++bool CInputManager::isDPMSWakeKey(SP<IKeyboard> pKeyboard, uint32_t keycode) {
++    return std::ranges::any_of(m_dpmsWakeKeys, [&](const auto& k) { return k.keyboard == pKeyboard && k.keycode == keycode; });
++}
++
+ void CInputManager::onKeyboardKey(const IKeyboard::SKeyEvent& event, SP<IKeyboard> pKeyboard) {
+     if (!pKeyboard->m_enabled || !pKeyboard->m_allowed)
+         return;
+@@ -1964,7 +1988,8 @@ bool CInputManager::shareKeyFromAllKBs(uint32_t key, bool pressed) {
+         if (!kb->m_enabled)
+             continue;
+ 
+-        const bool PRESSED = kb->getPressed(key);
++        // the press of a key that woke the monitors never reached the seat
++        const bool PRESSED = kb->getPressed(key) && !isDPMSWakeKey(kb, key);
+         if (PRESSED)
+             return PRESSED;
+     }
+diff --git a/src/managers/input/InputManager.hpp b/src/managers/input/InputManager.hpp
+index 225e286..fd3f9c7 100644
+--- a/src/managers/input/InputManager.hpp
++++ b/src/managers/input/InputManager.hpp
+@@ -303,6 +303,17 @@ class CInputManager {
+     // for swallowing button presses that triggered a focus change
+     std::vector<SHeldPointerButton> m_swallowedFocusButtons;
+ 
++    struct SDPMSWakeKey {
++        WP<IKeyboard> keyboard;
++        uint32_t      keycode = 0;
++    };
++
++    // for swallowing key presses that woke the monitors, until their release
++    std::vector<SDPMSWakeKey> m_dpmsWakeKeys;
++
++    bool                      consumeDPMSWakeKey(const IKeyboard::SKeyEvent& event, SP<IKeyboard> pKeyboard);
++    bool                      isDPMSWakeKey(SP<IKeyboard> pKeyboard, uint32_t keycode);
++
+     // idle inhibitors
+     struct SIdleInhibitor {
+         SP<CIdleInhibitor>  inhibitor;
+diff --git a/src/managers/input/Touch.cpp b/src/managers/input/Touch.cpp
+index 92c1fe9..b3ccebf 100644
+--- a/src/managers/input/Touch.cpp
++++ b/src/managers/input/Touch.cpp
+@@ -24,6 +24,7 @@ void CInputManager::onTouchDown(ITouch::SDownEvent e) {
+     auto                 gapsOut     = *PGAPSOUT;
+     static auto          PBORDERSIZE = CConfigValue<Config::INTEGER>("general:border_size");
+     static auto          PSWIPEINVR  = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_touch_invert");
++    static auto          PDPMSWAKE   = CConfigValue<Config::BOOL>("misc:dpms_wake_consumes_input");
+ 
+     Event::SCallbackInfo info;
+     Event::bus()->m_events.input.touch.down.emit(e, info);
+@@ -36,7 +37,8 @@ void CInputManager::onTouchDown(ITouch::SDownEvent e) {
+     std::erase_if(m_touchData.consumedTouches, [](const auto& touch) { return touch.device.expired(); });
+ 
+     // Keep every suppressed finger consumed through its up or hardware cancel, even if the swipe is cancelled internally.
+-    if (m_touchData.workspaceSwipe || !m_touchData.consumedTouches.empty() || g_pUnifiedWorkspaceSwipe->isGestureInProgress()) {
++    // A touch that starts while DPMS is off only counts as activity, which can wake the monitors.
++    if (m_touchData.workspaceSwipe || !m_touchData.consumedTouches.empty() || g_pUnifiedWorkspaceSwipe->isGestureInProgress() || (*PDPMSWAKE && !g_pCompositor->m_dpmsStateOn)) {
+         if (std::ranges::none_of(m_touchData.consumedTouches, [&e](const auto& touch) { return touch.device == e.device && touch.id == e.touchID; }))
+             m_touchData.consumedTouches.emplace_back(STouchData::SConsumedTouch{
+                 .device = e.device,
