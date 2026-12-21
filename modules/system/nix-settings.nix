@@ -69,7 +69,8 @@ in
       description = ''
         Binary cache of the build farm on a host that is a member of the
         farm. A member reads the cache through its own storage node, not
-        through the tailnet address.
+        through the tailnet address, and asks it before every other cache:
+        the answer is local, and a build of the farm is in no other cache.
       '';
     };
     excludeSubstituters = lib.mkOption {
@@ -148,7 +149,7 @@ in
             tailnet = lib.optionals (cfg.hasTailscaleAuthority && cfg.farmCache == null) [
               "http://100.64.0.1:5101?priority=60"
             ];
-            farm = lib.optional (cfg.farmCache != null) "${cfg.farmCache}?priority=40";
+            farm = lib.optional (cfg.farmCache != null) "${cfg.farmCache}?priority=5";
             deploy = lib.optionals useDeployCache [
               "http://${inputs.self.lib.tailnet.fqdn deployController}:5101?priority=50"
             ];
