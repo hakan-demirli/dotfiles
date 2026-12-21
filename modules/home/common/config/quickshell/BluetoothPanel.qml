@@ -46,6 +46,14 @@ Item {
         discoveryRestart.restart();
     }
 
+    // A console has no pairing agent to accept a device that connects again
+    // on its own, so the console trusts the device before the pairing starts.
+    function pair(device) {
+        if (SystemActions.consoleShell)
+            device.trusted = true;
+        device.pair();
+    }
+
     Component.onCompleted: updateDiscovery()
     Component.onDestruction: {
         if (adapter)
@@ -249,7 +257,7 @@ Item {
                         else if (device.paired)
                             device.modelData.connect();
                         else
-                            device.modelData.pair();
+                            root.pair(device.modelData);
                     }
                 }
             }
