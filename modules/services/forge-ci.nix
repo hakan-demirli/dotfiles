@@ -58,6 +58,11 @@ let
     };
   };
 
+  repositories = {
+    dotfiles = promoted;
+    infra-lib = promoted;
+  };
+
   mintToken = pkgs.writeShellApplication {
     name = "forge-ci-token";
     runtimeInputs = [
@@ -91,10 +96,13 @@ in
     forgejo-repositories = {
       users.${bot}.email = "${bot}@${forge.domain}";
 
-      repositories = {
-        dotfiles = promoted;
-        infra-lib = promoted;
-      };
+      inherit repositories;
+    };
+
+    # A fast-forward needs the tip of the branch: the queue gives it to one pull request at a time.
+    forgejo-merge-queue = {
+      inherit tokenFile;
+      branches = lib.mapAttrs (_: repository: repository.defaultBranch) repositories;
     };
 
     nixbot = {
@@ -151,7 +159,14 @@ in
       after = [ "forge-ci-token.service" ];
       requires = [ "forge-ci-token.service" ];
     };
-  };
+  }
+  // lib.mapAttrs' (
+    name: _:
+    lib.nameValuePair "forgejo-merge-queue-${name}" {
+      after = [ "forge-ci-token.service" ];
+      requires = [ "forge-ci-token.service" ];
+    }
+  ) repositories;
 
   environment.persistence = lib.mkIf impermanenceEnabled {
     "/persist/system".directories = [

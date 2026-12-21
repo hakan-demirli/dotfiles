@@ -24,6 +24,7 @@
     "infra:services/transmission"
     "infra:services/fail2ban"
     "infra:services/forgejo"
+    "infra:services/forgejo-merge-queue"
     "self:services/forgejo-repositories"
     "self:services/forge-ci"
     "infra:services/nix-farm"
