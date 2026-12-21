@@ -776,6 +776,20 @@ let
   buildbarnByHost =
     quantile: metric: selector:
     "histogram_quantile(${quantile}, sum by (le, host) (${withHost "rate(${metric}_bucket{${selector}}[5m])"}))";
+  nixFarmLinks = [
+    (mkDashboardLink {
+      uid = fleetLogsUid;
+      title = "Show scheduler, builder, cache and CI messages";
+      manager = "system";
+      unit = lib.escapeURL "nix-grpc-daemon.service|garage.service|niks3.service|nixbot.service|nixbot-agent.service";
+    })
+  ];
+  nixFarmQueued = ''sum(nix_grpc_sched{job="nix-farm-daemon",kind="queued"})'';
+  nixFarmRunning = ''sum(nix_grpc_sched_system{job="nix-farm-daemon",kind="running"})'';
+  nixFarmSlots = ''sum(nix_grpc_sched_system{job="nix-farm-daemon",kind="slots"})'';
+  nixFarmCacheRequestTime =
+    endpoint:
+    ''sum(rate(api_s3_request_duration_sum{job="nix-farm-storage",api_endpoint="${endpoint}"}[5m])) / sum(rate(api_s3_request_duration_count{job="nix-farm-storage",api_endpoint="${endpoint}"}[5m]))'';
   fleetDashboardLinks = [
     {
       asDropdown = false;
@@ -2589,6 +2603,178 @@ let
             })
           ];
         })
+        (mkRow {
+          id = 60;
+          title = "Nix Farm";
+          y = 137;
+        })
+        (mkStat {
+          id = 61;
+          title = "Scheduler";
+          description = "Whether a scheduler leads the farm. Without it, no Nix build of the CI starts.";
+          expression = ''max(nix_grpc_sched{job="nix-farm-daemon",kind="leader"}) or on() vector(0)'';
+          x = 0;
+          y = 138;
+          thresholds = healthyThresholds;
+          mappings = upMappings;
+          links = nixFarmLinks;
+        })
+        (mkStat {
+          id = 62;
+          title = "Builders Up";
+          description = "Builders that the scheduler gives builds to.";
+          expression = ''max(nix_grpc_sched{job="nix-farm-daemon",kind="workers"}) or on() vector(0)'';
+          x = 4;
+          y = 138;
+          colorMode = "none";
+          links = nixFarmLinks;
+        })
+        (mkStat {
+          id = 63;
+          title = "Builds Queued";
+          description = "Builds that wait for a free slot on a builder. A queue that stays above zero means the builders need more slots.";
+          expression = nixFarmQueued;
+          x = 8;
+          y = 138;
+          colorMode = "none";
+          links = [
+            (mkPanelLink {
+              uid = fleetUid;
+              panel = 67;
+              title = "Show queue history";
+            })
+          ];
+        })
+        (mkStat {
+          id = 64;
+          title = "Builds Running";
+          expression = nixFarmRunning;
+          x = 12;
+          y = 138;
+          colorMode = "none";
+          links = [
+            (mkPanelLink {
+              uid = fleetUid;
+              panel = 67;
+              title = "Show queue history";
+            })
+          ];
+        })
+        (mkStat {
+          id = 65;
+          title = "Build Slots";
+          description = "Builds that all builders can run at the same time.";
+          expression = nixFarmSlots;
+          x = 16;
+          y = 138;
+          colorMode = "none";
+          links = nixFarmLinks;
+        })
+        (mkStat {
+          id = 66;
+          title = "Cache Size";
+          description = "Size of the store paths in the cache of the farm, before compression.";
+          expression = ''max(niks3_cache_logical_bytes{job="nix-farm-cache-index"})'';
+          x = 20;
+          y = 138;
+          unit = "bytes";
+          colorMode = "none";
+          links = nixFarmLinks;
+        })
+        (mkTimeSeries {
+          id = 67;
+          title = "Nix Farm Builds";
+          x = 0;
+          y = 142;
+          w = 12;
+          unit = "short";
+          min = 0;
+          links = nixFarmLinks;
+          overrides = [
+            (mkSeriesColor "Queued" "orange")
+            (mkSeriesColor "Running" "green")
+          ];
+          targets = [
+            (mkTarget {
+              expression = nixFarmQueued;
+              legend = "Queued";
+              refId = "A";
+            })
+            (mkTarget {
+              expression = nixFarmRunning;
+              legend = "Running";
+              refId = "B";
+            })
+            (mkTarget {
+              expression = nixFarmSlots;
+              legend = "Slots";
+              refId = "C";
+            })
+          ];
+        })
+        (mkTimeSeries {
+          id = 68;
+          title = "Builder Time by Step";
+          description = "Seconds in each second that all builders spend to get the inputs (substitute), to build, and to publish the outputs. When substitute or publish is above build, the cache holds the farm back.";
+          x = 12;
+          y = 142;
+          w = 12;
+          unit = "s";
+          min = 0;
+          links = nixFarmLinks;
+          targets = [
+            (mkTarget {
+              expression = ''sum by (phase) (rate(nix_grpc_phase_seconds_sum{job="nix-farm-daemon",method="BuildDerivation"}[5m]))'';
+              legend = "{{phase}}";
+              refId = "A";
+            })
+          ];
+        })
+        (mkTimeSeries {
+          id = 69;
+          title = "Builds Running by Host";
+          x = 0;
+          y = 150;
+          w = 12;
+          unit = "short";
+          min = 0;
+          links = nixFarmLinks;
+          targets = [
+            (mkTarget {
+              expression = "sum by (host) (${withHost ''nix_grpc_inflight{job="nix-farm-daemon",kind="build_slot"}''})";
+              legend = "{{host}}";
+              refId = "A";
+            })
+          ];
+        })
+        (mkTimeSeries {
+          id = 70;
+          title = "Cache Request Time";
+          description = "Mean time of one request to the storage of the cache. Writes of seconds mean that the storage hosts hold the farm back.";
+          x = 12;
+          y = 150;
+          w = 12;
+          unit = "s";
+          min = 0;
+          links = nixFarmLinks;
+          targets = [
+            (mkTarget {
+              expression = nixFarmCacheRequestTime "PutObject";
+              legend = "Write of a small object";
+              refId = "A";
+            })
+            (mkTarget {
+              expression = nixFarmCacheRequestTime "UploadPart";
+              legend = "Write of a part of a large object";
+              refId = "B";
+            })
+            (mkTarget {
+              expression = nixFarmCacheRequestTime "GetObject";
+              legend = "Read";
+              refId = "C";
+            })
+          ];
+        })
       ];
       refresh = "30s";
       schemaVersion = 42;
@@ -2621,7 +2807,7 @@ let
       timezone = "browser";
       title = "Fleet Overview";
       uid = fleetUid;
-      version = 9;
+      version = 10;
       weekStart = "";
     }
   );
