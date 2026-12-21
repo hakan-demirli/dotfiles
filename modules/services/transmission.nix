@@ -1,5 +1,6 @@
 {
   config,
+  cluster,
   host,
   inputs,
   lib,
@@ -7,6 +8,7 @@
 }:
 let
   inherit (inputs.self.lib) transmission;
+  owner = cluster.users.${host.ownership.owner}.system_account.username;
   inherit (config.services.transmission.settings) rpc-port;
   # Downloads are personal data. infra:services/transmission has no enable option, so the import decides.
   enabled = lib.elem host.id transmission.hosts;
@@ -26,6 +28,9 @@ in
       transmission-cluster = {
         openPeerPorts = false;
         rpcWhitelist = "127.0.0.1,::1,100.64.*.*";
+        # The service does not start when this directory is missing. systemd
+        # makes this one; nothing makes the default of the infra module.
+        incompleteDir = lib.mkDefault "/var/lib/transmission/.incomplete";
       };
 
       # The desktop Transmission client of the owner uses the default peer port.
@@ -33,5 +38,8 @@ in
     };
 
     cluster.firewall.tailnetOnlyTCPPorts = [ transmission.port ];
+
+    # The owner of the host reads the downloads.
+    users.users.${owner}.extraGroups = [ "transmission" ];
   };
 }
