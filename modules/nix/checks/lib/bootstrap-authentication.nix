@@ -8,7 +8,10 @@ let
     inherit pkgs;
   };
   passwordFixture = ../fixtures/bootstrap-password.yaml;
-  ageIdentity = inputs.sops-nix + "/pkgs/sops-install-secrets/test-assets/age-keys.txt";
+  ageIdentity = builtins.path {
+    path = inputs.sops-nix + "/pkgs/sops-install-secrets/test-assets/age-keys.txt";
+    name = "age-keys.txt";
+  };
 
   testCluster = {
     users = {
