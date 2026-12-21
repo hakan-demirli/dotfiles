@@ -45,8 +45,13 @@ in
         incompleteDir = lib.mkDefault "/var/lib/transmission/.incomplete";
       };
 
-      # The desktop Transmission client of the owner uses the default peer port.
-      transmission.settings.peer-port-random-on-start = true;
+      transmission.settings = {
+        # The desktop Transmission client of the owner uses the default peer port.
+        peer-port-random-on-start = true;
+        # With a directory for incomplete files, all data of a torrent goes to
+        # the root disk first. A torrent for the scratch disk does not fit there.
+        incomplete-dir-enabled = lib.mkIf scratch (lib.mkForce false);
+      };
     };
 
     cluster.firewall.tailnetOnlyTCPPorts = [ transmission.port ];
