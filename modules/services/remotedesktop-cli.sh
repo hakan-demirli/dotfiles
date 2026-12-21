@@ -7,6 +7,8 @@ SUNSHINE_PORT="${SUNSHINE_PORT:-47989}"
 SUNSHINE_API="${SUNSHINE_API:-https://localhost:47990/api}"
 SYSTEMCTL="${SYSTEMCTL:-/run/current-system/sw/bin/systemctl}"
 SUDO="${SUDO:-/run/wrappers/bin/sudo}"
+GAMES_DIR="${GAMES_DIR:-$HOME/Desktop/Games}"
+SUNSHINE_CONFIG_DIR="${SUNSHINE_CONFIG_DIR:-$HOME/.config/sunshine}"
 
 headless_active() {
   "$SUDO" -n "$SYSTEMCTL" is-active --quiet "$HEADLESS_SYSTEM_UNIT" 2> /dev/null
@@ -110,6 +112,44 @@ stop() {
   fi
 }
 
+# Prints the title of every game: a directory of GAMES_DIR that holds <Title>.sh.
+game_titles() {
+  local dir title
+  for dir in "$GAMES_DIR"/*/; do
+    dir=${dir%/}
+    title=${dir##*/}
+    if [[ -f $dir/$title.sh ]]; then
+      printf '%s\n' "$title"
+    fi
+  done
+}
+
+games() {
+  game_titles | jq -R . | jq -cs .
+}
+
+# Writes the Sunshine apps: every game, and the desktop when the session has one.
+# Sunshine splits the command line of an app, so the games run through links
+# without spaces.
+apps() {
+  local with_desktop=$1 links title index=0 list
+  links="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/remotedesktop-games"
+  rm -rf "$links"
+  mkdir -p "$links" "$SUNSHINE_CONFIG_DIR"
+  if [[ $with_desktop == desktop ]]; then
+    list='[{"name": "Desktop", "image-path": "desktop.png"}]'
+  else
+    list='[]'
+  fi
+  while IFS= read -r title; do
+    index=$((index + 1))
+    ln -s "$GAMES_DIR/$title/$title.sh" "$links/$index.sh"
+    list=$(jq -c --arg name "$title" --arg cmd "$BASH $links/$index.sh" --arg dir "$GAMES_DIR/$title" \
+      '. + [{name: $name, cmd: $cmd, "working-dir": $dir}]' <<< "$list")
+  done < <(game_titles)
+  jq -n --argjson apps "$list" '{env: {}, apps: $apps}' > "$SUNSHINE_CONFIG_DIR/apps.json"
+}
+
 # Accepts the pairing request of the Moonlight client that connected over SSH
 # with PIN. The Sunshine web credentials are the account name, as provisioned.
 pair() {
@@ -138,6 +178,14 @@ case "${1:-status}" in
   start) start ;;
   stop) stop ;;
   status) status ;;
+  games) games ;;
+  apps)
+    if (($# > 2)) || [[ ${2:-} != "" && ${2:-} != desktop ]]; then
+      echo "Usage: ${0##*/} apps [desktop]" >&2
+      exit 2
+    fi
+    apps "${2:-}"
+    ;;
   pair)
     if (($# != 3)); then
       echo "Usage: ${0##*/} pair PIN NAME" >&2
@@ -146,7 +194,7 @@ case "${1:-status}" in
     pair "$2" "$3"
     ;;
   *)
-    echo "Usage: ${0##*/} [start|stop|status|pair PIN NAME]" >&2
+    echo "Usage: ${0##*/} [start|stop|status|games|apps [desktop]|pair PIN NAME]" >&2
     exit 2
     ;;
 esac

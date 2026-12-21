@@ -26,34 +26,15 @@ let
         hl.monitor({ output = "HEADLESS-1", mode = "${toString cfg.resolution}", position = "0x0", scale = 1 })
         hl.config({
           ecosystem = { no_update_news = true, no_donation_nag = true },
-          misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
+          -- The pointer shows only while the mouse of the client moves it.
+          cursor = { inactive_timeout = 3 },
+          -- The unit of the session restarts it, so it runs without the watchdog of start-hyprland.
+          misc = { disable_hyprland_logo = true, disable_splash_rendering = true, disable_watchdog_warning = true },
         })
         hl.window_rule({ name = "fullscreen", match = { class = ".*" }, fullscreen = true })
       ''
     else
       "/home/${user}/.config/hypr/headless.conf";
-
-  # Each ~/Desktop/Games/<Title>/<Title>.sh becomes a Sunshine app. Sunshine
-  # splits the command line, so the scripts run through links without spaces.
-  writeSunshineApps = pkgs.writeShellScript "remotedesktop-sunshine-apps" ''
-    set -u
-    games=$HOME/Desktop/Games
-    links=$XDG_RUNTIME_DIR/remotedesktop-games
-    rm -rf "$links"
-    mkdir -p "$links" "$HOME/.config/sunshine"
-    apps='[{"name": "Desktop", "image-path": "desktop.png"}]'
-    index=0
-    for dir in "$games"/*/; do
-      dir=''${dir%/}
-      title=''${dir##*/}
-      [ -f "$dir/$title.sh" ] || continue
-      index=$((index + 1))
-      ln -s "$dir/$title.sh" "$links/$index.sh"
-      apps=$(${lib.getExe pkgs.jq} -c --arg name "$title" --arg cmd "${pkgs.bash}/bin/bash $links/$index.sh" --arg dir "$dir" \
-        '. + [{name: $name, cmd: $cmd, "working-dir": $dir}]' <<< "$apps")
-    done
-    ${lib.getExe pkgs.jq} -n --argjson apps "$apps" '{env: {}, apps: $apps}' > "$HOME/.config/sunshine/apps.json"
-  '';
 
   rdStartScript = pkgs.writeShellScript "remotedesktop-session" ''
     set -u
@@ -68,7 +49,8 @@ let
       echo "remotedesktop-session: missing ${hyprlandConfPath}" >&2
       exit 1
     fi
-    ${lib.optionalString virtualOutput writeSunshineApps}
+    # A virtual output has no desktop to stream, only the games.
+    ${rd}/bin/rd.sh apps ${lib.optionalString (!virtualOutput) "desktop"}
 
     SUN_PID=
     cleanup() {
@@ -134,6 +116,8 @@ let
     '';
 in
 {
+  imports = [ ./hyprland.nix ];
+
   config = lib.mkMerge [
     (lib.mkIf enabled {
       environment.systemPackages = [
@@ -142,7 +126,18 @@ in
         (mkRdCommand "rd-stop.sh" "stop")
         (mkRdCommand "rd-status.sh" "status")
         (mkRdCommand "rd-pair.sh" "pair")
+        (mkRdCommand "rd-games.sh" "games")
       ];
+
+      # Sunshine makes the keyboard, the mouse and the gamepads of the client
+      # with uinput. Without them, a stream has a picture but no controls.
+      hardware.uinput.enable = true;
+      users.users.${user}.extraGroups = [ "uinput" ];
+    })
+
+    # Sunshine of the desktop session streams the desktop and the games.
+    (lib.mkIf (enabled && !headless) {
+      systemd.user.services.sunshine.serviceConfig.ExecStartPre = "${rd}/bin/rd.sh apps desktop";
     })
 
     (lib.mkIf headless {
@@ -172,6 +167,7 @@ in
       security.rtkit.enable = true;
 
       services.remotedesktop.sessionExecStart = rdStartScript;
+      systemd.services.remotedesktop.serviceConfig.SupplementaryGroups = [ "uinput" ];
     })
   ];
 }
