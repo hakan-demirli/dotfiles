@@ -50,6 +50,11 @@ in
     };
   };
 
+  # The console pairs devices from its shell, which registers no pairing
+  # agent. Without an agent, the adapter is not bondable unless this option
+  # is set, and a pairing does not store its keys.
+  hardware.bluetooth.settings.General.AlwaysPairable = true;
+
   users.users.${ownerUsername}.extraGroups = [
     "input"
     "uinput"
