@@ -115,23 +115,25 @@ pkgs.runCommand "remote-desktop-cli"
     grep -q '"name":"handheld-0"' "$MOCK_STATE/curl"
     if SSH_CONNECTION= rd.sh pair 1234 handheld-0; then exit 1; fi
 
-    # Every <Title>/<Title>.sh in the games directory is a game, and nothing else.
+    # Every directory with start.sh in the games directory is a game, and nothing else.
     export GAMES_DIR="$TMPDIR/games" SUNSHINE_CONFIG_DIR="$TMPDIR/sunshine" XDG_RUNTIME_DIR="$TMPDIR/run"
-    mkdir -p "$GAMES_DIR/Tux Racer" "$GAMES_DIR/Pong" "$GAMES_DIR/Notes" "$XDG_RUNTIME_DIR"
-    printf '#!/bin/sh\n' > "$GAMES_DIR/Tux Racer/Tux Racer.sh"
-    printf '#!/bin/sh\n' > "$GAMES_DIR/Pong/Pong.sh"
+    mkdir -p "$GAMES_DIR/Tux Racer" "$GAMES_DIR/Pong" "$GAMES_DIR/悪魔城 🦇" "$GAMES_DIR/Notes" "$GAMES_DIR/Old" "$XDG_RUNTIME_DIR"
+    printf '#!/bin/sh\n' > "$GAMES_DIR/Tux Racer/start.sh"
+    printf '#!/bin/sh\n' > "$GAMES_DIR/Pong/start.sh"
+    printf '#!/bin/sh\n' > "$GAMES_DIR/悪魔城 🦇/start.sh"
     printf 'not a game\n' > "$GAMES_DIR/Notes/readme.txt"
-    test "$(rd.sh games)" = '["Pong","Tux Racer"]'
+    printf '#!/bin/sh\n' > "$GAMES_DIR/Old/Old.sh"
+    test "$(rd.sh games)" = '["Pong","Tux Racer","悪魔城 🦇"]'
 
     rd.sh apps desktop
-    test "$(jq -c '[.apps[].name]' "$SUNSHINE_CONFIG_DIR/apps.json")" = '["Desktop","Pong","Tux Racer"]'
+    test "$(jq -c '[.apps[].name]' "$SUNSHINE_CONFIG_DIR/apps.json")" = '["Desktop","Pong","Tux Racer","悪魔城 🦇"]'
     command=$(jq -r '.apps[] | select(.name == "Tux Racer") | .cmd' "$SUNSHINE_CONFIG_DIR/apps.json")
     case $command in *" "*" "*) echo "the command of a game must split into two words: $command" >&2; exit 1 ;; esac
-    test "$(readlink "''${command#* }")" = "$GAMES_DIR/Tux Racer/Tux Racer.sh"
+    test "$(readlink "''${command#* }")" = "$GAMES_DIR/Tux Racer/start.sh"
     test "$(jq -r '.apps[] | select(.name == "Tux Racer") | ."working-dir"' "$SUNSHINE_CONFIG_DIR/apps.json")" = "$GAMES_DIR/Tux Racer"
 
     rd.sh apps
-    test "$(jq -c '[.apps[].name]' "$SUNSHINE_CONFIG_DIR/apps.json")" = '["Pong","Tux Racer"]'
+    test "$(jq -c '[.apps[].name]' "$SUNSHINE_CONFIG_DIR/apps.json")" = '["Pong","Tux Racer","悪魔城 🦇"]'
     if rd.sh apps laptop; then exit 1; fi
 
     touch "$out"

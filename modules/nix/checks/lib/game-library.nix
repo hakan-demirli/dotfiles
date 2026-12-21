@@ -111,9 +111,10 @@ pkgs.runCommand "game-library"
     }
 
     games="$TMPDIR/games"
-    mkdir -p "$games/Tux Racer" "$games/pong" "$games/Notes" "$games/Celeste" "$games/Hollow Knight/support" "$games/Fake/Fake.sh"
-    touch "$games/Tux Racer/Tux Racer.sh" "$games/pong/pong.sh" "$games/Notes/readme.txt" "$games/Celeste/start.sh" \
-      "$games/Hollow Knight/support/Hollow Knight.sh" "$games/loose.sh"
+    mkdir -p "$games/Tux Racer" "$games/pong" "$games/悪魔城 🦇" "$games/Notes" "$games/Celeste" "$games/Hollow Knight/support" \
+      "$games/Fake/start.sh"
+    touch "$games/Tux Racer/start.sh" "$games/pong/start.sh" "$games/悪魔城 🦇/start.sh" "$games/Notes/readme.txt" \
+      "$games/Celeste/Celeste.sh" "$games/Hollow Knight/support/start.sh" "$games/start.sh"
 
     switch="$TMPDIR/roms/switch"
     mkdir -p "$switch/Saves.nsp"
@@ -130,9 +131,10 @@ pkgs.runCommand "game-library"
       ["switch", "system"], ["ps2", "system"], ["programs", "programs"]
     ]'
 
-    expect 'column("games").items | map({title, command, directory}) == [
-      {title: "pong", command: ["${shell}", "\($ENV.root)/games/pong/pong.sh"], directory: "\($ENV.root)/games/pong"},
-      {title: "Tux Racer", command: ["${shell}", "\($ENV.root)/games/Tux Racer/Tux Racer.sh"], directory: "\($ENV.root)/games/Tux Racer"}
+    expect 'column("games").items | map({id, title, command, directory}) == [
+      {id: "games/pong", title: "pong", command: ["${shell}", "\($ENV.root)/games/pong/start.sh"], directory: "\($ENV.root)/games/pong"},
+      {id: "games/Tux Racer", title: "Tux Racer", command: ["${shell}", "\($ENV.root)/games/Tux Racer/start.sh"], directory: "\($ENV.root)/games/Tux Racer"},
+      {id: "games/悪魔城 🦇", title: "悪魔城 🦇", command: ["${shell}", "\($ENV.root)/games/悪魔城 🦇/start.sh"], directory: "\($ENV.root)/games/悪魔城 🦇"}
     ]'
 
     expect 'column("switch").items | map({title, command}) == [

@@ -112,13 +112,14 @@ stop() {
   fi
 }
 
-# Prints the title of every game: a directory of GAMES_DIR that holds <Title>.sh.
+# Prints the title of every game: the name of a directory of GAMES_DIR that
+# holds start.sh.
 game_titles() {
   local dir title
   for dir in "$GAMES_DIR"/*/; do
     dir=${dir%/}
     title=${dir##*/}
-    if [[ -f $dir/$title.sh ]]; then
+    if [[ -f $dir/start.sh ]]; then
       printf '%s\n' "$title"
     fi
   done
@@ -143,7 +144,7 @@ apps() {
   fi
   while IFS= read -r title; do
     index=$((index + 1))
-    ln -s "$GAMES_DIR/$title/$title.sh" "$links/$index.sh"
+    ln -s "$GAMES_DIR/$title/start.sh" "$links/$index.sh"
     list=$(jq -c --arg name "$title" --arg cmd "$BASH $links/$index.sh" --arg dir "$GAMES_DIR/$title" \
       '. + [{name: $name, cmd: $cmd, "working-dir": $dir}]' <<< "$list")
   done < <(game_titles)

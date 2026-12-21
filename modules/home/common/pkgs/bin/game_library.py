@@ -11,6 +11,8 @@ from typing import Any
 
 PROGRAM = "game-library"
 DESKTOP = "Desktop"
+START = "start.sh"
+COVER = "cover"
 STREAM_WINDOW = " - Moonlight$"
 ART_EXTENSIONS = ("png", "jpg", "jpeg", "webp")
 CONNECT_TIMEOUT_SECONDS = 4
@@ -111,7 +113,7 @@ def column(
 
 
 def art(directory: Path, name: str) -> dict[str, str]:
-    # A picture with the name of a game, next to the game, is its cover.
+    # The cover of a game is a picture in the directory, with this name.
     for extension in ART_EXTENSIONS:
         picture = directory / f"{name}.{extension}"
         if picture.is_file():
@@ -120,21 +122,22 @@ def art(directory: Path, name: str) -> dict[str, str]:
 
 
 def local_games(config: Config) -> list[dict[str, Any]]:
-    # A game is a directory of the games folder that holds <Title>.sh.
+    # A game is a directory of the games folder that holds start.sh. The name
+    # of the directory is the title of the game.
     if not config.games.is_dir():
         return []
     return [
         {
             "title": directory.name,
             "detail": "On this device",
-            "command": [config.shell, str(directory / f"{directory.name}.sh")],
+            "command": [config.shell, str(directory / START)],
             "directory": str(directory),
-            **art(directory, directory.name),
+            **art(directory, COVER),
         }
         for directory in sorted(
             config.games.iterdir(), key=lambda path: path.name.lower()
         )
-        if (directory / f"{directory.name}.sh").is_file()
+        if (directory / START).is_file()
     ]
 
 
@@ -146,6 +149,7 @@ def roms(system: System) -> list[dict[str, Any]]:
             "title": path.stem,
             "detail": system.title,
             "command": [*system.emulator, str(path)],
+            # A game of a system is one file, so its cover has the name of the file.
             **art(system.directory, path.stem),
         }
         for path in sorted(
