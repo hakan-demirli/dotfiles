@@ -41,6 +41,11 @@ in
 {
   environment = {
     systemPackages = [ umu-launcher ];
-    sessionVariables.PROTONPATH = "${pkgs.proton-ge-bin.steamcompattool}";
+    sessionVariables = {
+      PROTONPATH = "${pkgs.proton-ge-bin.steamcompattool}";
+      # Wine's Wayland driver. Through XWayland, a game sees the native modes of a
+      # rotated panel (the portrait 1080x1920 of the handheld) and picks a wrong size.
+      PROTON_ENABLE_WAYLAND = "1";
+    };
   };
 }
