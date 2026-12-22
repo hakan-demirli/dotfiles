@@ -115,6 +115,9 @@ in
     // lib.optionalAttrs sunshine {
       # The identity of the Sunshine host and its paired Moonlight clients.
       ".config/sunshine" = "persistent";
+      # The Wine prefixes with the saves of the streamed games, and their runtime.
+      ".local/share/umu" = "persistent";
+      Games = "persistent";
     };
   };
 }

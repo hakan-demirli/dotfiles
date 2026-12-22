@@ -37,7 +37,8 @@ let
     Downloads = "persistent";
     Videos = "persistent";
   };
-  # Sunshine hosts also keep their streaming identity and paired clients.
+  # Sunshine hosts also keep their streaming identity, their paired clients and
+  # the Wine prefixes of the streamed games.
   expectedPathsOf =
     id:
     expectedPaths
@@ -49,6 +50,8 @@ let
         ])
         {
           ".config/sunshine" = "persistent";
+          ".local/share/umu" = "persistent";
+          Games = "persistent";
         };
   actual = homes.desktop.config;
   publication = actual.home.activation.publishHomeStorageGeneration;
