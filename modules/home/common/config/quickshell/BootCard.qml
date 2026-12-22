@@ -1,10 +1,13 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
+import Quickshell.Widgets
 
-// The card of the game that starts, ends or failed. It grows from the tile of
-// the game to the whole screen. The home screen and the curtain both draw it
-// from the same state, so the picture is the same on either surface.
+// The card of the game that starts, ends or failed. It grows from the cover of
+// the game to the whole screen, and the cover becomes the wide picture of the
+// game on the way. The home screen and the curtain both draw it from the same
+// state, so the picture is the same on either surface.
 Item {
     id: root
 
@@ -48,26 +51,57 @@ Item {
         enabled: root.interactive
     }
 
-    Rectangle {
+    ClippingRectangle {
         id: card
 
         x: Launcher.origin.x * (1 - root.growth)
         y: Launcher.origin.y * (1 - root.growth) + root.height * (1 - root.cover)
         width: Launcher.origin.width + (root.width - Launcher.origin.width) * root.growth
         height: Launcher.origin.height + (root.height - Launcher.origin.height) * root.growth
-        radius: Theme.shape.small * (1 - root.growth)
-        clip: true
+        radius: Theme.shape.medium * (1 - root.growth)
+        color: Theme.palette.m3surfaceContainerLowest
 
-        gradient: Gradient {
-            GradientStop {
-                position: 0
-                color: Qt.darker(Theme.palette.m3primaryContainer, 1.4)
-            }
+        Rectangle {
+            anchors.fill: parent
 
-            GradientStop {
-                position: 1
-                color: Theme.palette.m3surfaceContainerLowest
+            gradient: Gradient {
+                GradientStop {
+                    position: 0
+                    color: Qt.darker(Theme.palette.m3primaryContainer, 1.4)
+                }
+
+                GradientStop {
+                    position: 1
+                    color: Theme.palette.m3surfaceContainerLowest
+                }
             }
+        }
+
+        // The cover is the card at its start. It is too small for the whole screen, so it goes while the card grows.
+        Image {
+            anchors.fill: parent
+            opacity: 1 - root.growth
+            source: root.entry?.art ? `file://${root.entry.art}` : ""
+            fillMode: Image.PreserveAspectCrop
+        }
+
+        // The wide picture comes in while the card grows, and comes a little closer.
+        Image {
+            id: wide
+
+            width: Math.round(height * 1920 / 620)
+            height: parent.height
+            x: (parent.width - width) * 0.62
+            opacity: Math.max(0, Math.min(1, root.growth * 2.2 - 0.5))
+            scale: 1.1 - 0.1 * root.growth
+            source: root.entry?.hero ? `file://${root.entry.hero}` : ""
+            sourceSize.height: root.height * 2
+            asynchronous: true
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.alpha(Theme.palette.m3scrim, 0.5 * root.growth)
         }
 
         Column {
@@ -76,17 +110,39 @@ Item {
             spacing: Theme.space.large
             opacity: Math.max(0, root.growth * 2 - 1)
 
+            Image {
+                id: logo
+
+                readonly property real shape: logo.implicitWidth / Math.max(1, logo.implicitHeight)
+
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(root.width * 0.44, Math.round(root.height * 0.3) * logo.shape)
+                height: logo.shape > 0 ? logo.width / logo.shape : 0
+                visible: logo.status === Image.Ready && logo.shape > 0
+                source: root.entry?.logo ? `file://${root.entry.logo}` : ""
+                sourceSize.width: root.width * 0.88
+                layer.enabled: logo.visible
+                layer.effect: MultiEffect {
+                    shadowEnabled: true
+                    shadowColor: Qt.alpha(Theme.palette.m3shadow, 0.7)
+                    shadowBlur: 0.8
+                    shadowVerticalOffset: Theme.metrics.focusStroke
+                }
+            }
+
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width
+                visible: !logo.visible
                 horizontalAlignment: Text.AlignHCenter
                 text: root.entry?.title ?? ""
                 textFormat: Text.PlainText
                 color: ShellPalette.foreground
                 elide: Text.ElideRight
                 font.family: Theme.font.brand
-                font.pixelSize: Theme.font.displaySmallSize
-                font.weight: Theme.font.mediumWeight
+                font.pixelSize: Theme.font.displayMediumSize
+                font.weight: Theme.font.boldWeight
+                font.letterSpacing: -1
             }
 
             Text {
@@ -96,7 +152,8 @@ Item {
                 wrapMode: Text.Wrap
                 text: root.failed ? Launcher.error : Launcher.status.length > 0 ? Launcher.status : root.entry?.detail ?? ""
                 textFormat: Text.PlainText
-                color: root.failed ? Theme.palette.m3error : ShellPalette.foregroundMuted
+                color: root.failed ? Theme.palette.m3error : ShellPalette.foreground
+                opacity: root.failed ? 1 : 0.8
                 font.family: Theme.font.plain
                 font.pixelSize: Theme.font.titleMediumSize
             }
@@ -163,7 +220,9 @@ Item {
                         width: Theme.metrics.touchTarget * 3
                         height: Theme.metrics.primaryButtonHeight
                         radius: height / 2
-                        color: root.failed && root.choice === button.index ? ShellPalette.focus : Qt.alpha(ShellPalette.foreground, Theme.opacity.low)
+                        color: root.failed && root.choice === button.index ? ShellPalette.focus : Qt.alpha(ShellPalette.foreground, 0.16)
+                        border.width: Theme.metrics.stroke
+                        border.color: Qt.alpha(ShellPalette.foreground, 0.22)
 
                         Text {
                             anchors.centerIn: parent
