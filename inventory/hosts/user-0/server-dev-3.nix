@@ -14,7 +14,7 @@
   system_reserved.memory_mib = 8192;
   nix_builds = {
     jobs = 8;
-    memory_mib = 32768;
+    memory_mib = 4096;
     evaluation_memory_mib = 24576;
   };
   remote_execution_worker = {

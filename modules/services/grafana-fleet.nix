@@ -2809,7 +2809,7 @@ let
         (mkTimeSeries {
           id = 72;
           title = "Build Memory Held by Host";
-          description = "Memory that the units of the running builds allow them together. A builder gives each build a unit by what builds of its name needed before, and holds a build back while the units would allow more than the builder has for builds.";
+          description = "Memory that the rooms give the running builds of each builder together. A room is a Slurm job: the scheduler asks for it with the memory that builds of the name needed before.";
           x = 12;
           y = 158;
           w = 12;
@@ -2827,7 +2827,7 @@ let
         (mkTimeSeries {
           id = 73;
           title = "Builds Without Memory";
-          description = "Builds that wait on their builder for memory, and builds of the last hour that took more than their unit allowed and started again in a larger one. Many of the first: the farm has too little memory for its slots. Many of the second: builders do not know the builds yet.";
+          description = "Rooms that the scheduler waits for, and builds of the last hour that took more than they had and started again with twice as much. Many of the first: Slurm has too little free memory for the builds. Many of the second: the scheduler does not know the builds yet.";
           x = 0;
           y = 166;
           w = 24;
@@ -2836,8 +2836,8 @@ let
           links = nixFarmLinks;
           targets = [
             (mkTarget {
-              expression = ''sum(nix_grpc_inflight{job="nix-farm-daemon",kind="build_memory"})'';
-              legend = "Wait for memory";
+              expression = ''max(nix_grpc_sched{job="nix-farm-daemon",kind="rooms_asked"})'';
+              legend = "Rooms that wait for Slurm";
               refId = "A";
             })
             (mkTarget {
