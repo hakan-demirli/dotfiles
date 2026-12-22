@@ -2,17 +2,25 @@
 
 import argparse
 import asyncio
+import fcntl
+import http.client
 import json
 import os
+import shutil
 import struct
 import sys
+import tempfile
+import unicodedata
+import urllib.error
 import urllib.request
 import zlib
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+from http import HTTPStatus
 from pathlib import Path, PurePosixPath
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 PROGRAM = "game-library"
 DESKTOP = "Desktop"
@@ -20,6 +28,10 @@ START = "start.sh"
 COVER = "cover"
 HERO = "hero"
 LOGO = "logo"
+# The word that the user gives in place of the id of an app, for a game that Steam does not have.
+NO_APP = "none"
+# A name can be with or without them: Baldur's Gate and Baldurs Gate are one name.
+APOSTROPHES = "'\u2019"
 STREAM_WINDOW = " - Moonlight$"
 ART_EXTENSIONS = ("png", "jpg", "jpeg", "webp")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -35,6 +47,16 @@ FETCH_TIMEOUT_SECONDS = 20
 
 
 class LibraryError(RuntimeError):
+    pass
+
+
+class Missing(LibraryError):
+    # The address answers that it has nothing.
+    pass
+
+
+class Unreachable(LibraryError):
+    # The address gives no answer now. It can give one at a later time.
     pass
 
 
@@ -81,6 +103,53 @@ class Pictures:
 
 
 @dataclass(frozen=True)
+class Game:
+    # A game of the library. Steam can have its pictures. A game of this device
+    # can also have pictures of its own, which the user put next to it.
+    title: str
+    fields: dict[str, Any]
+    own: Pictures | None
+
+
+@dataclass(frozen=True)
+class Shortcut:
+    # An entry of the library that is not a game: a program, or the desktop of a host.
+    title: str
+    fields: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Column:
+    id: str
+    title: str
+    kind: str
+    entries: tuple[Game | Shortcut, ...]
+
+
+@dataclass(frozen=True)
+class App:
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class Matches:
+    # The Steam app of a title, or no app for a title that Steam does not have.
+    # The user chose some of them, and the search found the others.
+    chosen: dict[str, int | None]
+    found: dict[str, int | None]
+
+    def known(self, title: str) -> bool:
+        return title in self.chosen or title in self.found
+
+    def app(self, title: str) -> int | None:
+        # The choice of the user is above the answer of the search.
+        if title in self.chosen:
+            return self.chosen[title]
+        return self.found.get(title)
+
+
+@dataclass(frozen=True)
 class Picture:
     extension: str
     data: bytes
@@ -119,8 +188,11 @@ class Config:
     shell: str
     stream: str
     steam: str
+    search: str
     hero: tuple[str, ...]
     logo: tuple[str, ...]
+    pictures: Path
+    matches: Path
     systems: tuple[System, ...]
     programs: tuple[Program, ...]
     hosts: tuple[Host, ...]
@@ -139,8 +211,11 @@ def load_config(path: str) -> Config:
             shell=str(raw["shell"]),
             stream=str(raw["stream"]),
             steam=str(raw["steam"]),
+            search=str(raw["search"]),
             hero=tuple(str(url) for url in raw["hero"]),
             logo=tuple(str(url) for url in raw["logo"]),
+            pictures=Path(raw["pictures"]),
+            matches=Path(raw["matches"]),
             systems=tuple(
                 System(
                     id=str(system["id"]),
@@ -173,18 +248,6 @@ def load_config(path: str) -> Config:
         raise LibraryError(f"cannot read {path}: {e}") from e
 
 
-def column(
-    id: str, title: str, kind: str, items: list[dict[str, Any]]
-) -> dict[str, Any]:
-    # The id of a game names it in the library, for the settings that a game keeps.
-    return {
-        "id": id,
-        "title": title,
-        "kind": kind,
-        "items": [{"id": f"{id}/{item['title']}", **item} for item in items],
-    }
-
-
 def picture_file(place: Place) -> Path | None:
     for extension in ART_EXTENSIONS:
         picture = place.directory / f"{place.name}.{extension}"
@@ -193,11 +256,16 @@ def picture_file(place: Place) -> Path | None:
     return None
 
 
-def art(pictures: Pictures) -> dict[str, str]:
+def art(sources: list[Pictures]) -> dict[str, str]:
+    # The first source that has a picture of a kind gives that picture.
+    def first(places: Iterable[Place]) -> Path | None:
+        files = (picture_file(place) for place in places)
+        return next((file for file in files if file is not None), None)
+
     files = {
-        "art": picture_file(pictures.art),
-        "hero": picture_file(pictures.hero),
-        "logo": picture_file(pictures.logo),
+        "art": first(source.art for source in sources),
+        "hero": first(source.hero for source in sources),
+        "logo": first(source.logo for source in sources),
     }
     return {name: str(file) for name, file in files.items() if file is not None}
 
@@ -217,6 +285,8 @@ def game_directories(config: Config) -> list[Path]:
 
 
 def game_pictures(directory: Path) -> Pictures:
+    # The pictures of one game in a folder of its own: next to a game of this
+    # device, or in the folder of a Steam app.
     return Pictures(
         art=Place(directory, COVER),
         hero=Place(directory, HERO),
@@ -224,15 +294,17 @@ def game_pictures(directory: Path) -> Pictures:
     )
 
 
-def local_games(config: Config) -> list[dict[str, Any]]:
+def local_games(config: Config) -> list[Game]:
     return [
-        {
-            "title": directory.name,
-            "detail": "On this device",
-            "command": [config.shell, str(directory / START)],
-            "directory": str(directory),
-            **art(game_pictures(directory)),
-        }
+        Game(
+            title=directory.name,
+            fields={
+                "detail": "On this device",
+                "command": [config.shell, str(directory / START)],
+                "directory": str(directory),
+            },
+            own=game_pictures(directory),
+        )
         for directory in game_directories(config)
     ]
 
@@ -260,41 +332,32 @@ def rom_pictures(path: Path) -> Pictures:
     )
 
 
-def roms(system: System) -> list[dict[str, Any]]:
+def roms(system: System) -> list[Game]:
     return [
-        {
-            "title": path.stem,
-            "detail": system.title,
-            "command": [*system.emulator, str(path)],
-            **art(rom_pictures(path)),
-        }
+        Game(
+            title=path.stem,
+            fields={
+                "detail": system.title,
+                "command": [*system.emulator, str(path)],
+            },
+            own=rom_pictures(path),
+        )
         for path in rom_files(system)
     ]
-
-
-def pictures_of(config: Config, title: str) -> Pictures:
-    pictures = {
-        game_pictures(directory)
-        for directory in game_directories(config)
-        if directory.name == title
-    } | {
-        rom_pictures(path)
-        for system in config.systems
-        for path in rom_files(system)
-        if path.stem == title
-    }
-    if not pictures:
-        raise LibraryError(f"{title} is not a game of this device")
-    if len(pictures) > 1:
-        raise LibraryError(f"more than one game of this device has the title {title}")
-    return pictures.pop()
 
 
 def fetch(url: str) -> bytes:
     try:
         with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
             return response.read()
-    except (OSError, ValueError) as e:
+    except urllib.error.HTTPError as e:
+        if e.code == HTTPStatus.NOT_FOUND:
+            raise Missing(f"{url} is not there") from e
+        # An address that refuses to answer now has too much work, or a limit of requests.
+        raise Unreachable(f"cannot get {url}: {e}") from e
+    except (OSError, http.client.HTTPException) as e:
+        raise Unreachable(f"cannot get {url}: {e}") from e
+    except ValueError as e:
         raise LibraryError(f"cannot get {url}: {e}") from e
 
 
@@ -451,17 +514,16 @@ def picture(url: str) -> Picture:
 
 def first_picture(urls: tuple[str, ...], app: int) -> Picture | None:
     # Steam has a picture in two sizes, in one size or not at all. The first
-    # address that answers gives the picture.
+    # address that has a picture gives it.
     for url in urls:
         try:
             return picture(url.replace("{id}", str(app)))
-        except LibraryError:
+        except Missing:
             continue
     return None
 
 
 def steam_art(config: Config, app: int) -> SteamArt:
-    # The id names one app, so the pictures are of that app and not a guess from a title.
     answer = fetch(config.steam.replace("{id}", str(app)))
     try:
         entry = json.loads(answer)[str(app)]
@@ -480,30 +542,147 @@ def steam_art(config: Config, app: int) -> SteamArt:
     )
 
 
-def put(place: Place, picture: Picture | None) -> Path | None:
-    # A game has one picture of each kind, and all of them are of one app. So a
-    # picture replaces the pictures of the other types, and no picture removes them.
-    for extension in ART_EXTENSIONS:
-        (place.directory / f"{place.name}.{extension}").unlink(missing_ok=True)
-    if picture is None:
+def words(name: str) -> tuple[str, ...]:
+    # The words of a name without their case, their accents and their signs:
+    # ELDEN RING and Elden Ring are one name, with or without a trademark sign.
+    letters = (
+        letter
+        for letter in unicodedata.normalize("NFD", name.casefold())
+        if letter not in APOSTROPHES and unicodedata.category(letter) != "Mn"
+    )
+    return tuple(
+        "".join(letter if letter.isalnum() else " " for letter in letters).split()
+    )
+
+
+def closest(title: str, apps: list[App]) -> App | None:
+    # Steam answers with the apps that are like the title, and not with the
+    # game first: Hades II is before Hades. So the app with the name of the
+    # title is the game. Without one, it is the first app whose name starts
+    # with the title: Okami is Okami HD. Any other app is not the game.
+    wanted = words(title)
+    if not wanted:
         return None
-    place.directory.mkdir(parents=True, exist_ok=True)
-    path = place.directory / f"{place.name}.{picture.extension}"
-    path.write_bytes(picture.data)
-    return path
+    named = [(words(app.name), app) for app in apps]
+    same = [app for name, app in named if name == wanted]
+    longer = [app for name, app in named if name[: len(wanted)] == wanted]
+    return next(iter(same + longer), None)
 
 
-def streamed(config: Config, host: Host, titles: list[str]) -> list[dict[str, Any]]:
-    return [
+def search(config: Config, title: str) -> App | None:
+    answer = fetch(config.search.replace("{title}", quote(title, safe="")))
+    try:
+        apps = [
+            App(int(item["id"]), str(item["name"]))
+            for item in json.loads(answer)["items"]
+            if item["type"] == "app"
+        ]
+    except (ValueError, KeyError, TypeError) as e:
+        raise LibraryError(f"Steam gave an unknown answer for the title {title}") from e
+    return closest(title, apps)
+
+
+@contextmanager
+def locked(config: Config) -> Iterator[None]:
+    # Two runs can change the same files at the same time: the sync of the
+    # session and a command of the user. One of them waits here for the other.
+    config.matches.parent.mkdir(parents=True, exist_ok=True)
+    directory = os.open(config.matches.parent, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(directory)
+
+
+def read_matches(config: Config) -> Matches:
+    def apps(raw: Any) -> dict[str, int | None]:
+        if not isinstance(raw, dict) or not all(
+            app is None or (type(app) is int and app > 0) for app in raw.values()
+        ):
+            raise ValueError("a title does not have the id of a Steam app")
+        return raw
+
+    try:
+        text = config.matches.read_text()
+    except FileNotFoundError:
+        return Matches(chosen={}, found={})
+    try:
+        raw = json.loads(text)
+        return Matches(chosen=apps(raw["chosen"]), found=apps(raw["found"]))
+    except (ValueError, KeyError, TypeError) as e:
+        raise LibraryError(f"cannot read {config.matches}: {e}") from e
+
+
+def write_matches(config: Config, matches: Matches) -> None:
+    write(
+        config.matches,
         {
-            "title": title,
-            "detail": f"Streams from {host.id}",
-            "command": [config.stream, "start", host.id, title],
-            # The host stops when the stream ended, however it ended.
-            "release": [config.stream, "stop", host.id],
-            "window": STREAM_WINDOW,
-            "reports": True,
-        }
+            "chosen": dict(sorted(matches.chosen.items())),
+            "found": dict(sorted(matches.found.items())),
+        },
+    )
+
+
+def remember_found(config: Config, title: str, app: int | None) -> None:
+    with locked(config):
+        matches = read_matches(config)
+        write_matches(config, replace(matches, found={**matches.found, title: app}))
+
+
+def remember_chosen(config: Config, title: str, app: int | None) -> None:
+    with locked(config):
+        matches = read_matches(config)
+        write_matches(config, replace(matches, chosen={**matches.chosen, title: app}))
+
+
+def app_directory(config: Config, app: int) -> Path:
+    return config.pictures / str(app)
+
+
+def keep(config: Config, app: int, steam: SteamArt) -> None:
+    # The folder of an app is there when all its pictures are there. So the
+    # pictures go into another folder first, which then becomes the folder of the app.
+    config.pictures.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=config.pictures, prefix=".") as temporary:
+        fresh = Path(temporary) / str(app)
+        fresh.mkdir()
+        for name, picture in (
+            (COVER, steam.art),
+            (HERO, steam.hero),
+            (LOGO, steam.logo),
+        ):
+            if picture is not None:
+                (fresh / f"{name}.{picture.extension}").write_bytes(picture.data)
+        with locked(config):
+            shutil.rmtree(app_directory(config, app), ignore_errors=True)
+            os.replace(fresh, app_directory(config, app))
+
+
+def announce(title: str, steam: SteamArt) -> None:
+    log(f"{title} has the pictures of {steam.title}")
+    for kind, picture in (("wide picture", steam.hero), ("logo", steam.logo)):
+        if picture is None:
+            log(f"Steam has no {kind} of {steam.title}")
+
+
+def stream(config: Config, host: Host, title: str) -> dict[str, Any]:
+    return {
+        "detail": f"Streams from {host.id}",
+        "command": [config.stream, "start", host.id, title],
+        # The host stops when the stream ended, however it ended.
+        "release": [config.stream, "stop", host.id],
+        "window": STREAM_WINDOW,
+        "reports": True,
+    }
+
+
+def streamed(config: Config, host: Host, titles: list[str]) -> list[Game | Shortcut]:
+    # The games of a host are not on this device, so no picture is next to them.
+    return [
+        Shortcut(title, stream(config, host, title))
+        if title == DESKTOP
+        else Game(title, stream(config, host, title), own=None)
         for title in titles
     ]
 
@@ -564,10 +743,10 @@ def previous_titles(config: Config) -> dict[str, list[str]]:
         return {}
 
 
-async def build(config: Config) -> dict[str, Any]:
+async def listed(config: Config) -> list[Column]:
     listings = await asyncio.gather(*(query(host) for host in config.hosts))
     previous = previous_titles(config)
-    columns = [column("games", "Games", "games", local_games(config))]
+    columns = [Column("games", "Games", "games", tuple(local_games(config)))]
     for host, games in zip(config.hosts, listings, strict=True):
         if games is None and host.id in previous:
             # The host keeps the games it listed last, so they stay while it is offline.
@@ -576,31 +755,78 @@ async def build(config: Config) -> dict[str, Any]:
             titles = ([DESKTOP] if host.desktop else []) + sorted(
                 games or [], key=str.lower
             )
-        columns.append(column(host.id, host.id, "host", streamed(config, host, titles)))
+        columns.append(
+            Column(host.id, host.id, "host", tuple(streamed(config, host, titles)))
+        )
     for system in config.systems:
         # The folder of a system is the place to put its games, so it is there before them.
         system.directory.mkdir(parents=True, exist_ok=True)
-        columns.append(column(system.id, system.title, "system", roms(system)))
+        columns.append(Column(system.id, system.title, "system", tuple(roms(system))))
     columns.append(
-        column(
+        Column(
             "programs",
             "Apps",
             "programs",
-            [
-                {
-                    "title": program.title,
-                    "detail": "App",
-                    "command": list(program.command),
-                }
+            tuple(
+                Shortcut(
+                    program.title,
+                    {"detail": "App", "command": list(program.command)},
+                )
                 for program in config.programs
-            ],
+            ),
         )
     )
-    return {"columns": columns}
+    return columns
 
 
-def write(path: Path, library: dict[str, Any]) -> bool:
-    text = json.dumps(library, indent=2) + "\n"
+def game_titles(columns: list[Column]) -> list[str]:
+    titles = {
+        entry.title
+        for column in columns
+        for entry in column.entries
+        if isinstance(entry, Game)
+    }
+    return sorted(titles, key=lambda title: (title.lower(), title))
+
+
+def shown(config: Config, game: Game, matches: Matches) -> dict[str, str]:
+    # The pictures that the user put next to a game are above the pictures from Steam.
+    app = matches.app(game.title)
+    return art(
+        ([] if game.own is None else [game.own])
+        + ([] if app is None else [game_pictures(app_directory(config, app))])
+    )
+
+
+def library(config: Config, columns: list[Column], matches: Matches) -> dict[str, Any]:
+    # The id of a game names it in the library, for the settings that a game keeps.
+    return {
+        "columns": [
+            {
+                "id": column.id,
+                "title": column.title,
+                "kind": column.kind,
+                "items": [
+                    {
+                        "id": f"{column.id}/{entry.title}",
+                        "title": entry.title,
+                        **entry.fields,
+                        **(
+                            shown(config, entry, matches)
+                            if isinstance(entry, Game)
+                            else {}
+                        ),
+                    }
+                    for entry in column.entries
+                ],
+            }
+            for column in columns
+        ]
+    }
+
+
+def write(path: Path, content: dict[str, Any]) -> bool:
+    text = json.dumps(content, indent=2) + "\n"
     try:
         if path.read_text() == text:
             return False
@@ -616,7 +842,59 @@ def write(path: Path, library: dict[str, Any]) -> bool:
     return True
 
 
-def steam_app(text: str) -> int:
+def publish(config: Config, columns: list[Column]) -> None:
+    with locked(config):
+        if write(config.library, library(config, columns, read_matches(config))):
+            log("the library changed")
+
+
+def illustrate(config: Config, title: str) -> bool:
+    # Gets the pictures of a game from Steam, and tells if the library has
+    # other pictures after that. A title asks Steam one time for its app, and
+    # the answer stays: also the answer that Steam does not have the game.
+    matches = read_matches(config)
+    searched = not matches.known(title)
+    if searched:
+        found = search(config, title)
+        remember_found(config, title, None if found is None else found.id)
+        if found is None:
+            log(f"Steam has no game with the title {title}")
+        else:
+            log(f"{title} is {found.name} on Steam, the app {found.id}")
+        # The user can choose an app for the title in the time of the search.
+        matches = read_matches(config)
+    app = matches.app(title)
+    if app is None:
+        return False
+    if app_directory(config, app).is_dir():
+        # Another title has the same app, so its pictures are there.
+        return searched
+    steam = steam_art(config, app)
+    keep(config, app, steam)
+    announce(title, steam)
+    return True
+
+
+def fill(config: Config, columns: list[Column]) -> None:
+    # The library has the pictures of a game from the moment that they are
+    # there, so the home screen shows them while the other games get theirs.
+    for title in game_titles(columns):
+        try:
+            if illustrate(config, title):
+                publish(config, columns)
+        except Unreachable as e:
+            # Without the network, each of the other games waits as long for no answer.
+            log(
+                f"Steam does not answer, so the other pictures come with the next sync: {e}"
+            )
+            return
+        except LibraryError as e:
+            log(str(e))
+
+
+def steam_app(text: str) -> int | None:
+    if text == NO_APP:
+        return None
     try:
         app = int(text)
     except ValueError:
@@ -634,11 +912,14 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("sync", help="write the library of the home screen")
     cover = commands.add_parser(
-        "art", help="get the pictures of a game of this device from Steam"
+        "art", help="choose the Steam app that gives the pictures of a game"
     )
     cover.add_argument("title", help="the title of the game on the home screen")
     cover.add_argument(
-        "app", type=steam_app, metavar="STEAM_ID", help="the id of the game on Steam"
+        "app",
+        type=steam_app,
+        metavar="STEAM_ID",
+        help=f"the id of the game on Steam, or {NO_APP} for a game that Steam does not have",
     )
     return parser.parse_args(argv)
 
@@ -652,25 +933,25 @@ def main(argv: list[str] | None = None) -> int:
         config = load_config(path)
         match arguments.command:
             case "sync":
-                if write(config.library, asyncio.run(build(config))):
-                    log("the library changed")
+                columns = asyncio.run(listed(config))
+                # The home screen has the games before Steam gives their pictures.
+                publish(config, columns)
+                fill(config, columns)
             case "art":
-                pictures = pictures_of(config, arguments.title)
-                steam = steam_art(config, arguments.app)
-                path = put(pictures.art, steam.art)
-                log(f"{arguments.title} has the cover of {steam.title}: {path}")
-                for kind, place, found in (
-                    ("wide picture", pictures.hero, steam.hero),
-                    ("logo", pictures.logo, steam.logo),
-                ):
-                    path = put(place, found)
-                    if path is None:
-                        log(f"Steam has no {kind} of {steam.title}")
-                    else:
-                        log(
-                            f"{arguments.title} has the {kind} of {steam.title}: {path}"
-                        )
-                write(config.library, asyncio.run(build(config)))
+                columns = asyncio.run(listed(config))
+                if arguments.title not in game_titles(columns):
+                    raise LibraryError(
+                        f"{arguments.title} is not a game of the library"
+                    )
+                if arguments.app is None:
+                    remember_chosen(config, arguments.title, None)
+                    log(f"{arguments.title} has no pictures from Steam")
+                else:
+                    steam = steam_art(config, arguments.app)
+                    keep(config, arguments.app, steam)
+                    remember_chosen(config, arguments.title, arguments.app)
+                    announce(arguments.title, steam)
+                publish(config, columns)
     except (LibraryError, OSError) as e:
         log(str(e))
         return 1

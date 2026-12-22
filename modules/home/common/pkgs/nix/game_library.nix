@@ -32,6 +32,7 @@ let
       );
 
   home = config.home.homeDirectory;
+  data = "${config.xdg.dataHome}/game-library";
   program = name: "/run/current-system/sw/bin/${name}";
   steamPicture = file: "https://shared.steamstatic.com/store_item_assets/steam/apps/{id}/${file}";
 
@@ -179,12 +180,22 @@ let
       export GAME_LIBRARY_CONFIG=${
         pkgs.writeText "game-library.json" (
           builtins.toJSON {
-            library = "${config.xdg.dataHome}/game-library/library.json";
+            library = "${data}/library.json";
+            # The pictures from Steam, in one folder for each app. They come
+            # again when they are gone.
+            pictures = "${data}/pictures";
+            # The Steam app of each title: the ones that the user chose, and
+            # the ones that the search found.
+            matches = "${data}/steam.json";
             games = "${home}/Desktop/Games";
             shell = lib.getExe pkgs.bash;
             stream = lib.getExe streamGame;
             # Steam answers with the details of the app that has this id.
             steam = "https://store.steampowered.com/api/appdetails?appids={id}";
+            # Steam answers with the apps that are like this title, with their
+            # names in one language and from one store, so the answer is the
+            # same in every place.
+            search = "https://store.steampowered.com/api/storesearch/?term={title}&l=english&cc=US";
             # Steam has the wide picture and the logo of an app in two sizes or
             # in one. The first address that answers gives the picture.
             hero = map steamPicture [
