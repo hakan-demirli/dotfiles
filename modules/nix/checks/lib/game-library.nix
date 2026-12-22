@@ -9,6 +9,14 @@ let
       games = "@root@/games";
       inherit shell stream;
       steam = "file://@root@/steam/{id}.json";
+      hero = [
+        "file://@root@/steam/{id}/library_hero_2x.jpg"
+        "file://@root@/steam/{id}/library_hero.jpg"
+      ];
+      logo = [
+        "file://@root@/steam/{id}/logo_2x.png"
+        "file://@root@/steam/{id}/logo.png"
+      ];
       systems = [
         {
           id = "switch";
@@ -85,6 +93,89 @@ let
       echo "ssh: connect to host $address port 22: No route to host" >&2
       exit 255
     fi
+  '';
+  # A logo as Steam gives it: a solid part in the middle of a clear picture,
+  # with a faint pixel in a corner. Each row has another kind, so the check
+  # reads all of them. The cut logo is the solid part and nothing more.
+  logo = pkgs.writeText "logo.py" ''
+    import struct
+    import sys
+    import zlib
+
+    SIGNATURE = b"\x89PNG\r\n\x1a\n"
+    WIDTH, HEIGHT = 7, 5
+    SOLID_X, SOLID_Y = (2, 3, 4), (1, 2)
+    FAINT = (6, 4)
+    CHANNELS = {2: 3, 4: 2, 6: 4}
+
+
+    def pixel(x, y, colour_type):
+        solid = x in SOLID_X and y in SOLID_Y
+        alpha = 255 if solid else 20 if (x, y) == FAINT else 0
+        grey = 25 * x + 15 * y + 5
+        if colour_type == 4:
+            return bytes([grey, alpha])
+        if colour_type == 2:
+            return bytes([grey, 255 - grey, 7 * y])
+        return bytes([grey, 255 - grey, 7 * y, alpha])
+
+
+    def rows(colour_type, xs, ys):
+        return [b"".join(pixel(x, y, colour_type) for x in xs) for y in ys]
+
+
+    def packed(kind, row, above, step):
+        out = bytearray([kind])
+        for i, value in enumerate(row):
+            left = row[i - step] if i >= step else 0
+            corner = above[i - step] if i >= step else 0
+            near = min((left, above[i], corner), key=lambda guess: abs(left + above[i] - corner - guess))
+            out.append((value - (0, left, above[i], (left + above[i]) // 2, near)[kind]) & 255)
+        return bytes(out)
+
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+
+    def make(path, colour_type):
+        step = CHANNELS[colour_type]
+        data = b""
+        above = bytes(WIDTH * step)
+        for kind, row in enumerate(rows(colour_type, range(WIDTH), range(HEIGHT))):
+            data += packed(kind, row, above, step)
+            above = row
+        with open(path, "wb") as file:
+            file.write(
+                SIGNATURE
+                + chunk(b"IHDR", struct.pack(">IIBBBBB", WIDTH, HEIGHT, 8, colour_type, 0, 0, 0))
+                + chunk(b"gAMA", struct.pack(">I", 45455))
+                + chunk(b"tEXt", b"Comment\0a logo")
+                + chunk(b"IDAT", zlib.compress(data))
+                + chunk(b"IEND", b"")
+            )
+
+
+    def check(path, colour_type):
+        with open(path, "rb") as file:
+            data = file.read()
+        assert data.startswith(SIGNATURE), "the cut logo is not a PNG"
+        chunks = []
+        offset = len(SIGNATURE)
+        while offset < len(data):
+            (length,) = struct.unpack_from(">I", data, offset)
+            kind, body = data[offset + 4 : offset + 8], data[offset + 8 : offset + 8 + length]
+            assert data[offset + 8 + length : offset + 12 + length] == struct.pack(">I", zlib.crc32(kind + body)), kind
+            chunks.append((kind, body))
+            offset += 12 + length
+        assert [kind for kind, _ in chunks] == [b"IHDR", b"gAMA", b"IDAT", b"IEND"], chunks
+        size = (len(SOLID_X), len(SOLID_Y), 8, colour_type, 0, 0, 0)
+        assert struct.unpack(">IIBBBBB", chunks[0][1]) == size, chunks[0]
+        solid = b"".join(b"\0" + row for row in rows(colour_type, SOLID_X, SOLID_Y))
+        assert zlib.decompress(chunks[2][1]) == solid, "the cut logo has other pixels"
+
+
+    {"make": make, "check": check}[sys.argv[1]](sys.argv[2], int(sys.argv[3]))
   '';
 in
 pkgs.runCommand "game-library"
@@ -176,23 +267,54 @@ pkgs.runCommand "game-library"
     expect 'titles("off-0") == ["Desktop", "Doom"]'
     expect 'titles("dark-0") == []'
 
-    # The cover of a game comes from the Steam app with the given id, and replaces the cover that the game has.
+    # The pictures of a game come from the Steam app with the given id, and replace the pictures that the game has.
     steam="$TMPDIR/steam"
-    mkdir -p "$steam"
+    mkdir -p "$steam/7" "$steam/9" "$steam/10"
     printf 'the picture of the app' > "$steam/header.jpg"
-    jq -n --arg picture "file://$steam/header.jpg?t=1" \
-      '{"7": {success: true, data: {name: "Tux Racer", header_image: $picture}}}' > "$steam/7.json"
+    for app in 7 9 10; do
+      jq -n --arg app "$app" --arg picture "file://$steam/header.jpg?t=1" \
+        '{($app): {success: true, data: {name: "Tux Racer \($app)", header_image: $picture}}}' > "$steam/$app.json"
+    done
     printf '%s\n' '{"8": {"success": false}}' > "$steam/8.json"
+    # The app 7 has the wide picture in one size and the logo in two. The app 9
+    # has a grey logo in one size only. The app 10 has a logo without alpha.
+    printf 'the wide picture of the app' > "$steam/7/library_hero.jpg"
+    python3 ${logo} make "$steam/7/logo_2x.png" 6
+    printf 'the small logo of the app' > "$steam/7/logo.png"
+    python3 ${logo} make "$steam/9/logo.png" 4
+    python3 ${logo} make "$steam/10/logo.png" 2
     touch "$games/Tux Racer/cover.png"
     expect 'column("games").items | map(.art) == [null, null, null]'
 
     python3 ${gameLibrary} art "Tux Racer" 7
     test "$(cat "$games/Tux Racer/cover.jpg")" = 'the picture of the app'
     test ! -e "$games/Tux Racer/cover.png"
-    expect 'column("games").items | map(.art) == [null, "\($ENV.root)/games/Tux Racer/cover.jpg", null]'
+    test "$(cat "$games/Tux Racer/hero.jpg")" = 'the wide picture of the app'
+    python3 ${logo} check "$games/Tux Racer/logo.png" 6
+    expect 'column("games").items | map({art, hero, logo}) == [
+      {art: null, hero: null, logo: null},
+      {art: "\($ENV.root)/games/Tux Racer/cover.jpg", hero: "\($ENV.root)/games/Tux Racer/hero.jpg", logo: "\($ENV.root)/games/Tux Racer/logo.png"},
+      {art: null, hero: null, logo: null}
+    ]'
 
+    # The pictures of a game of a system are not games of that system.
     python3 ${gameLibrary} art "Zelda" 7
-    expect 'column("switch").items | map(.art) == [null, "\($ENV.root)/roms/switch/Zelda.jpg"]'
+    python3 ${logo} check "$switch/logo/Zelda.png" 6
+    expect 'column("switch").items | map({title, art, hero, logo}) == [
+      {title: "Mario Kart", art: null, hero: null, logo: null},
+      {title: "Zelda", art: "\($ENV.root)/roms/switch/Zelda.jpg", hero: "\($ENV.root)/roms/switch/hero/Zelda.jpg", logo: "\($ENV.root)/roms/switch/logo/Zelda.png"}
+    ]'
+
+    # All the pictures of a game are of one app: the wide picture of the app 7 goes with the app 9, which has none.
+    python3 ${gameLibrary} art "Tux Racer" 9
+    test ! -e "$games/Tux Racer/hero.jpg"
+    python3 ${logo} check "$games/Tux Racer/logo.png" 4
+    expect 'column("games").items[1] | .hero == null and .logo == "\($ENV.root)/games/Tux Racer/logo.png"'
+
+    # A logo without alpha has no clear edges to cut.
+    python3 ${gameLibrary} art "pong" 10
+    cmp "$games/pong/logo.png" "$steam/10/logo.png"
+    rm "$games/pong"/cover.jpg "$games/pong"/logo.png
 
     # A game that is not on this device, an app that Steam does not have and a title in place of the id get no cover.
     if python3 ${gameLibrary} art "Doom" 7; then exit 1; fi

@@ -33,6 +33,7 @@ let
 
   home = config.home.homeDirectory;
   program = name: "/run/current-system/sw/bin/${name}";
+  steamPicture = file: "https://shared.steamstatic.com/store_item_assets/steam/apps/{id}/${file}";
 
   # Every emulated system has a folder of games in ~/Games.
   systems = [
@@ -184,6 +185,16 @@ let
             stream = lib.getExe streamGame;
             # Steam answers with the details of the app that has this id.
             steam = "https://store.steampowered.com/api/appdetails?appids={id}";
+            # Steam has the wide picture and the logo of an app in two sizes or
+            # in one. The first address that answers gives the picture.
+            hero = map steamPicture [
+              "library_hero_2x.jpg"
+              "library_hero.jpg"
+            ];
+            logo = map steamPicture [
+              "logo_2x.png"
+              "logo.png"
+            ];
             systems = map (system: system // { directory = "${home}/Games/${system.id}"; }) systems;
             inherit programs;
             hosts = streamingHosts;
