@@ -1,0 +1,325 @@
+From d10055cc7b731ad83e2c4536e5a6299701cf5b20 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Tue, 22 Dec 2026 02:13:13 +0000
+Subject: [PATCH] power: supply: qcom_battmgr: Hold the charge thresholds
+ without firmware support
+
+On firmware with qcom,no-charge-control-limit, the charge control limit
+request times out and the firmware reports 0 for both thresholds. On the
+Retroid Pocket 6, charge_control_end_threshold then reads 0, which means
+"stop charging at 0%", and userspace cannot set a charge limit. Android
+on these devices holds its charge limit in software, through the battery
+charge current limit (BATT_CHG_CTRL_LIM).
+
+Do the same in the driver, behind the existing threshold properties:
+
+- Keep the thresholds in the driver. Without a limit they read 95 and
+  100, and an end threshold of 100 never stops charging.
+- At the end threshold, set the charge current limit to 0. The charger
+  keeps powering the system and the battery stays at its level. At the
+  start threshold, set the charge current limit back.
+- Check the battery level at each battery notification, at each
+  firmware start, as a firmware restart resets the charge current
+  limit, and at resume, as the battery can charge past the end threshold
+  during sleep. A threshold write starts from the battery level, not
+  from what the old thresholds held.
+- Let constant_charge_current set the limit for the time that the
+  thresholds do not stop charging. Until it is written, this is the
+  firmware's maximum.
+- The firmware does not report the charge current limit back: a read
+  returns a value of its own, also after a write of 0. Report the limit
+  that the driver applied, and set it at each check. After a firmware
+  start, the limit reads as unknown until it is set.
+- Store the thresholds under the lock, as the worker reads them there.
+---
+ drivers/power/supply/qcom_battmgr.c | 171 +++++++++++++++++++++++++++-
+ 1 file changed, 165 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/power/supply/qcom_battmgr.c b/drivers/power/supply/qcom_battmgr.c
+index d1ee58bbe..f157c16fe 100644
+--- a/drivers/power/supply/qcom_battmgr.c
++++ b/drivers/power/supply/qcom_battmgr.c
+@@ -328,6 +328,20 @@ struct qcom_battmgr {
+ 
+ 	bool service_up;
+ 
++	/*
++	 * The firmware has no BATTMGR_CHG_CTRL_LIMIT_EN request, so the
++	 * driver holds the charge control thresholds through the battery
++	 * charge current limit. @charge_current_target is the limit to apply
++	 * while charging is not held, U32_MAX for the firmware's maximum. The
++	 * firmware does not report the limit back, so info.charge_current_limit
++	 * is the applied limit, and @charge_current_stale is set from each
++	 * firmware start until the limit is applied.
++	 */
++	bool charge_ctrl_by_current;
++	bool charge_held;
++	bool charge_current_stale;
++	u32 charge_current_target;
++
+ 	struct qcom_battmgr_info info;
+ 	struct qcom_battmgr_status status;
+ 	struct qcom_battmgr_ac ac;
+@@ -335,6 +349,7 @@ struct qcom_battmgr {
+ 	struct qcom_battmgr_wireless wireless;
+ 
+ 	struct work_struct enable_work;
++	struct work_struct charge_ctrl_work;
+ 
+ 	/*
+ 	 * @lock is used to prevent concurrent power supply requests to the
+@@ -466,6 +481,13 @@ static int qcom_battmgr_bat_sm8350_update(struct qcom_battmgr *battmgr,
+ 	if (psp >= ARRAY_SIZE(sm8350_bat_prop_map))
+ 		return -EINVAL;
+ 
++	/* The driver holds these, the firmware does not report them */
++	if (battmgr->charge_ctrl_by_current &&
++	    (psp == POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD ||
++	     psp == POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD ||
++	     psp == POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT))
++		return 0;
++
+ 	prop = sm8350_bat_prop_map[psp];
+ 
+ 	mutex_lock(&battmgr->lock);
+@@ -640,6 +662,8 @@ static int qcom_battmgr_bat_get_property(struct power_supply *psy,
+ 		val->intval = battmgr->info.charge_ctrl_end;
+ 		break;
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++		if (battmgr->charge_ctrl_by_current && battmgr->charge_current_stale)
++			return -ENODATA;
+ 		val->intval = battmgr->info.charge_current_limit;
+ 		break;
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX:
+@@ -670,6 +694,59 @@ static int qcom_battmgr_bat_get_property(struct power_supply *psy,
+ 	return 0;
+ }
+ 
++/*
++ * Stop charging at @end_soc with a battery charge current limit of 0, while
++ * the charger keeps powering the system, and charge again at @start_soc.
++ * @held is the state before this call, to keep between the two thresholds.
++ */
++static int qcom_battmgr_hold_charge(struct qcom_battmgr *battmgr,
++				    u32 start_soc, u32 end_soc, bool held)
++{
++	u32 ua;
++	int ret;
++
++	lockdep_assert_held(&battmgr->lock);
++
++	if (end_soc >= CHARGE_CTRL_END_THR_MAX) {
++		held = false;
++	} else {
++		ret = qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_GET,
++						    BATT_CAPACITY, 0);
++		if (ret)
++			return ret;
++
++		if (battmgr->status.percent >= end_soc)
++			held = true;
++		else if (battmgr->status.percent <= start_soc)
++			held = false;
++	}
++
++	if (held) {
++		ua = 0;
++	} else if (battmgr->charge_current_target == U32_MAX) {
++		ret = qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_GET,
++						    BATT_CHG_CTRL_LIM_MAX, 0);
++		if (ret)
++			return ret;
++
++		ua = battmgr->info.charge_current_limit_max;
++	} else {
++		ua = battmgr->charge_current_target;
++	}
++
++	/* The firmware does not report the limit back, so set it at each check */
++	ret = qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_SET,
++					    BATT_CHG_CTRL_LIM, ua);
++	if (ret)
++		return ret;
++
++	battmgr->info.charge_current_limit = ua;
++	battmgr->charge_current_stale = false;
++	battmgr->charge_held = held;
++
++	return 0;
++}
++
+ static int qcom_battmgr_set_charge_control(struct qcom_battmgr *battmgr,
+ 					   u32 target_soc, u32 delta_soc)
+ {
+@@ -682,6 +759,14 @@ static int qcom_battmgr_set_charge_control(struct qcom_battmgr *battmgr,
+ 		.delta_soc = cpu_to_le32(delta_soc),
+ 	};
+ 
++	/*
++	 * New thresholds start from the battery level, not from the state
++	 * that the old thresholds held.
++	 */
++	if (battmgr->charge_ctrl_by_current)
++		return qcom_battmgr_hold_charge(battmgr, target_soc - delta_soc,
++						target_soc, false);
++
+ 	return qcom_battmgr_request(battmgr, &request, sizeof(request));
+ }
+ 
+@@ -709,11 +794,11 @@ static int qcom_battmgr_set_charge_start_threshold(struct qcom_battmgr *battmgr,
+ 
+ 	mutex_lock(&battmgr->lock);
+ 	ret = qcom_battmgr_set_charge_control(battmgr, target_soc, delta_soc);
+-	mutex_unlock(&battmgr->lock);
+ 	if (!ret) {
+ 		battmgr->info.charge_ctrl_start = start_soc;
+ 		battmgr->info.charge_ctrl_end = target_soc;
+ 	}
++	mutex_unlock(&battmgr->lock);
+ 
+ 	return ret;
+ }
+@@ -730,11 +815,11 @@ static int qcom_battmgr_set_charge_end_threshold(struct qcom_battmgr *battmgr, i
+ 
+ 	mutex_lock(&battmgr->lock);
+ 	ret = qcom_battmgr_set_charge_control(battmgr, end_soc, delta_soc);
+-	mutex_unlock(&battmgr->lock);
+ 	if (!ret) {
+ 		battmgr->info.charge_ctrl_start = end_soc - delta_soc;
+ 		battmgr->info.charge_ctrl_end = end_soc;
+ 	}
++	mutex_unlock(&battmgr->lock);
+ 
+ 	return ret;
+ }
+@@ -777,10 +862,18 @@ static int qcom_battmgr_set_charge_current_limit(struct qcom_battmgr *battmgr, i
+ 		return -EINVAL;
+ 
+ 	mutex_lock(&battmgr->lock);
+-	ret = qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_SET,
+-					    BATT_CHG_CTRL_LIM, ua);
+-	if (!ret)
+-		battmgr->info.charge_current_limit = ua;
++	if (battmgr->charge_ctrl_by_current) {
++		/* the limit applies whenever the thresholds do not hold charging */
++		battmgr->charge_current_target = ua;
++		ret = qcom_battmgr_hold_charge(battmgr, battmgr->info.charge_ctrl_start,
++					       battmgr->info.charge_ctrl_end,
++					       battmgr->charge_held);
++	} else {
++		ret = qcom_battmgr_request_property(battmgr, BATTMGR_BAT_PROPERTY_SET,
++						    BATT_CHG_CTRL_LIM, ua);
++		if (!ret)
++			battmgr->info.charge_current_limit = ua;
++	}
+ 	mutex_unlock(&battmgr->lock);
+ 
+ 	return ret;
+@@ -1246,6 +1339,8 @@ static void qcom_battmgr_notification(struct qcom_battmgr *battmgr,
+ 	case NOTIF_BAT_PROPERTY:
+ 	case NOTIF_BAT_CHARGING_STATE:
+ 		power_supply_changed(battmgr->bat_psy);
++		if (battmgr->charge_ctrl_by_current)
++			schedule_work(&battmgr->charge_ctrl_work);
+ 		break;
+ 	case NOTIF_USB_PROPERTY:
+ 		power_supply_changed(battmgr->usb_psy);
+@@ -1680,6 +1775,35 @@ static void qcom_battmgr_enable_worker(struct work_struct *work)
+ 	ret = qcom_battmgr_request(battmgr, &req, sizeof(req));
+ 	if (ret)
+ 		dev_err(battmgr->dev, "failed to request power notifications\n");
++
++	/* The firmware starts with its own charge current limit */
++	if (battmgr->charge_ctrl_by_current) {
++		mutex_lock(&battmgr->lock);
++		battmgr->charge_current_stale = true;
++		mutex_unlock(&battmgr->lock);
++		schedule_work(&battmgr->charge_ctrl_work);
++	}
++}
++
++static void qcom_battmgr_charge_ctrl_worker(struct work_struct *work)
++{
++	struct qcom_battmgr *battmgr = container_of(work, struct qcom_battmgr,
++						    charge_ctrl_work);
++	int ret = 0;
++
++	if (!battmgr->service_up)
++		return;
++
++	mutex_lock(&battmgr->lock);
++	if (battmgr->charge_held || battmgr->charge_current_stale ||
++	    battmgr->info.charge_ctrl_end < CHARGE_CTRL_END_THR_MAX)
++		ret = qcom_battmgr_hold_charge(battmgr, battmgr->info.charge_ctrl_start,
++					       battmgr->info.charge_ctrl_end,
++					       battmgr->charge_held);
++	mutex_unlock(&battmgr->lock);
++
++	if (ret)
++		dev_err(battmgr->dev, "failed to hold the charge control thresholds: %d\n", ret);
+ }
+ 
+ static void qcom_battmgr_pdr_notify(void *priv, int state)
+@@ -1746,6 +1870,18 @@ static int qcom_battmgr_probe(struct auxiliary_device *adev,
+ 		return dev_err_probe(dev, ret,
+ 				     "failed to init battery charge control thresholds\n");
+ 
++	battmgr->charge_ctrl_by_current = battmgr->variant == QCOM_BATTMGR_SM8550 &&
++		device_property_read_bool(dev->parent, "qcom,no-charge-control-limit");
++	if (battmgr->charge_ctrl_by_current) {
++		battmgr->charge_current_target = U32_MAX;
++		battmgr->charge_current_stale = true;
++		if (!battmgr->info.charge_ctrl_end) {
++			battmgr->info.charge_ctrl_start = CHARGE_CTRL_END_THR_MAX -
++							  CHARGE_CTRL_DELTA_SOC;
++			battmgr->info.charge_ctrl_end = CHARGE_CTRL_END_THR_MAX;
++		}
++	}
++
+ 	if (battmgr->variant == QCOM_BATTMGR_SC8280XP ||
+ 	    battmgr->variant == QCOM_BATTMGR_X1E80100) {
+ 		if (battmgr->variant == QCOM_BATTMGR_X1E80100)
+@@ -1807,6 +1943,13 @@ static int qcom_battmgr_probe(struct auxiliary_device *adev,
+ 	if (ret)
+ 		return ret;
+ 
++	ret = devm_work_autocancel(dev, &battmgr->charge_ctrl_work,
++				   qcom_battmgr_charge_ctrl_worker);
++	if (ret)
++		return ret;
++
++	auxiliary_set_drvdata(adev, battmgr);
++
+ 	battmgr->client = devm_pmic_glink_client_alloc(dev, PMIC_GLINK_OWNER_BATTMGR,
+ 						       qcom_battmgr_callback,
+ 						       qcom_battmgr_pdr_notify,
+@@ -1825,10 +1968,26 @@ static const struct auxiliary_device_id qcom_battmgr_id_table[] = {
+ };
+ MODULE_DEVICE_TABLE(auxiliary, qcom_battmgr_id_table);
+ 
++static int qcom_battmgr_resume(struct device *dev)
++{
++	struct qcom_battmgr *battmgr = dev_get_drvdata(dev);
++
++	/* The battery can charge past the end threshold during sleep */
++	if (battmgr->charge_ctrl_by_current)
++		schedule_work(&battmgr->charge_ctrl_work);
++
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(qcom_battmgr_pm_ops, NULL, qcom_battmgr_resume);
++
+ static struct auxiliary_driver qcom_battmgr_driver = {
+ 	.name = "pmic_glink_power_supply",
+ 	.probe = qcom_battmgr_probe,
+ 	.id_table = qcom_battmgr_id_table,
++	.driver = {
++		.pm = pm_sleep_ptr(&qcom_battmgr_pm_ops),
++	},
+ };
+ 
+ module_auxiliary_driver(qcom_battmgr_driver);
+-- 
+2.56.1
+

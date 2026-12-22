@@ -1,0 +1,39 @@
+From 1d591857065675c260892ded55f9e1e89eeda951 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Tue, 22 Dec 2026 01:52:09 +0000
+Subject: [PATCH] dt-bindings: soc: qcom: pmic-glink: Add
+ qcom,no-charge-control-limit
+
+The battery manager firmware of some SM8550 devices, such as the Retroid
+Pocket 6, does not answer the charge control limit request
+(BATTMGR_CHG_CTRL_LIMIT_EN). A charge control threshold write then times
+out, and both thresholds read back as 0. The firmware does take the
+battery charge current limit.
+
+Add a property that describes this firmware, so that the OS can hold
+the charge control thresholds through the charge current limit.
+---
+ .../devicetree/bindings/soc/qcom/qcom,pmic-glink.yaml      | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/soc/qcom/qcom,pmic-glink.yaml b/Documentation/devicetree/bindings/soc/qcom/qcom,pmic-glink.yaml
+index 16ad4f569..d3571cb55 100644
+--- a/Documentation/devicetree/bindings/soc/qcom/qcom,pmic-glink.yaml
++++ b/Documentation/devicetree/bindings/soc/qcom/qcom,pmic-glink.yaml
+@@ -79,6 +79,13 @@ properties:
+       - const: charge_limit_end
+       - const: charge_limit_delta
+ 
++  qcom,no-charge-control-limit:
++    type: boolean
++    description:
++      The battery manager firmware does not implement the charge control limit
++      request. The charge control thresholds must then be held through the
++      battery charge current limit, which the firmware does implement.
++
+ patternProperties:
+   '^connector@\d$':
+     $ref: /schemas/connector/usb-connector.yaml#
+-- 
+2.56.1
+
