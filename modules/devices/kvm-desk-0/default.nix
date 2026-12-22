@@ -6,31 +6,54 @@
 let
   facts = self.lib.inventory.hosts.kvm-desk-0;
 
+  authorizedKeys = pkgs.writeText "kvm-desk-0-authorized-keys" (
+    pkgs.lib.concatStringsSep "\n" self.lib.kexecRootKeys + "\n"
+  );
+
   mkConfigOverlay =
     args:
     import ./nix/config-overlay.nix (
       {
         inherit pkgs;
         tailscaleLoginServer = facts.labels.tailscale_login_server;
-        staticIp = facts.labels.lan_ip + "/24";
         inherit (facts) hostname;
       }
       // args
     );
 
-  config-overlay-empty = mkConfigOverlay {
-    authorizedKeys = null;
-    tailscaleAuthKey = null;
-    webAdminPasswordHash = null;
-    customEdid = null;
-    hdmiMode = null;
-    hdmiWidth = null;
-    hdmiHeight = null;
+  config-overlay = mkConfigOverlay { };
+
+  config = pkgs.writeShellApplication {
+    name = "kvm-desk-0-config";
+    runtimeInputs = [
+      pkgs.age
+      pkgs.coreutils
+      pkgs.gnutar
+      pkgs.gzip
+      pkgs.mkpasswd
+      pkgs.openssl
+      pkgs.openssh
+      pkgs.python3
+      pkgs.remarshal
+      pkgs.sops
+    ];
+    text = ''
+      export K0_DEFAULT_HOST=${self.lib.tailnet.fqdn facts.id}
+      export K0_OVERLAY=${config-overlay}
+      export K0_AUTHORIZED_KEYS=${authorizedKeys}
+    ''
+    + builtins.readFile ./nix/config.bash;
   };
 in
 {
   packages = {
-    inherit config-overlay-empty;
+    inherit config-overlay;
+  };
+
+  apps.config = {
+    type = "app";
+    program = "${config}/bin/kvm-desk-0-config";
+    meta.description = "Converge kvm-desk-0 onto the configuration in this repository";
   };
 
   lib = {

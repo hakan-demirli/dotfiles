@@ -1,7 +1,5 @@
 {
   pkgs,
-  authorizedKeys ? null,
-  tailscaleAuthKey ? null,
   tailscaleLoginServer ? null,
   staticIp ? null,
   hostname ? null,
@@ -9,7 +7,6 @@
   usbPid ? null,
   usbManufacturer ? null,
   usbProduct ? null,
-  webAdminPasswordHash ? null,
   customEdid ? null,
   hdmiMode ? null,
   hdmiWidth ? null,
@@ -20,36 +17,23 @@ let
 
   filesRoot = ../files;
 
-  shipsAuthorizedKeys = authorizedKeys != null;
-  shipsTailscaleAuthKey = tailscaleAuthKey != null;
   shipsStaticIp = staticIp != null;
   shipsHostname = hostname != null;
   shipsUsbOverride =
     usbVid != null || usbPid != null || usbManufacturer != null || usbProduct != null;
-  shipsWebAdmin = webAdminPasswordHash != null;
   shipsCustomEdid = customEdid != null;
   shipsHdmiMode = hdmiMode != null || hdmiWidth != null || hdmiHeight != null;
 
   isDeployable =
-    shipsAuthorizedKeys
-    || shipsTailscaleAuthKey
-    || shipsStaticIp
-    || shipsHostname
-    || shipsUsbOverride
-    || shipsWebAdmin
-    || shipsCustomEdid
-    || shipsHdmiMode;
+    shipsStaticIp || shipsHostname || shipsUsbOverride || shipsCustomEdid || shipsHdmiMode;
 in
 pkgs.runCommand "kvm-desk-0-config-overlay"
   {
     passthru = {
       inherit
-        shipsAuthorizedKeys
-        shipsTailscaleAuthKey
         shipsStaticIp
         shipsHostname
         shipsUsbOverride
-        shipsWebAdmin
         shipsCustomEdid
         shipsHdmiMode
         isDeployable
@@ -68,6 +52,7 @@ pkgs.runCommand "kvm-desk-0-config-overlay"
     install -Dm0755 -d $out/root/etc/systemd/system/multi-user.target.wants
     install -Dm0755 -d $out/root/usr/local/sbin
     install -Dm0755 -d $out/root/etc/kvm
+    install -Dm0755 -d $out/root/etc/ssh/sshd_config.d
 
     ${lib.optionalString shipsUsbOverride (
       lib.optionalString (usbVid != null) ''
@@ -105,6 +90,7 @@ pkgs.runCommand "kvm-desk-0-config-overlay"
 
     ${lib.optionalString shipsHostname ''
       install -Dm0644 ${pkgs.writeText "hostname" (hostname + "\n")} $out/root/etc/hostname
+      install -Dm0644 ${pkgs.writeText "hostname" (hostname + "\n")} $out/root/boot/hostname
     ''}
 
     install -Dm0755 ${filesRoot}/usr/local/sbin/kvm-tailscale-bootstrap \
@@ -116,25 +102,13 @@ pkgs.runCommand "kvm-desk-0-config-overlay"
     ln -sf ../kvm-tailscale-bootstrap.service \
       $out/root/etc/systemd/system/multi-user.target.wants/kvm-tailscale-bootstrap.service
 
-    ${lib.optionalString shipsTailscaleAuthKey ''
-      install -Dm0600 ${pkgs.writeText "tailscale-authkey" tailscaleAuthKey} \
-        $out/root/etc/tailscale/authkey
-    ''}
-
     ${lib.optionalString (tailscaleLoginServer != null) ''
       install -Dm0644 ${pkgs.writeText "tailscale-login-server" (tailscaleLoginServer + "\n")} \
         $out/root/etc/tailscale/login-server
     ''}
 
-    ${lib.optionalString shipsAuthorizedKeys ''
-      install -Dm0600 ${pkgs.writeText "authorized_keys" authorizedKeys} \
-        $out/root/root/.ssh/authorized_keys
-    ''}
-
-    ${lib.optionalString shipsWebAdmin ''
-      install -Dm0600 ${pkgs.writeText "web-admin-hash" webAdminPasswordHash} \
-        $out/root/etc/kvm/web-admin.hash
-    ''}
+    install -Dm0644 ${filesRoot}/etc/ssh/sshd_config.d/10-fleet.conf \
+      $out/root/etc/ssh/sshd_config.d/10-fleet.conf
 
     ${lib.optionalString shipsCustomEdid ''
       install -Dm0755 -d $out/root/kvmcomm/edid
