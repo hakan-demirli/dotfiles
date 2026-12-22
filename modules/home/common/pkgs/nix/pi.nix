@@ -23,6 +23,9 @@ let
         proxy-openai = proxyApiKey // {
           baseUrl = "${proxyUrl}/v1";
         };
+        proxy-google = proxyApiKey // {
+          baseUrl = "${proxyUrl}/v1beta";
+        };
       };
     }
   );
