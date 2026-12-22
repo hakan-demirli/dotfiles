@@ -141,7 +141,6 @@ TRAVELMATE_GLOBAL = [
     "\toption trm_maxretry '5'",
     "\toption trm_maxwait '30'",
     "\toption trm_minquality '35'",
-    "\toption trm_listexpiry '0'",
     "\toption trm_radio ''",
     "\toption trm_debug '0'",
     "",

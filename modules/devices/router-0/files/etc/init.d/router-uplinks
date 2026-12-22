@@ -1,0 +1,21 @@
+#!/bin/sh /etc/rc.common
+# shellcheck shell=sh
+# shellcheck disable=SC2034
+
+START=24
+STOP=01
+
+DECLARED=/usr/share/router/travelmate
+ACTIVE=/etc/config/travelmate
+
+start() {
+  [ -f "$DECLARED" ] || return 0
+  cmp -s "$DECLARED" "$ACTIVE" && return 0
+
+  logger -t router-uplinks "restoring the declared uplink list"
+  cp "$DECLARED" "$ACTIVE"
+}
+
+stop() {
+  return 0
+}

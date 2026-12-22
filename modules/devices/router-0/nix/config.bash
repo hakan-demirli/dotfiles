@@ -128,6 +128,7 @@ target.write_text(target.read_text().replace("__LAN_WIFI_PASSWORD__", sys.argv[2
   cat "$stage/wireless.sta" >> "$stage/root/etc/config/wireless"
   rm -f "$stage/wireless.sta"
   chmod 0644 "$stage/root/etc/config/wireless" "$stage/root/etc/config/travelmate"
+  install -Dm0644 "$stage/root/etc/config/travelmate" "$stage/root/usr/share/router/travelmate"
 
   log "decrypting router deploy secrets"
   operator_key="$HOME/.config/sops/age/keys.txt"

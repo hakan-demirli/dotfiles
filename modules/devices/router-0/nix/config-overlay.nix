@@ -85,7 +85,6 @@ let
     	option trm_maxretry '5'
     	option trm_maxwait '30'
     	option trm_minquality '35'
-    	option trm_listexpiry '0'
     	option trm_radio '''
     	option trm_debug '0'
   '';
@@ -172,6 +171,7 @@ pkgs.runCommand "router-0-config-overlay"
     install -Dm0644 ${wirelessSource}                  $out/root/etc/config/wireless
     ${lib.optionalString bootstrap ''
       install -Dm0644 ${travelmateBaseline}            $out/root/etc/config/travelmate
+      install -Dm0644 ${travelmateBaseline}            $out/root/usr/share/router/travelmate
     ''}
 
     install -Dm0644 ${networkConfig}                   $out/root/etc/config/network
