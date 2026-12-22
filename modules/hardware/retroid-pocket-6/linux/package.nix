@@ -167,6 +167,7 @@ let
       JOYSTICK_XPAD = module;
       HID_PLAYSTATION = module;
       HID_NINTENDO = module;
+      HID_MICROSOFT = module;
 
       LEDS_HTR3212 = module;
       LEDS_GROUP_MULTICOLOR = module;
@@ -192,6 +193,9 @@ let
 
       ATH12K = module;
       BT_HCIUART_QCA = yes;
+      BT_LE = yes;
+      BT_RFCOMM = module;
+      BT_BNEP = module;
       POWER_SEQUENCING_QCOM_WCN = module;
 
       MMC_SDHCI_MSM = yes;
