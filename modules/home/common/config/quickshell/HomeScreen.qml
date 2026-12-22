@@ -283,37 +283,21 @@ Item {
             maskSpreadAtMin: 1
         }
 
-        Item {
-            id: frame
+        ArtStack {
+            id: hero
 
             // The picture is wider than the screen. The screen shows the part right of its middle.
             width: Math.round(root.height * 1920 / 620)
             height: root.height
-            x: (root.width - frame.width) * 0.64
-            transformOrigin: Item.Right
-
-            ArtStack {
-                id: hero
-
-                anchors.fill: parent
-                source: root.entry?.hero ?? ""
-                sourceSize.height: root.height * 2
-                delay: Theme.duration.short4
-                duration: Theme.duration.long3
-                // A new picture comes a little closer, then it is still.
-                onFrontChanged: settle.restart()
-            }
-
-            NumberAnimation {
-                id: settle
-
-                target: frame
-                property: "scale"
-                from: 1.045
-                to: 1
-                duration: Theme.duration.extraLong4
-                easing.type: Easing.OutCubic
-            }
+            x: (root.width - hero.width) * 0.64
+            source: root.entry?.hero ?? ""
+            sourceSize.height: root.height * 2
+            delay: Theme.duration.short4
+            duration: Theme.duration.long3
+            // A new picture comes a little closer, then it is still.
+            approach: 1.045
+            approachDuration: Theme.duration.extraLong4
+            approachOrigin: Item.Right
         }
     }
 
