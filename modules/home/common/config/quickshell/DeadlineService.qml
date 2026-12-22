@@ -117,7 +117,7 @@ Singleton {
 
         reloadableId: "deadlines"
 
-        property bool timelineVisible: true
+        property bool timelineVisible: false
     }
 
     SystemClock {

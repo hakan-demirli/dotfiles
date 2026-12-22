@@ -223,14 +223,14 @@ ShellRoot {
         id: deadlineWindow
 
         screen: panel.screen
-        visible: DeadlineService.timelineVisible && !panel.fullscreenActive && !SystemActions.consoleShell
+        visible: DeadlineService.timelineVisible && panel.visible
 
         anchors.bottom: true
         anchors.left: true
         anchors.right: true
         margins.bottom: Theme.space.extraSmall
         margins.left: Theme.space.small
-        margins.right: Theme.space.small + (panel.visible ? panel.armLength : 0)
+        margins.right: Theme.space.small + panel.armLength
 
         implicitHeight: timeline.implicitHeight
 
