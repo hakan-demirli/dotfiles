@@ -33,6 +33,7 @@ let
 in
 {
   imports = [
+    ./retroid-pocket-6/bluetooth.nix
     ./retroid-pocket-6/power-profile.nix
     (import ./retroid-pocket-6/ssc.nix { inherit kernelBuild firmware; })
   ];
