@@ -46,6 +46,7 @@
       "/var/lib/libvirt"
       "/var/log"
       "/var/lib/bluetooth"
+      "/var/lib/systemd/backlight"
     ];
   };
 

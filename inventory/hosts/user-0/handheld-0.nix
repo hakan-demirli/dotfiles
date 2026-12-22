@@ -38,6 +38,7 @@
     persisted_paths = [
       "/var/log"
       "/var/lib/bluetooth"
+      "/var/lib/systemd/backlight"
     ];
   };
 
