@@ -1,6 +1,7 @@
 {
   config,
   host,
+  inputs,
   ...
 }:
 {
@@ -50,8 +51,10 @@
           type = "remap";
           inputs = [ "router-syslog" ];
           source = ''
-            .observer = "router-0"
-            .host = "router-0"
+            sender = to_string(.hostname) ?? ""
+            if !includes(${builtins.toJSON inputs.self.lib.syslog.senders}, sender) { sender = "unknown" }
+            .observer = sender
+            .host = sender
             .unit = to_string(.appname) ?? "openwrt"
             .priority = to_string(.severity) ?? "info"
 

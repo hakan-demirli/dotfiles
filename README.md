@@ -112,5 +112,6 @@ Hosts that this repository does not manage are in `inventory/routed-hosts/`.
 | Device                  | Build                                   | Deployment                                                           |
 | ----------------------- | --------------------------------------- | -------------------------------------------------------------------- |
 | GL.iNet `router-0`      | `nix run .#router-0-firmware`           | `nix run .#router-0-firmware-flash` then `nix run .#router-0-config` |
+| GL.iNet `router-1`      | `nix run .#router-1-firmware`           | `nix run .#router-1-firmware-flash` then `nix run .#router-1-config` |
 | Sipeed `kvm-desk-0`     | `nix build .#kvm-desk-0-config-overlay` | Flash vendor firmware manually, then `nix run .#kvm-desk-0-config`   |
 | Pebble `pebble-round-2` | `nix build .#pebble-round-2-firmware`   | Sideload `result/firmware.pbz` through the mobile app                |

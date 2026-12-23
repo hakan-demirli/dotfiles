@@ -124,6 +124,11 @@ let
       hosts = lib.filter (id: allowsPersonalData inventory.hosts.${id}) service.hosts;
     };
 
+  # The hosts of the client clusters send their logs to the syslog collector.
+  syslog.senders = lib.concatMap (
+    id: inventory.hostsByCluster.${id}
+  ) inventory.services.syslog.clients;
+
   transmission = {
     # infra:services/transmission serves its web interface on this port and path.
     port = 9091;
@@ -150,6 +155,7 @@ in
         kexecRootKeys
         forge
         opencode
+        syslog
         transmission
         tailnet
         tailnetZone

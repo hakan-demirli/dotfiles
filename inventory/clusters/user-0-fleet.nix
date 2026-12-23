@@ -178,7 +178,10 @@
       syslog = {
         port = 5514;
         role = "controller";
-        clients = [ "cluster-router-0" ];
+        clients = [
+          "cluster-router-0"
+          "cluster-router-1"
+        ];
       };
     };
   };

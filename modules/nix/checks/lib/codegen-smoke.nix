@@ -115,11 +115,17 @@ assert
     "tag:cluster-router-0"
     metricsTag
   ];
+assert
+  intent.hostPolicyTags."router-1" == [
+    "tag:cluster-router-1"
+    metricsTag
+  ];
 assert lib.elem peerRelayTag intent.hostPolicyTags."vps-oracle-0";
 assert intent.canHostReach "laptop-1" "vps-oracle-0" "22";
 assert intent.canHostReach "vps-oracle-0" "laptop-1" "9100";
 assert intent.canHostReach "vps-oracle-0" "laptop-1" "9633";
 assert intent.canHostReach "vps-oracle-0" "router-0" "9100";
+assert intent.canHostReach "vps-oracle-0" "router-1" "9100";
 assert intent.canHostReach "laptop-0" "vps-oracle-0" "9428";
 assert intent.canHostReach "laptop-0" "vps-oracle-0" "5101";
 assert intent.canHostReach "laptop-1" "vps-oracle-0" "8317";
@@ -127,7 +133,10 @@ assert intent.canHostReach "server-dev-1" "vps-oracle-0" "8317";
 assert intent.canHostReach "server-dev-1" "vps-oracle-0" "8111";
 assert intent.canHostReach "laptop-1" "server-dev-1" "4096";
 assert intent.canHostReach "router-0" "vps-oracle-0" "5514";
+assert intent.canHostReach "router-1" "vps-oracle-0" "5514";
 assert !(intent.canHostReach "router-0" "vps-oracle-0" "8317");
+assert !(intent.canHostReach "router-1" "vps-oracle-0" "8317");
+assert !(intent.canHostReach "router-0" "router-1" "22");
 assert intent.canHostReach "server-dev-1" "laptop-1" "873";
 assert !(intent.canHostReach "vps-oracle-0" "laptop-1" "22");
 assert !(intent.canHostReach "vps-oracle-0" "router-0" "22");

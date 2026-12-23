@@ -4226,7 +4226,7 @@ let
   lanActivityDashboard = pkgs.writeText "lan-activity.json" (
     builtins.toJSON {
       annotations.list = [ ];
-      description = "DNS activity, DHCP leases, and router events observed at the LAN gateway.";
+      description = "DNS activity, DHCP leases, and router events observed at the LAN gateways.";
       editable = false;
       fiscalYearStartMonth = 0;
       graphTooltip = 1;
@@ -4269,8 +4269,8 @@ let
         (mkLogsPanel {
           id = 4;
           title = "Router events";
-          description = "Raw router-0 syslog events, including unparsed DNS and DHCP messages.";
-          expression = ''{host="router-0"}'';
+          description = "Raw router syslog events, including unparsed DNS and DHCP messages.";
+          expression = ''{host=~"${lib.concatStringsSep "|" inputs.self.lib.syslog.senders}"}'';
           x = 12;
           y = 10;
           w = 12;

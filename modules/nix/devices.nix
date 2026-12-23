@@ -4,7 +4,10 @@ let
 
   deviceIds = lib.attrNames (
     lib.filterAttrs (
-      name: type: type == "directory" && builtins.pathExists (devicesRoot + "/${name}/default.nix")
+      name: type:
+      type == "directory"
+      && !lib.hasPrefix "_" name
+      && builtins.pathExists (devicesRoot + "/${name}/default.nix")
     ) (builtins.readDir devicesRoot)
   );
 
