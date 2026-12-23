@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  host,
   ...
 }:
 let
@@ -13,7 +12,6 @@ let
   bot = "nixbot";
   stateDir = "/var/lib/forge-ci";
   tokenFile = "${stateDir}/forgejo-token";
-  impermanenceEnabled = host.impermanence.enable or false;
 
   buildSystems = config.services.cluster-nix-farm.systems;
 
@@ -170,25 +168,23 @@ in
     }
   ) repositories;
 
-  environment.persistence = lib.mkIf impermanenceEnabled {
-    "/persist/system".directories = [
-      {
-        directory = stateDir;
-        inherit (forgejo) user group;
-        mode = "0700";
-      }
-      {
-        directory = "/var/lib/nixbot";
-        user = "nixbot";
-        group = "nixbot";
-        mode = "0700";
-      }
-      {
-        directory = "/var/lib/postgresql";
-        user = "postgres";
-        group = "postgres";
-        mode = "0750";
-      }
-    ];
-  };
+  system.impermanence.persistentDirs = [
+    {
+      directory = stateDir;
+      inherit (forgejo) user group;
+      mode = "0700";
+    }
+    {
+      directory = "/var/lib/nixbot";
+      user = "nixbot";
+      group = "nixbot";
+      mode = "0700";
+    }
+    {
+      directory = "/var/lib/postgresql";
+      user = "postgres";
+      group = "postgres";
+      mode = "0750";
+    }
+  ];
 }
