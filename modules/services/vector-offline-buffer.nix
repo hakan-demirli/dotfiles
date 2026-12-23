@@ -19,9 +19,7 @@
     retry_strategy.type = "all";
   };
 
-  system.impermanence.persistentDirs = lib.optionals (host.impermanence.enable or false) [
-    "/var/lib/private/vector"
-  ];
+  system.impermanence.persistentDirs = [ "/var/lib/private/vector" ];
 
   system.activationScripts = lib.mkIf (host.impermanence.enable or false) {
     vectorStateDirectory = {
