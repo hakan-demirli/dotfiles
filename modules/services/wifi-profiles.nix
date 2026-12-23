@@ -10,6 +10,8 @@
 let
   cfg = config.services.wifiProfiles;
   owner = cluster.users.${host.ownership.owner}.system_account.username;
+  metricsDirectory = "/var/lib/prometheus-node-exporter-textfiles";
+  exportMetrics = config.services.prometheus.exporters.node.enable;
   sopsFile = builtins.path {
     path = cfg.sopsFile;
     name = "wifi-networks.yaml";
@@ -66,6 +68,17 @@ let
       nmcli connection reload
     '';
   };
+
+  untracked = pkgs.writeShellApplication {
+    name = "wifi-untracked";
+    runtimeInputs = [
+      pkgs.networkmanager
+      pkgs.python3
+    ];
+    text = ''
+      exec python3 ${./wifi-untracked.py} "$@"
+    '';
+  };
 in
 {
   options.services.wifiProfiles = {
@@ -93,18 +106,43 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    systemd.services.wifi-profiles = {
-      description = "Install SOPS-backed NetworkManager profiles";
-      wantedBy = [ "multi-user.target" ];
-      requires = [ "NetworkManager.service" ];
-      after = [ "NetworkManager.service" ];
-      restartTriggers = [ sopsFile ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        RuntimeDirectory = "wifi-profiles";
-        RuntimeDirectoryMode = "0700";
-        ExecStart = lib.getExe installProfiles;
+    environment.systemPackages = [ untracked ];
+
+    systemd = {
+      services = {
+        wifi-profiles = {
+          description = "Install SOPS-backed NetworkManager profiles";
+          wantedBy = [ "multi-user.target" ];
+          requires = [ "NetworkManager.service" ];
+          after = [ "NetworkManager.service" ];
+          restartTriggers = [ sopsFile ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            RuntimeDirectory = "wifi-profiles";
+            RuntimeDirectoryMode = "0700";
+            ExecStart = lib.getExe installProfiles;
+          };
+        };
+
+        wifi-untracked-metrics = lib.mkIf exportMetrics {
+          description = "Export Wi-Fi networks that the SOPS document does not declare";
+          wantedBy = [ "wifi-profiles.service" ];
+          after = [ "wifi-profiles.service" ];
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe untracked} --host ${host.id} --metrics ${metricsDirectory}/fleet-wifi-untracked.prom";
+          };
+        };
+      };
+
+      timers.wifi-untracked-metrics = lib.mkIf exportMetrics {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnBootSec = "5m";
+          OnCalendar = "weekly";
+          Persistent = true;
+        };
       };
     };
   };
