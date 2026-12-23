@@ -22,12 +22,9 @@ let
     '';
   };
 
-  autoRefresh = pkgs.writeShellApplication {
+  autoRefresh = (import ./pkgs/nix/python-tool.nix pkgs).mkPythonTool {
     name = "auto_refresh";
-    runtimeInputs = [ pkgs.python3 ];
-    text = ''
-      exec python3 ${./pkgs/bin/auto_refresh.py} "$@"
-    '';
+    script = ./pkgs/bin/auto_refresh.py;
   };
 
 in

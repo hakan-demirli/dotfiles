@@ -1,29 +1,15 @@
 { pkgs, ... }:
 let
-  python = pkgs.python3.withPackages (packages: [ packages.dbus-fast ]);
+  inherit (import ./python-tool.nix pkgs) mkPythonTool mkDaemon;
 
-  cmfHeadphoned = pkgs.writeShellApplication {
+  cmfHeadphoned = mkPythonTool {
     name = "cmf-headphoned";
-    runtimeInputs = [ python ];
-    text = ''
-      exec python3 ${../bin/cmf_headphoned.py} "$@"
-    '';
+    script = ../bin/cmf_headphoned.py;
+    libraries = packages: [ packages.dbus-fast ];
   };
 in
 {
   home.packages = [ cmfHeadphoned ];
 
-  systemd.user.services.cmf-headphoned = {
-    Unit = {
-      Description = "CMF Headphone Pro battery and noise control";
-      PartOf = [ "default.target" ];
-    };
-    Service = {
-      Type = "exec";
-      ExecStart = "${cmfHeadphoned}/bin/cmf-headphoned";
-      Restart = "always";
-      RestartSec = "5";
-    };
-    Install.WantedBy = [ "default.target" ];
-  };
+  systemd.user.services.cmf-headphoned = mkDaemon "CMF Headphone Pro battery and noise control" "${cmfHeadphoned}/bin/cmf-headphoned";
 }

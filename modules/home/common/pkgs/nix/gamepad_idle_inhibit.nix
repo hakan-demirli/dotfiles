@@ -1,33 +1,19 @@
 { pkgs, ... }:
 let
-  python = pkgs.python3.withPackages (packages: [
-    packages.dbus-fast
-    packages.evdev
-    packages.pyudev
-  ]);
+  inherit (import ./python-tool.nix pkgs) mkPythonTool mkDaemon;
 
-  gamepadIdleInhibit = pkgs.writeShellApplication {
+  gamepadIdleInhibit = mkPythonTool {
     name = "gamepad-idle-inhibit";
-    runtimeInputs = [ python ];
-    text = ''
-      exec python3 ${../bin/gamepad_idle_inhibit.py} "$@"
-    '';
+    script = ../bin/gamepad_idle_inhibit.py;
+    libraries = packages: [
+      packages.dbus-fast
+      packages.evdev
+      packages.pyudev
+    ];
   };
 in
 {
   home.packages = [ gamepadIdleInhibit ];
 
-  systemd.user.services.gamepad-idle-inhibit = {
-    Unit = {
-      Description = "Keep the session from idling while a gamepad is in use";
-      PartOf = [ "default.target" ];
-    };
-    Service = {
-      Type = "exec";
-      ExecStart = "${gamepadIdleInhibit}/bin/gamepad-idle-inhibit";
-      Restart = "always";
-      RestartSec = "5";
-    };
-    Install.WantedBy = [ "default.target" ];
-  };
+  systemd.user.services.gamepad-idle-inhibit = mkDaemon "Keep the session from idling while a gamepad is in use" "${gamepadIdleInhibit}/bin/gamepad-idle-inhibit";
 }

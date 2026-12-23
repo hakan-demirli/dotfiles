@@ -1,16 +1,14 @@
 { pkgs, ... }:
 let
-  deadlines = pkgs.writeShellApplication {
+  inherit (import ./python-tool.nix pkgs) mkPythonTool;
+
+  deadlines = mkPythonTool {
     name = "deadlines";
-    runtimeInputs = [
-      (pkgs.python3.withPackages (python: [
-        python.icalendar
-        python.recurring-ical-events
-      ]))
+    script = ./src/deadlines.py;
+    libraries = python: [
+      python.icalendar
+      python.recurring-ical-events
     ];
-    text = ''
-      exec python3 ${./src/deadlines.py} "$@"
-    '';
   };
 in
 {
