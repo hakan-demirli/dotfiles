@@ -48,8 +48,6 @@ Item {
             anchors.fill: parent
             source: root.source
             sourceSize: Qt.size(light.width, light.height)
-            delay: Theme.duration.short3
-            duration: Theme.duration.long4
         }
     }
 

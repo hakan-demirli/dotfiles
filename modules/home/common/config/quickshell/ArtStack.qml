@@ -2,9 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// A picture that changes with a fade. The new picture comes in above the old
-// one when it has loaded, so the screen never shows a hole. Nothing moves when
-// the picture stays the same.
+// A picture that changes with a short fade. The new picture comes in above
+// the old one when it has loaded, so the screen never shows a hole. Nothing
+// moves when the picture stays the same.
 Item {
     id: root
 
@@ -14,16 +14,7 @@ Item {
     property int fillMode: Image.PreserveAspectCrop
     property int horizontalAlignment: Image.AlignHCenter
     property int verticalAlignment: Image.AlignVCenter
-    property int duration: Theme.duration.long1
-    // The time that a picture must stay the wanted one before it loads, so a
-    // fast move through a list loads only the picture where it stops.
-    property int delay: 0
-    // The size of a picture at the moment that it comes in, as a part of its
-    // size at rest. The picture comes to rest from there, around the given
-    // point. The picture below it does not move.
-    property real approach: 1
-    property int approachDuration: root.duration
-    property int approachOrigin: Item.Center
+    property int duration: Theme.duration.short2
     // Each layer has a number, and a newer layer has a larger one: the number
     // of the newest layer, and the number and the picture of the layer in front.
     property int newest: 0
@@ -32,6 +23,8 @@ Item {
     readonly property bool empty: root.frontPath.length === 0
 
     function push() {
+        if (layers.count > 0 && layers.get(layers.count - 1).path === root.source)
+            return;
         // A picture that did not come in before the next one is not wanted.
         while (layers.count > 0 && !layers.get(layers.count - 1).shown)
             layers.remove(layers.count - 1);
@@ -60,18 +53,11 @@ Item {
         prune.restart();
     }
 
-    onSourceChanged: root.delay > 0 ? wait.restart() : root.push()
+    onSourceChanged: root.push()
     Component.onCompleted: root.push()
 
     ListModel {
         id: layers
-    }
-
-    Timer {
-        id: wait
-
-        interval: root.delay
-        onTriggered: root.push()
     }
 
     // The layers below the one in front go when it covers them.
@@ -102,11 +88,9 @@ Item {
             horizontalAlignment: root.horizontalAlignment
             verticalAlignment: root.verticalAlignment
             asynchronous: true
-            transformOrigin: root.approachOrigin
             // A layer below the front stays until the front covers it. Below
             // an empty front, it goes with the same fade.
             opacity: layer.shown && (layer.number === root.front || !root.empty) ? 1 : 0
-            scale: layer.shown ? 1 : root.approach
 
             // A picture that the memory still has is there at once, before
             // this layer can fade. So the layer comes in a moment later.
@@ -115,16 +99,10 @@ Item {
                     Qt.callLater(root.show, layer.number, layer.status === Image.Ready);
             }
 
+            // Most of the fade is in its first part, so the picture is there fast.
             Behavior on opacity {
                 NumberAnimation {
                     duration: root.duration
-                    easing.type: Easing.InOutQuad
-                }
-            }
-
-            Behavior on scale {
-                NumberAnimation {
-                    duration: root.approachDuration
                     easing.type: Easing.OutCubic
                 }
             }

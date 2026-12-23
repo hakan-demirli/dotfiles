@@ -214,7 +214,7 @@ Item {
         enabled: root.dragAxis !== "x"
 
         NumberAnimation {
-            duration: Theme.duration.medium1
+            duration: Theme.duration.short2
             easing.type: Easing.OutCubic
         }
     }
@@ -265,7 +265,7 @@ Item {
 
         Behavior on opacity {
             NumberAnimation {
-                duration: Theme.duration.long1
+                duration: Theme.duration.short2
             }
         }
     }
@@ -292,12 +292,6 @@ Item {
             x: (root.width - hero.width) * 0.64
             source: root.entry?.hero ?? ""
             sourceSize.height: root.height * 2
-            delay: Theme.duration.short4
-            duration: Theme.duration.long3
-            // A new picture comes a little closer, then it is still.
-            approach: 1.045
-            approachDuration: Theme.duration.extraLong4
-            approachOrigin: Item.Right
         }
     }
 
@@ -419,7 +413,7 @@ Item {
                 enabled: root.dragAxis !== "y"
 
                 NumberAnimation {
-                    duration: Theme.duration.medium1
+                    duration: Theme.duration.short2
                     easing.type: Easing.OutCubic
                 }
             }

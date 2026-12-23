@@ -32,7 +32,7 @@ QtObject {
 
     Behavior on value {
         ColorAnimation {
-            duration: Theme.duration.long2
+            duration: Theme.duration.short2
         }
     }
 }
