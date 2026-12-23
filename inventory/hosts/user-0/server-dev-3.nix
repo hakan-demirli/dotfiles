@@ -51,7 +51,12 @@
   };
 
   local_storage = {
-    scratch.disk = "/dev/disk/by-id/nvme-Samsung_SSD_980_PRO_with_Heatsink_1TB_S6WSNS0TA15950R";
+    scratch = {
+      disk = "/dev/disk/by-id/nvme-Samsung_SSD_980_PRO_with_Heatsink_1TB_S6WSNS0TA15950R";
+      extra_disks = [
+        "/dev/disk/by-id/nvme-Samsung_SSD_980_PRO_with_Heatsink_1TB_S6WSNS0RC07102M"
+      ];
+    };
     persistent_tmp = [ "opencode" ];
   };
 
