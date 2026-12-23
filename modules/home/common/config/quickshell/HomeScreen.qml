@@ -73,7 +73,42 @@ Item {
     // The entry in front of the column in front.
     readonly property var entry: root.current?.items[root.rowOf(root.current)] ?? null
     readonly property string kind: root.current?.kind ?? ""
-    readonly property color tint: artTint.value
+    // The entries that some keys can bring to the front: the games before and
+    // after the game in front, and the game in front of the columns at the left
+    // and at the right. Their pictures are held ready while the home screen has
+    // the input, so they come in without a load. The nearest entry is first.
+    readonly property var near: {
+        const entries = [];
+        if (!root.enabled || !root.current)
+            return entries;
+        const row = root.rowOf(root.current);
+        for (let step = 1; step <= root.pictureReach; step++) {
+            for (const entry of [root.current.items[row + step], root.current.items[row - step]]) {
+                if (entry)
+                    entries.push(entry);
+            }
+        }
+        for (const step of [1, -1]) {
+            const column = root.columns[root.column + step];
+            const entry = column?.items[root.rowOf(column)];
+            if (entry)
+                entries.push(entry);
+        }
+        return entries;
+    }
+    // A game has its wide picture ready when it is this many games from the
+    // front, and its logo, which is small, one game earlier.
+    readonly property int pictureReach: 3
+    readonly property int logoReach: root.pictureReach + 1
+    // The colour of the cover of each entry, by the id of the entry. An entry
+    // has its colour from the time that it is in the library, so the colour is
+    // there at once when the entry comes to the front.
+    property var tints: ({})
+    property color tint: {
+        if (!root.entry)
+            return Theme.palette.m3primary;
+        return root.tints[root.entry.id] ?? root.tone(root.entry, root.kind);
+    }
 
     property int column: 0
     // The game in front of every column, by the id of the column.
@@ -81,6 +116,8 @@ Item {
     property real dragX: 0
     property real dragY: 0
     property string dragAxis: ""
+    // True from a move of the user until the list is still again.
+    property bool moving: false
     property real columnPosition: root.column - (root.dragAxis === "x" ? root.dragX / root.columnStep : 0)
 
     readonly property real axisX: Math.round(root.width * 0.125)
@@ -172,11 +209,26 @@ Item {
 
     function moveColumn(delta) {
         root.column = Math.max(0, Math.min(root.columns.length - 1, root.column + delta));
+        root.moved();
     }
 
     function moveRow(delta) {
         if (root.current)
             root.setRow(root.current, root.rowOf(root.current) + delta);
+        root.moved();
+    }
+
+    function moved() {
+        root.moving = true;
+        rest.restart();
+    }
+
+    function remark() {
+        if (!root.entry || root.entry.art)
+            return;
+        const kind = root.current?.kind ?? "";
+        mark.letters = root.monogram(root.entry.title, kind);
+        mark.symbol = root.entry.icon ?? root.glyph(kind);
     }
 
     // The place of a game on the screen: the game in front has more room than
@@ -202,6 +254,8 @@ Item {
     }
 
     onColumnsChanged: root.column = Math.max(0, Math.min(root.columns.length - 1, root.column))
+    onEntryChanged: root.remark()
+    Component.onCompleted: root.remark()
 
     Keys.onLeftPressed: root.moveColumn(-1)
     Keys.onRightPressed: root.moveColumn(1)
@@ -219,11 +273,40 @@ Item {
         }
     }
 
-    ArtTint {
-        id: artTint
+    // The list is still when its move has ended.
+    Timer {
+        id: rest
 
-        entry: root.entry
-        fallback: root.entry ? root.tone(root.entry, root.kind) : Theme.palette.m3primary
+        interval: Theme.duration.short2
+        onTriggered: root.moving = false
+    }
+
+    Behavior on tint {
+        ColorAnimation {
+            duration: Theme.duration.short2
+        }
+    }
+
+    Instantiator {
+        model: root.columns.reduce((entries, column) => entries.concat(column.items.filter(entry => entry.art)), [])
+
+        ArtTint {
+            id: coverTint
+
+            required property var modelData
+
+            cover: coverTint.modelData.art
+            onValueChanged: coverTint.keep()
+            onKnownChanged: coverTint.keep()
+
+            function keep() {
+                if (!coverTint.known)
+                    return;
+                const tints = Object.assign({}, root.tints);
+                tints[coverTint.modelData.id] = coverTint.value;
+                root.tints = tints;
+            }
+        }
     }
 
     // The screen draws nothing while it shows the same picture: the pictures
@@ -236,14 +319,22 @@ Item {
     AmbientLight {
         anchors.fill: parent
         source: root.entry?.hero ?? root.entry?.art ?? ""
+        next: root.near.map(entry => entry.hero ?? entry.art ?? "").filter(path => path.length > 0)
         tone: root.tint
         brightness: -0.22
         opacity: 0.8
     }
 
-    // An entry without a picture has its letters or its symbol there.
-    Text {
-        readonly property string letters: root.entry ? root.monogram(root.entry.title, root.kind) : ""
+    // An entry without a picture has its letters or its symbol there. They
+    // are set in a small size and made large as a whole, and they change only
+    // for an entry that shows them: a new text in a large size stops the
+    // screen for a moment.
+    Item {
+        id: mark
+
+        // The letters and the symbol of the last entry without a picture.
+        property string letters: ""
+        property string symbol: ""
 
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -253,20 +344,37 @@ Item {
         height: root.height * 0.78
         visible: opacity > 0
         opacity: hero.empty && root.entry && !root.entry.art ? 0.09 : 0
-        text: letters.length > 0 ? letters : root.entry?.icon ?? root.glyph(root.kind)
-        color: root.tint
-        horizontalAlignment: Text.AlignRight
-        verticalAlignment: Text.AlignBottom
-        fontSizeMode: Text.Fit
-        font.family: letters.length > 0 ? Theme.font.brand : Theme.font.symbols
-        font.pixelSize: Math.round(root.height * 0.78)
-        font.weight: Font.Black
-        font.letterSpacing: -root.height * 0.012
 
         Behavior on opacity {
             NumberAnimation {
                 duration: Theme.duration.short2
             }
+        }
+
+        Text {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            visible: mark.letters.length > 0
+            transformOrigin: Item.BottomRight
+            scale: Math.min(mark.width / Math.max(1, implicitWidth), mark.height / Math.max(1, implicitHeight))
+            text: mark.letters
+            color: root.tint
+            font.family: Theme.font.brand
+            font.pixelSize: Theme.font.displayLargeSize
+            font.weight: Font.Black
+            font.letterSpacing: -Theme.metrics.stroke
+        }
+
+        Text {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            visible: mark.letters.length === 0
+            transformOrigin: Item.BottomRight
+            scale: Math.min(mark.width / Math.max(1, implicitWidth), mark.height / Math.max(1, implicitHeight))
+            text: mark.symbol
+            color: root.tint
+            font.family: Theme.font.symbols
+            font.pixelSize: Theme.font.displayLargeSize
         }
     }
 
@@ -291,6 +399,10 @@ Item {
             height: root.height
             x: (root.width - hero.width) * 0.64
             source: root.entry?.hero ?? ""
+            next: root.near.map(entry => entry.hero ?? "").filter(path => path.length > 0)
+            // A wide picture is large: the screen stands still for a moment
+            // when the graphics memory takes one.
+            resting: !root.moving && root.dragAxis.length === 0
             sourceSize.height: root.height * 2
         }
     }
@@ -405,6 +517,8 @@ Item {
             readonly property real offset: column.index - root.columnPosition
             readonly property real nearness: 1 - Math.min(1, Math.abs(column.offset))
             readonly property bool selected: column.index === root.column
+            // One key brings this column to the front.
+            readonly property bool close: Math.abs(column.index - root.column) <= 1
             property real rowPosition: root.rowOf(column.modelData) - (column.selected && root.dragAxis === "y" ? root.dragY / root.rowStep : 0)
 
             x: root.axisX + column.offset * root.columnStep
@@ -474,6 +588,11 @@ Item {
                         readonly property real offset: row.index - column.rowPosition
                         readonly property real nearness: 1 - Math.min(1, Math.abs(row.offset))
                         readonly property real size: root.smallSize + (1 - root.smallSize) * row.nearness
+                        // Some keys bring this game to the front, so its logo is ready.
+                        readonly property bool reachable: column.close && Math.abs(row.index - root.rowOf(column.modelData)) <= root.logoReach
+                        // The logo of a game is its title. The screen never shows the
+                        // letters of the title in the place of a logo that still loads.
+                        readonly property bool branded: (row.modelData.logo ?? "").length > 0 && logo.status !== Image.Error
 
                         y: root.centerY(row.offset)
                         visible: opacity > 0 && y < root.height + root.tileHeight
@@ -554,7 +673,7 @@ Item {
                                 width: Math.min(parent.width, Math.round(root.height * 0.21) * logo.shape)
                                 height: logo.shape > 0 ? logo.width / logo.shape : 0
                                 visible: logo.shown
-                                source: row.modelData.logo && row.nearness > 0 ? `file://${row.modelData.logo}` : ""
+                                source: row.modelData.logo && row.reachable ? `file://${row.modelData.logo}` : ""
                                 sourceSize.width: parent.width * 2
                                 asynchronous: true
                                 layer.enabled: logo.shown
@@ -568,7 +687,7 @@ Item {
 
                             Text {
                                 width: parent.width
-                                visible: !logo.shown
+                                visible: !row.branded
                                 text: row.modelData.title
                                 textFormat: Text.PlainText
                                 color: ShellPalette.foreground
@@ -623,7 +742,7 @@ Item {
                                 // The logo has no letters that all can read, so the title is there too.
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    visible: logo.shown
+                                    visible: row.branded
                                     text: row.modelData.title
                                     textFormat: Text.PlainText
                                     color: ShellPalette.foregroundMuted

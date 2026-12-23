@@ -8,6 +8,8 @@ Item {
     id: root
 
     property string source: ""
+    // The files of the pictures that can be wanted next.
+    property var next: []
     property color tone: Theme.palette.m3primary
     // The part of the size of the screen that the light is drawn at.
     property int shrink: 8
@@ -47,6 +49,7 @@ Item {
         ArtStack {
             anchors.fill: parent
             source: root.source
+            next: root.next
             sourceSize: Qt.size(light.width, light.height)
         }
     }

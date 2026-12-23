@@ -1,16 +1,15 @@
 import QtQuick
 import Quickshell
 
-// The colour of the entry in front: the most vivid colour of its cover, or
-// the colour that the entry has without a cover. It changes with a fade.
+// The colour of a cover: its most vivid colour.
 QtObject {
     id: root
 
-    property var entry: null
-    property color fallback: Theme.palette.m3primary
-    property color value: root.entry?.art ? root.vivid : root.fallback
-
-    readonly property color vivid: {
+    // The file of the cover.
+    property string cover: ""
+    // The colour is there a moment after the cover is.
+    readonly property bool known: root.quantizer.colors.length > 0
+    readonly property color value: {
         let best = null;
         let score = 0.2;
         for (const color of root.quantizer.colors) {
@@ -25,14 +24,8 @@ QtObject {
     }
 
     readonly property ColorQuantizer quantizer: ColorQuantizer {
-        source: root.entry?.art ? `file://${root.entry.art}` : ""
+        source: root.cover.length > 0 ? `file://${root.cover}` : ""
         depth: 3
         rescaleSize: 48
-    }
-
-    Behavior on value {
-        ColorAnimation {
-            duration: Theme.duration.short2
-        }
     }
 }
