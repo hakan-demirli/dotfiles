@@ -32,6 +32,7 @@
     "self:services/sops"
     "self:services/cliproxyapi"
     "self:services/tailnet-sites"
+    "self:services/media-downloads"
     "self:deployment-roles/cloud-vps-control"
   ];
 }

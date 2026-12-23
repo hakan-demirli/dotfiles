@@ -7,11 +7,7 @@
   ...
 }:
 let
-  primaryUser = cluster.users.${host.ownership.owner}.system_account.username;
-  primaryHome = "/home/${primaryUser}";
-  downloadDir = "${primaryHome}/Downloads";
-  incompleteDir = "${downloadDir}/.incomplete";
-  mediaDir = "${downloadDir}/media";
+  ownerUsername = cluster.users.${host.ownership.owner}.system_account.username;
   inherit (config.services.tailnet-sites) sites;
   # A service of this host on the home page, with the site that serves its port.
   service = port: path: {
@@ -52,8 +48,6 @@ in
 
     slurm-cluster.enable = true;
     cluster-slurm-metrics.enable = true;
-
-    transmission-cluster = { inherit downloadDir incompleteDir; };
 
     homepage = {
       hosts = lib.mkMerge [
@@ -172,7 +166,7 @@ in
     };
   };
 
-  users.users.${primaryUser}.linger = true;
+  users.users.${ownerUsername}.linger = true;
 
   security.sudo = {
     wheelNeedsPassword = true;
@@ -180,18 +174,4 @@ in
       Defaults:%wheel rootpw
     '';
   };
-
-  systemd.tmpfiles.rules = [
-    "d ${downloadDir} 0755 ${primaryUser} users -"
-    "d ${incompleteDir} 0755 ${primaryUser} users -"
-    "d ${mediaDir} 0755 ${primaryUser} users -"
-    "a+ ${primaryHome} - - - - u:transmission:x,m::x"
-    "a+ ${downloadDir} - - - - u:transmission:rwx,m::rwx"
-    "A+ ${incompleteDir} - - - - u:transmission:rwx,m::rwx"
-    "a+ ${incompleteDir} - - - - d:u:transmission:rwx,d:m::rwx"
-    "a+ ${primaryHome} - - - - u:jellyfin:x,m::x"
-    "a+ ${downloadDir} - - - - u:jellyfin:rx,m::rwx"
-    "A+ ${mediaDir} - - - - u:jellyfin:rX,m::r-x"
-  ];
-
 }
