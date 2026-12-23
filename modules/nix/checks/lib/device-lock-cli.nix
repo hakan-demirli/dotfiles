@@ -8,17 +8,16 @@ let
     install -m 0755 ${bin + "/tablet-lock-toggle.sh"} "$out/bin/tablet-lock-toggle.sh"
     patchShebangs "$out/bin"
   '';
-  mockPgrep = pkgs.writeShellScriptBin "pgrep" ''
+  mockSystemctl = pkgs.writeShellScriptBin "systemctl" ''
     case "$*" in
-      *orientation_watcher.py*) test -e "$MOCK_STATE/orientation-watcher" ;;
-      *tablet_mode_watcher.py*) test -e "$MOCK_STATE/tablet-watcher" ;;
+      "--user is-active --quiet orientation-watcher.service") test -e "$MOCK_STATE/orientation-watcher" ;;
+      "--user is-active --quiet tablet-mode-watcher.service") test -e "$MOCK_STATE/tablet-watcher" ;;
+      "--user kill --kill-whom=main --signal=USR1 orientation-watcher.service")
+        printf '%s\n' "$*" >> "$MOCK_STATE/signals"
+        printf 0 > "$XDG_RUNTIME_DIR/orientation_lock"
+        ;;
+      "--user kill "*) printf '%s\n' "$*" >> "$MOCK_STATE/signals" ;;
       *) exit 1 ;;
-    esac
-  '';
-  mockPkill = pkgs.writeShellScriptBin "pkill" ''
-    printf '%s\n' "$*" >> "$MOCK_STATE/signals"
-    case "$*" in
-      *USR1*orientation_watcher.py*) printf 0 > "$XDG_RUNTIME_DIR/orientation_lock" ;;
     esac
   '';
   mockNotify = pkgs.writeShellScriptBin "notify-send" ''
@@ -31,8 +30,7 @@ pkgs.runCommand "device-lock-cli"
       pkgs.coreutils
       lockPackage
       mockNotify
-      mockPgrep
-      mockPkill
+      mockSystemctl
     ];
   }
   ''
@@ -52,7 +50,7 @@ pkgs.runCommand "device-lock-cli"
     test "$(rotation-lock-toggle.sh json)" = '{"available":true,"locked":true}'
     rotation-lock-toggle.sh off
     test "$(cat "$XDG_RUNTIME_DIR/orientation_lock")" = 0
-    grep -qx -- '-USR1 -f orientation_watcher.py' "$MOCK_STATE/signals"
+    grep -qx -- '--user kill --kill-whom=main --signal=USR1 orientation-watcher.service' "$MOCK_STATE/signals"
     grep -q 'Rotation unlocked.*Auto-rotate restored' "$MOCK_STATE/notifications"
 
     test "$(tablet-lock-toggle.sh status)" = false
@@ -64,7 +62,7 @@ pkgs.runCommand "device-lock-cli"
     test "$(tablet-lock-toggle.sh json)" = '{"available":true,"locked":true}'
     SWAYNC_TOGGLE_STATE=false tablet-lock-toggle.sh swaync
     test "$(cat "$XDG_RUNTIME_DIR/tablet_mode_lock")" = 0
-    grep -qx -- '-USR2 -f tablet_mode_watcher.py' "$MOCK_STATE/signals"
+    grep -qx -- '--user kill --kill-whom=main --signal=USR2 tablet-mode-watcher.service' "$MOCK_STATE/signals"
     grep -q 'Tablet mode locked.*Hinge events will be ignored' "$MOCK_STATE/notifications"
     grep -q 'Tablet mode unlocked.*Hinge events will be honored again' "$MOCK_STATE/notifications"
 

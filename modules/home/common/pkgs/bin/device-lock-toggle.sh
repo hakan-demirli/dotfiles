@@ -13,7 +13,7 @@ STATE_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}"
 case "$MODE" in
   rotation)
     LOCK_FILE="$STATE_DIR/orientation_lock"
-    WATCHER_PATTERN="orientation_watcher.py"
+    WATCHER_UNIT="orientation-watcher.service"
     NOTIFY_APP="rotation-lock"
     LOCKED_TITLE="Rotation locked"
     LOCKED_BODY="Screen will not auto-rotate"
@@ -22,7 +22,7 @@ case "$MODE" in
     ;;
   tablet)
     LOCK_FILE="$STATE_DIR/tablet_mode_lock"
-    WATCHER_PATTERN="tablet_mode_watcher.py"
+    WATCHER_UNIT="tablet-mode-watcher.service"
     NOTIFY_APP="tablet-lock"
     LOCKED_TITLE="Tablet mode locked"
     LOCKED_BODY="Hinge events will be ignored"
@@ -54,7 +54,12 @@ write_state() {
 }
 
 watcher_running() {
-  pgrep -f "$WATCHER_PATTERN" > /dev/null 2>&1
+  systemctl --user is-active --quiet "$WATCHER_UNIT"
+}
+
+# The signal goes to the watcher only, not to the programs that it starts.
+signal_watcher() {
+  systemctl --user kill --kill-whom=main --signal="$1" "$WATCHER_UNIT"
 }
 
 lock_on() {
@@ -73,7 +78,7 @@ lock_off() {
   case "$MODE" in
     rotation)
       if watcher_running; then
-        pkill -USR1 -f "$WATCHER_PATTERN" 2> /dev/null || true
+        signal_watcher USR1
       else
         write_state 0
       fi
@@ -81,7 +86,7 @@ lock_off() {
     tablet)
       write_state 0
       if watcher_running; then
-        pkill -USR2 -f "$WATCHER_PATTERN" 2> /dev/null || true
+        signal_watcher USR2
       fi
       ;;
   esac

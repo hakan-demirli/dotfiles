@@ -6,7 +6,7 @@ editor = "hx"
 locker = "loginctl lock-session"
 idleDaemon = "hypridle"
 sessionApps = { "firefox", "kitty tmux_home.sh" }
-sessionServices = { "quickshell.service" }
+sessionServices = { "quickshell.service", "auto-refresh.service", "battery-status.service" }
 shellScale = 1
 -- A console shell has a home screen in place of a desktop.
 shellConsole = false
@@ -23,10 +23,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("blueman-applet")
     hl.exec_cmd("awww-daemon")
     hl.exec_cmd("gtk-applet-script-menu")
-    hl.exec_cmd("battery_status.py collect")
     hl.exec_cmd("systemctl start --user polkit-gnome-authentication-agent-1")
   end
-  hl.exec_cmd("sh -c 'mkdir -p ~/.local/state && exec auto_refresh >>~/.local/state/auto_refresh.log 2>&1'")
   hl.exec_cmd(idleDaemon .. " &")
 
   hl.exec_cmd(
@@ -35,7 +33,8 @@ hl.on("hyprland.start", function()
       .. shellScale
       .. " QUICKSHELL_CONSOLE="
       .. (shellConsole and 1 or 0)
-      .. " && systemctl --user start "
+      -- A service that an earlier compositor started has the environment of that compositor.
+      .. " && systemctl --user restart "
       .. table.concat(sessionServices, " ")
   )
   hl.exec_cmd("systemctl --user import-environment QT_QPA_PLATFORMTHEME")

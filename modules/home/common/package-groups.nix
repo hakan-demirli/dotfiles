@@ -22,11 +22,6 @@ let
     '';
   };
 
-  autoRefresh = (import ./pkgs/nix/python-tool.nix pkgs).mkPythonTool {
-    name = "auto_refresh";
-    script = ./pkgs/bin/auto_refresh.py;
-  };
-
 in
 rec {
   minimal = with pkgs; [
@@ -82,7 +77,6 @@ rec {
     lib.filter (package: package != null) [
       better-adb-sync
       android-tools
-      autoRefresh
       awww
       brightnessctl
       dragon-drop

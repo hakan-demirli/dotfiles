@@ -26,6 +26,7 @@ in
     ../pkgs/nix/nwg-displays.nix
     ../pkgs/nix/quickshell.nix
     ../pkgs/nix/screen-record.nix
+    ../pkgs/nix/session_daemons.nix
   ]
   ++ lib.optional ((facts.location.kind or null) == "laptop") ../pkgs/nix/low_battery_notify.nix
   ++ lib.optionals (lib.elem "handheld" (facts.deploymentRoles or [ ])) [

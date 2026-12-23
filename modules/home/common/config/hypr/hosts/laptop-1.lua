@@ -11,14 +11,11 @@ hl.config({
   },
 })
 
-hl.on("hyprland.start", function()
-  hl.exec_cmd(
-    "sh -c 'mkdir -p ~/.local/state && exec tablet_mode_watcher.py >>~/.local/state/tablet_mode_watcher.py.log 2>&1'"
-  )
-  hl.exec_cmd(
-    "sh -c 'mkdir -p ~/.local/state && exec orientation_watcher.py >>~/.local/state/orientation_watcher.py.log 2>&1'"
-  )
-end)
+table.insert(sessionServices, "tablet-mode-watcher.service")
+table.insert(sessionServices, "orientation-watcher.service")
 
-hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("pkill -USR1 -f tablet_mode_watcher.py"))
+hl.bind(
+  mainMod .. " + SHIFT + T",
+  hl.dsp.exec_cmd("systemctl --user kill --kill-whom=main --signal=USR1 tablet-mode-watcher.service")
+)
 hl.bind(mainMod .. " + SHIFT + K", hl.dsp.exec_cmd("qs ipc --any-display call osk toggle"))

@@ -10,7 +10,7 @@ shellScale = 4 / 3
 shellConsole = true
 idleDaemon = "hypridle --config ~/.config/hypr/hypridle-no-lock.conf"
 sessionApps = {}
-sessionServices = { "quickshell.service", "game-library.service" }
+sessionServices = { "quickshell.service", "game-library.service", "auto-refresh.service" }
 
 hl.config({
   ecosystem = {
