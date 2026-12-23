@@ -9,23 +9,28 @@ ShellRoot {
     property string activeMenu: ""
     property bool barVisible: true
     property bool navigating: false
+    property int menuInput: MenuFocus.Input.Pointer
 
     function toggleMenu(menu) {
+        menuInput = MenuFocus.Input.Pointer;
         activeMenu = activeMenu === menu ? "" : menu;
     }
 
-    function navigate(menu) {
+    function navigate(menu, input) {
         if (activeMenu.length > 0) {
             activeMenu = "";
             return;
         }
         navigating = true;
+        menuInput = input;
         activeMenu = menu;
     }
 
     onActiveMenuChanged: {
-        if (activeMenu.length === 0)
+        if (activeMenu.length === 0) {
             navigating = false;
+            menuInput = MenuFocus.Input.Pointer;
+        }
     }
 
     PanelWindow {
@@ -124,9 +129,10 @@ ShellRoot {
             width: implicitWidth
             height: Math.min(implicitHeight, parent.height)
             menu: shell.activeMenu
-            navigating: shell.navigating
+            input: shell.menuInput
             onRequestClose: shell.activeMenu = ""
             onRequestMenu: menu => shell.activeMenu = menu
+            onRequestInput: input => shell.menuInput = input
         }
     }
 
@@ -148,7 +154,7 @@ ShellRoot {
         ConsoleShell {
             screen: panel.screen
             menuVisible: menuWindow.visible
-            onMenuRequested: menu => shell.navigate(menu)
+            onMenuRequested: (menu, input) => shell.navigate(menu, input)
         }
     }
 
@@ -336,7 +342,7 @@ ShellRoot {
         }
 
         function navigate(name: string): void {
-            shell.navigate(name);
+            shell.navigate(name, MenuFocus.Input.Directional);
         }
 
         function close(): void {

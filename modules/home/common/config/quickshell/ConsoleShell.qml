@@ -12,7 +12,7 @@ Scope {
     property bool menuVisible: false
     readonly property bool online: NetworkService.link !== NetworkService.Link.Down && !NetworkService.degraded
 
-    signal menuRequested(string menu)
+    signal menuRequested(string menu, int input)
 
     // The streaming hosts answer only when the network is there, which can be
     // after the start of the session and after the device wakes up.
@@ -50,7 +50,7 @@ Scope {
             anchors.fill: parent
             focus: true
             enabled: Launcher.home
-            onMenuRequested: menu => root.menuRequested(menu)
+            onMenuRequested: (menu, input) => root.menuRequested(menu, input)
         }
 
         BootCard {

@@ -6,17 +6,26 @@ Rectangle {
     id: root
 
     property string menu: ""
-    property bool navigating: false
+    property int input: MenuFocus.Input.Pointer
 
     readonly property Item contentItem: content.item as Item
 
     signal requestClose
     signal requestMenu(string menu)
+    signal requestInput(int input)
 
     Keys.onUpPressed: menuFocus.move(0, -1)
     Keys.onDownPressed: menuFocus.move(0, 1)
     Keys.onLeftPressed: menuFocus.move(-1, 0)
     Keys.onRightPressed: menuFocus.move(1, 0)
+    Keys.onTabPressed: event => {
+        root.requestInput(MenuFocus.Input.Directional);
+        event.accepted = false;
+    }
+    Keys.onBacktabPressed: event => {
+        root.requestInput(MenuFocus.Input.Directional);
+        event.accepted = false;
+    }
 
     implicitWidth: root.contentItem ? root.contentItem.implicitWidth : Theme.metrics.menuWidth
     implicitHeight: root.contentItem ? root.contentItem.implicitHeight : Theme.metrics.menuFallbackHeight
@@ -31,7 +40,8 @@ Rectangle {
         id: menuFocus
 
         scope: root.contentItem
-        navigating: root.navigating
+        input: root.input
+        onRequestInput: input => root.requestInput(input)
     }
 
     Loader {
@@ -69,6 +79,20 @@ Rectangle {
                 return powerComponent;
             default:
                 return null;
+            }
+        }
+    }
+
+    // A handler sees a press only before an item below it takes the press, so
+    // this one lies above the menu, and it only watches.
+    Item {
+        anchors.fill: parent
+
+        PointHandler {
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: {
+                if (active)
+                    menuFocus.point();
             }
         }
     }

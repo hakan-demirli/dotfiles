@@ -3,9 +3,17 @@ import QtQuick
 Item {
     id: root
 
+    // A pointer acts on an item directly, so only a directional input shows the focus.
+    enum Input {
+        Pointer,
+        Directional
+    }
+
     property Item scope: null
-    property bool navigating: false
+    property int input: MenuFocus.Input.Pointer
     property Item lastTarget: null
+
+    signal requestInput(int input)
 
     function isInside(item, ancestor) {
         for (let parent = item; parent; parent = parent.parent) {
@@ -74,14 +82,22 @@ Item {
         }
         if (root.isTextEntry(current))
             return;
-        if (!root.navigating && !root.lastTarget)
+        if (root.input !== MenuFocus.Input.Directional)
             return;
         if (!root.Window.active && root.lastTarget)
             return;
         root.focusTarget(found.includes(root.lastTarget) ? root.lastTarget : root.firstTarget(found));
     }
 
+    function point() {
+        root.requestInput(MenuFocus.Input.Pointer);
+        const current = root.Window.activeFocusItem;
+        if (root.scope && !root.isTextEntry(current) && root.targets().includes(current))
+            root.scope.forceActiveFocus();
+    }
+
     function move(dx, dy) {
+        root.requestInput(MenuFocus.Input.Directional);
         const found = root.targets();
         const current = root.Window.activeFocusItem;
         if (!found.includes(current) && !root.isTextEntry(current)) {
@@ -122,7 +138,7 @@ Item {
     height: 0
 
     onScopeChanged: Qt.callLater(root.settle)
-    onNavigatingChanged: Qt.callLater(root.settle)
+    onInputChanged: Qt.callLater(root.settle)
     Window.onActiveFocusItemChanged: Qt.callLater(root.settle)
 
     Connections {

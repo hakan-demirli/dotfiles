@@ -11,7 +11,7 @@ import Quickshell
 Item {
     id: root
 
-    signal menuRequested(string menu)
+    signal menuRequested(string menu, int input)
 
     readonly property var settings: ({
             id: "settings",
@@ -241,12 +241,12 @@ Item {
         return root.selectedY + root.gap + (offset - 1) * root.rowStep;
     }
 
-    function activate() {
+    function activate(input) {
         const item = root.entry;
         if (!item)
             return;
         if (item.menu)
-            root.menuRequested(item.menu);
+            root.menuRequested(item.menu, input);
         else if (item.refresh)
             Library.refresh();
         else
@@ -261,8 +261,8 @@ Item {
     Keys.onRightPressed: root.moveColumn(1)
     Keys.onUpPressed: root.moveRow(-1)
     Keys.onDownPressed: root.moveRow(1)
-    Keys.onReturnPressed: root.activate()
-    Keys.onEnterPressed: root.activate()
+    Keys.onReturnPressed: root.activate(MenuFocus.Input.Directional)
+    Keys.onEnterPressed: root.activate(MenuFocus.Input.Directional)
 
     Behavior on columnPosition {
         enabled: root.dragAxis !== "x"
@@ -761,7 +761,7 @@ Item {
                             TapHandler {
                                 onTapped: {
                                     if (row.index === root.rowOf(column.modelData))
-                                        root.activate();
+                                        root.activate(MenuFocus.Input.Pointer);
                                     else
                                         root.setRow(column.modelData, row.index);
                                 }
