@@ -633,8 +633,9 @@ let
   fleetUid = "fleet-revisions";
   fleetLogsUid = "fleet-logs";
   serviceFailuresUid = "service-failures";
-  alertmanagerUrl = "http://100.64.0.1:${toString config.services.cluster-alertmanager.listenPort}/";
-  vmalertUrl = "http://100.64.0.1:${toString config.services.cluster-vmalert.listenPort}/";
+  tailnetAddress = inputs.self.lib.tailnet.addresses.${config.networking.hostName};
+  alertmanagerUrl = "http://${tailnetAddress}:${toString config.services.cluster-alertmanager.listenPort}/";
+  vmalertUrl = "http://${tailnetAddress}:${toString config.services.cluster-vmalert.listenPort}/";
 
   mkPanelLink =
     {

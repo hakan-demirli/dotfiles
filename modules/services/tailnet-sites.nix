@@ -8,7 +8,7 @@
 let
   inherit (inputs.self.lib) tailnet tailnetZone;
   inherit (config.services.tailnet-sites) sites;
-  tailnetAddress = "100.64.0.1";
+  tailnetAddress = tailnet.addresses.${host.id};
 in
 {
   options.services.tailnet-sites.sites = lib.mkOption {

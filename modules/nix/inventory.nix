@@ -80,10 +80,22 @@ let
     loginServer = "sshr.polarbearvuzi.com";
     domain = "ts.${loginServer}";
     fqdn = hostId: "${hostId}.${domain}";
+    addresses.vps-oracle-0 = "100.64.0.1";
   };
 
+  nixCache =
+    let
+      service = inventory.services.nix-cache;
+    in
+    rec {
+      inherit (service) port;
+      host = lib.head service.hosts;
+      address = "${tailnet.addresses.${host}}:${toString port}";
+      publicKey = inventory.clusters.${service.cluster}.nix_farm.cache_public_key;
+    };
+
   deployPlan = rec {
-    port = 5102;
+    port = infra-lib.lib.ports.deployPlan;
     path = "/plan.json";
     url = controller: "http://${tailnet.fqdn controller}:${toString port}${path}";
   };
@@ -159,6 +171,7 @@ in
         transmission
         tailnet
         tailnetZone
+        nixCache
         deployPlan
         secretScope
         ;

@@ -9,6 +9,9 @@
 let
   cfg = config.nix.custom;
 
+  inherit (inputs.self.lib) nixCache;
+  inherit (inputs.infra-lib.lib) ports;
+
   deployPlan = inputs.self.lib.intent.deployPlan;
   deployController = deployPlan.controller;
   deployCacheKey =
@@ -21,7 +24,7 @@ let
     && host.id != deployController
     && (deployPlan.hosts.${host.id}.cache or false);
 
-  hasNvidia = host.hardware.gpu != null && (builtins.match ".*nvidia.*" host.hardware.gpu) != null;
+  hasNvidia = inputs.infra-lib.lib.hardware.hasNvidia host.hardware;
   hasTailscaleAuthority = (host.labels.tailscale_authority or "false") == "true";
 in
 {
@@ -86,11 +89,11 @@ in
               "https://numtide.cachix.org"
             ];
             tailnet = lib.optionals (hasTailscaleAuthority && cfg.farmCache == null) [
-              "http://100.64.0.1:5101?priority=60"
+              "http://${nixCache.address}?priority=60"
             ];
             farm = lib.optional (cfg.farmCache != null) "${cfg.farmCache}?priority=5";
             deploy = lib.optionals useDeployCache [
-              "http://${inputs.self.lib.tailnet.fqdn deployController}:5101?priority=50"
+              "http://${inputs.self.lib.tailnet.fqdn deployController}:${toString ports.nixCache}?priority=50"
             ];
           in
           base ++ nvidia ++ tailnet ++ farm ++ deploy
@@ -108,7 +111,7 @@ in
               "numtide.cachix.org-1:2ps1kLBUWjxIneOy1Ik6cQjb41X0iXVXeHigGmycPPE="
             ];
             tailnet = lib.optionals (hasTailscaleAuthority || cfg.farmCache != null) [
-              "binary-cache-key:YUqGpOpjoO0zIREJVH0PAdjy9L3DWi917Z8/eFqQqy8="
+              nixCache.publicKey
             ];
             deploy = lib.optional useDeployCache deployCacheKey;
           in

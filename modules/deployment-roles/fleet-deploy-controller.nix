@@ -34,7 +34,7 @@ in
       repository = forge.repository "dotfiles";
       branch = "main";
       flake = forge.flake "dotfiles";
-      metricsUrl = "http://${inputs.self.lib.tailnet.fqdn metricsHost}:8428";
+      metricsUrl = "http://${inputs.self.lib.tailnet.fqdn metricsHost}:${toString inputs.infra-lib.lib.ports.metricsQuery}";
       push.sshKeyFile = config.sops.secrets."fleet-deploy/push-ssh-key".path;
     };
 

@@ -99,7 +99,7 @@
 
     cluster-flow-exporter = {
       enable = true;
-      collectorAddress = "100.64.0.1";
+      collectorAddress = inputs.self.lib.tailnet.addresses.${host.id};
     };
 
     cluster-flow-collector = {

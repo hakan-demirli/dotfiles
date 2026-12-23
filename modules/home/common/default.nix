@@ -10,8 +10,8 @@
 let
   homeLib = import ./lib.nix;
   personal = homeLib.allowsPersonalData facts;
-  nixTailnetCache = "100.64.0.1:5101";
-  nixTailnetCacheTag = "tag:nix-binary-cache";
+  nixTailnetCache = inputs.self.lib.nixCache.address;
+  nixTailnetCacheTag = inputs.self.lib.intent.tags.nixCache;
   nixConfigDir = "${config.xdg.configHome}/nix";
   nixTailnetCacheState = "${nixConfigDir}/tailnet-cache.conf";
   packageGroups = import ./package-groups.nix { inherit inputs lib pkgs; };
