@@ -31,6 +31,7 @@
     "self:services/nix-farm"
     "self:services/sops"
     "self:services/cliproxyapi"
+    "self:services/tailnet-sites"
     "self:deployment-roles/cloud-vps-control"
   ];
 }

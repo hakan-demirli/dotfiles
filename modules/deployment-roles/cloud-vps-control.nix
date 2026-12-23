@@ -12,13 +12,7 @@ let
   downloadDir = "${primaryHome}/Downloads";
   incompleteDir = "${downloadDir}/.incomplete";
   mediaDir = "${downloadDir}/media";
-  tailnetAddress = "100.64.0.1";
-  inherit (inputs.self.lib) tailnetZone;
-  sites = {
-    ${tailnetZone} = config.services.homepage.port;
-    ${inputs.self.lib.forge.site} = config.cluster.services.forgejo.port;
-    "ci.${tailnetZone}" = config.cluster.services.nixbot.port;
-  };
+  inherit (config.services.tailnet-sites) sites;
   # A service of this host on the home page, with the site that serves its port.
   service = port: path: {
     inherit port path;
@@ -29,42 +23,6 @@ in
 {
   services = {
     sops.bootstrap.passwordAccount = "root";
-
-    headscale.settings.dns = {
-      extra_records = lib.mapAttrsToList (name: _: {
-        inherit name;
-        type = "A";
-        value = tailnetAddress;
-      }) sites;
-      # Clients route each listed name to Tailscale, ahead of a network that claims the zone.
-      search_domains = lib.attrNames sites;
-    };
-
-    # The public listener also carries these names; only tailnet peers are served.
-    caddy.virtualHosts =
-      lib.mapAttrs' (
-        name: port:
-        lib.nameValuePair "http://${name}" {
-          extraConfig = ''
-            @outside not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
-            abort @outside
-            reverse_proxy 127.0.0.1:${toString port}
-          '';
-        }
-      ) sites
-      // {
-        # Hosts outside the farm read the farm cache at the tailnet address.
-        "http://${tailnetAddress}:${toString config.cluster.services.nix-cache.port}" = {
-          serverAliases = [
-            "http://${tailnet.fqdn host.id}:${toString config.cluster.services.nix-cache.port}"
-          ];
-          extraConfig = ''
-            reverse_proxy ${lib.removePrefix "http://" config.services.cluster-nix-farm.cacheUrl} {
-              header_up Host localhost
-            }
-          '';
-        };
-      };
 
     headscale-server = {
       enable = true;
