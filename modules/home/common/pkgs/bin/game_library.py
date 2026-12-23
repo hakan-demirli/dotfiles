@@ -251,10 +251,12 @@ KINDS = frozenset(field.name for field in fields(Pictures))
 @dataclass(frozen=True)
 class Game:
     # A game of the library. A store can have its pictures. A game can also
-    # have pictures of its own, which the user gave it.
+    # have pictures of its own, which the user gave it. A game of an emulated
+    # system has the name of that system.
     title: str
     fields: dict[str, Any]
     own: Pictures | None
+    system: str | None = None
 
 
 @dataclass(frozen=True)
@@ -274,9 +276,12 @@ class Column:
 
 @dataclass(frozen=True)
 class Named:
-    # A game of a store, by its id there, with the name that the store gives it.
+    # A game of a store, by its id there, with the name that the store gives
+    # it. Some stores tell the day of its release and its systems too.
     id: str
     name: str
+    released: str = ""
+    systems: tuple[str, ...] = ()
 
 
 class Fit(IntEnum):
@@ -599,6 +604,7 @@ def roms(system: System) -> list[Game]:
                 "command": [*system.emulator, str(path)],
             },
             own=rom_pictures(path),
+            system=system.title,
         )
         for path in rom_files(system)
     ]
@@ -1005,17 +1011,33 @@ def fit(title: tuple[str, ...], name: str) -> Fit | None:
     return None
 
 
-def closest(title: str, games: list[Named]) -> Named | None:
+def released(day: Any) -> str:
+    # The day of the release of a game as its digits, the year first: a later
+    # day is a larger text. A game without a known day has no digits.
+    digits = "".join(digit for digit in str(day or "") if digit.isdigit())
+    return digits[:8] if len(digits) >= 8 else ""
+
+
+def closest(
+    title: str,
+    games: list[Named],
+    systems: frozenset[tuple[str, ...]] = frozenset(),
+) -> Named | None:
     # A store answers with the games that are like the title, and not with the
     # game first: Hades II is before Hades. So the game is the one whose name
-    # fits the title best, and of two that fit as well, the first in the answer.
+    # fits the title best. Two games can have one name: an old game and the
+    # new game that was made from it. Then the game of an emulated system is
+    # the one for that system. Without one, the game is the newest one, and of
+    # two games of one day, the first in the answer.
     wanted = bare(words(TAGS.sub(" ", title)))
-    best: tuple[Fit, Named] | None = None
-    for game in games if wanted else []:
-        how = fit(wanted, game.name)
-        if how is not None and (best is None or how < best[0]):
-            best = (how, game)
-    return None if best is None else best[1]
+    fits = [(fit(wanted, game.name), game) for game in games] if wanted else []
+    known = [(how, game) for how, game in fits if how is not None]
+    if not known:
+        return None
+    best = min(how for how, _ in known)
+    same = [game for how, game in known if how == best]
+    own = [game for game in same if systems.intersection(map(words, game.systems))]
+    return max(own or same, key=lambda game: game.released)
 
 
 def steam_search(config: Config, web: Web, wanted: tuple[str, ...]) -> list[Named]:
@@ -1309,7 +1331,12 @@ def nintendo_search(config: Config, web: Web, wanted: tuple[str, ...]) -> list[N
     answer = web.get(config.nintendo.search.replace("{title}", quote(asked, safe="")))
     with reading("Nintendo", f"the search for {asked}"):
         return [
-            Named(str(game["fs_id"]), str(game["title"]))
+            Named(
+                str(game["fs_id"]),
+                str(game["title"]),
+                released(game.get("date_from")),
+                tuple(str(system) for system in game.get("system_names_txt", [])),
+            )
             for game in json.loads(answer)["response"]["docs"]
         ]
 
@@ -1411,7 +1438,11 @@ def playstation_search(
     )
     with reading("PlayStation", f"the search for {asked}"):
         return [
-            Named(str(product["id"]), str(product["name"]))
+            Named(
+                str(product["id"]),
+                str(product["name"]),
+                released(product.get("release_date")),
+            )
             for product in json.loads(answer)["links"]
             # The store has the things that come with a game too.
             if product.get("top_category") == "downloadable_game"
@@ -1458,7 +1489,9 @@ def gog_search(config: Config, web: Web, wanted: tuple[str, ...]) -> list[Named]
     answer = web.get(config.gog.search.replace("{title}", quote(asked, safe="")))
     with reading("GOG", f"the search for {asked}"):
         return [
-            Named(str(game["id"]), str(game["title"]))
+            Named(
+                str(game["id"]), str(game["title"]), released(game.get("releaseDate"))
+            )
             for game in json.loads(answer)["products"]
         ]
 
@@ -1958,7 +1991,12 @@ def illustrate(
         if matches.asked(title, store.id, day) or not budget.has(title):
             continue
         wanted = term(title)
-        found = closest(title, store.search(config, web, wanted) if wanted else [])
+        systems = frozenset(
+            words(game.system) for game in games[title] if game.system is not None
+        )
+        found = closest(
+            title, store.search(config, web, wanted) if wanted else [], systems
+        )
         remember_found(config, title, store, None if found is None else found.id)
         if found is None:
             log(f"{store.title} has no game with the title {title}")

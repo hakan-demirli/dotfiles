@@ -506,11 +506,13 @@ pkgs.runCommand "game-library"
         assets: ({asset_url_format: "steam/\($app)/''${FILENAME}?t=1"} + ([$ARGS.positional[] | split("=") | {(.[0]): .[1]}] | add // {}))}' \
         --args "$@" > "$stores/steam/apps/$id.json"
     }
-    # The games that the store of Nintendo finds for the words of a title.
+    # The games that the store of Nintendo finds for the words of a title,
+    # some with the day of their release and their system.
     nintendo() {
       local title=$1
       shift
-      jq -n '{response: {docs: [$ARGS.positional[] | split("|") | {fs_id: .[0], title: .[1]}]}}' \
+      jq -n '{response: {docs: [$ARGS.positional[] | split("|")
+        | {fs_id: .[0], title: .[1]} + if .[2] then {date_from: .[2], system_names_txt: [.[3]]} else {} end]}}' \
         --args "$@" > "$stores/nintendo/search/$title.json"
     }
     # The products that the store of PlayStation finds for the words of a
@@ -518,7 +520,7 @@ pkgs.runCommand "game-library"
     playstation() {
       local title=$1
       shift
-      jq -n '{links: [$ARGS.positional[] | split("|") | {top_category: .[0], id: .[1], name: .[2]}]}' \
+      jq -n '{links: [$ARGS.positional[] | split("|") | {top_category: .[0], id: .[1], name: .[2], release_date: .[3]}]}' \
         --args "$@" > "$stores/playstation/search/$title.json"
     }
     product() {
@@ -574,6 +576,11 @@ pkgs.runCommand "game-library"
     # one in the thumbnails of that system, where some files are only links.
     nintendo "mario kart" "41|Mario Kart Tour" "40|Mario Kart™"
     nintendo "ocarina of time" "31|The Legend of Zelda: Ocarina of Time 3D" "30|The Legend of Zelda: Ocarina of Time"
+    # Two games of a store can have one name: an old game and the new game
+    # that was made from it. The game is the newest one. The game of an
+    # emulated system is the one for that system.
+    nintendo "beta" "60|Beta|2007-02-23T00:00:00Z|Nintendo 64" "61|Beta|2026-11-05T00:00:00Z|Nintendo Switch 2"
+    nintendo "zelda" "71|Zelda|2026-11-05T00:00:00Z|Nintendo Switch 2" "70|Zelda|2017-03-03T00:00:00Z|Nintendo Switch"
     jq -n --arg picture "$address/pictures/nintendo/kart_image500w.jpg" \
       '{fs_id: "40", title: "Mario Kart™", system_names_txt: ["Nintendo Switch"], image_url_h2x1_s: $picture}' > "$stores/nintendo/games/40.json"
     jq -n --arg pictures "$address/pictures/nintendo" '{fs_id: "30", title: "The Legend of Zelda: Ocarina of Time",
@@ -595,7 +602,7 @@ pkgs.runCommand "game-library"
     # The store of PlayStation has the things that come with a game too, and
     # more than one picture for a place of the home screen.
     playstation "antichamber" "downloadable_game|UP1-ANTI_00-DELUXE|Antichamber Deluxe Edition" "add_on|UP1-ANTI_00-HAT|Antichamber" \
-      "downloadable_game|UP1-ANTI_00-GAME|Antichamber™"
+      "downloadable_game|UP1-ANTI_00-OLD|Antichamber™|2013-01-31T00:00:00Z" "downloadable_game|UP1-ANTI_00-GAME|Antichamber™|2024-05-01T00:00:00Z"
     playstation "pong" "add_on|UP1-PONG_00-HAT|pong"
     product UP1-ANTI_00-GAME "Antichamber™" "product|VIDEO|PREVIEW|preview.mp4" "product|IMAGE|MASTER|master.png" \
       "product|IMAGE|EDITION_KEY_ART|key.jpg" "product|IMAGE|LOGO|logo.png" "concept|IMAGE|BACKGROUND_LAYER_ART|layer.png" \
@@ -605,7 +612,8 @@ pkgs.runCommand "game-library"
     done
 
     # GOG has the address of a cover with a place for the name of a size.
-    jq -n '{products: [{id: 56, title: "Celeste Classic 2"}, {id: 55, title: "Celeste"}]}' > "$stores/gog/search/celeste.json"
+    jq -n '{products: [{id: 56, title: "Celeste Classic 2"}, {id: 54, title: "Celeste", releaseDate: "2008.01.25"},
+      {id: 55, title: "Celeste", releaseDate: "2018.01.25"}]}' > "$stores/gog/search/celeste.json"
     jq -n '{products: [{id: 57, title: "ZETA"}]}' > "$stores/gog/search/zeta.json"
     for game in 55 57; do
       jq -n --arg pictures "$address/pictures/gog" '{
@@ -667,12 +675,12 @@ pkgs.runCommand "game-library"
     # not games.
     expect_matches 'found == {
       "Antichamber": {steam: null, nintendo: null, playstation: "UP1-ANTI_00-GAME"},
-      "Beta": {steam: null, nintendo: null, playstation: null, gog: null},
+      "Beta": {steam: null, nintendo: "61", playstation: null, gog: null},
       "Celeste": {steam: "10", nintendo: null, playstation: null, gog: "55"},
       "Mario Kart": {steam: null, nintendo: "40", playstation: null, gog: null},
       "Ocarina of Time (USA)": {steam: null, nintendo: "30"},
       "Tux Racer": {steam: "7"},
-      "Zelda": {steam: null, nintendo: null, playstation: null, gog: null},
+      "Zelda": {steam: null, nintendo: "70", playstation: null, gog: null},
       "Zeta": {steam: null, nintendo: null, playstation: null, gog: "57"},
       "alpha": {steam: null, nintendo: null, playstation: null, gog: null},
       "pong": {steam: "9", nintendo: null, playstation: null, gog: null},

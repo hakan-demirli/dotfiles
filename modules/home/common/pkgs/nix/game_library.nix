@@ -35,7 +35,7 @@ let
   data = "${config.xdg.dataHome}/game-library";
   program = name: "/run/current-system/sw/bin/${name}";
   steamPictures = "https://shared.steamstatic.com/store_item_assets";
-  nintendoGames = "https://searching.nintendo-europe.com/en/select?wt=json&fl=fs_id,title,system_names_txt,image_url_h2x1_s,image_url_h16x9_s,image_url_sq_s";
+  nintendoGames = "https://searching.nintendo-europe.com/en/select?wt=json&fl=fs_id,title,date_from,system_names_txt,image_url_h2x1_s,image_url_h16x9_s,image_url_sq_s";
   thumbnails = "libretro-thumbnails";
   urlJson = value: lib.escapeURL (builtins.toJSON value);
 
