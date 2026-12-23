@@ -17,12 +17,12 @@
 
         {
           alert = "LocalStorageNotMounted";
-          expr = "fleet_local_storage_mounted == 0 and on (host) fleet_local_storage_disk_present == 1";
+          expr = "fleet_local_storage_mounted == 0 unless on (host) fleet_local_storage_disk_present == 0";
           for = "10m";
           labels.severity = "critical";
           annotations = {
             summary = "{{ $labels.host }} did not mount {{ $labels.mountpoint }}";
-            description = "The disk is attached, but the path is not mounted. Check: systemctl status scratch.mount";
+            description = "Every declared disk is attached, but the path is not mounted. Check: systemctl status scratch.mount";
           };
         }
       ];
