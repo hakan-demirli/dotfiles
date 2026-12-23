@@ -30,6 +30,7 @@
     "infra:services/nix-farm"
     "self:services/nix-farm"
     "self:services/sops"
+    "self:services/cliproxyapi"
     "self:deployment-roles/cloud-vps-control"
   ];
 }
