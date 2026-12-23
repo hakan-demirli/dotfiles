@@ -908,16 +908,17 @@ pkgs.runCommand "game-library"
     expect_matches '.found | has("Second")'
 
     # Without the stores, the library has the games. A store that gives no
-    # answer did not refuse a request.
+    # answer did not refuse a request. A title has its place in the list by
+    # its name without the article at its start.
     kill "$server"
     wait "$server" || true
-    mkdir "$games/Last"
-    touch "$games/Last/start.sh"
+    mkdir "$games/Last" "$games/The Middle"
+    touch "$games/Last/start.sh" "$games/The Middle/start.sh"
     cp "$matches" "$TMPDIR/matches.json"
     python3 ${gameLibrary} sync
     cmp "$matches" "$TMPDIR/matches.json"
     expect 'column("games").items | map(.title)
-      == ["First", "Last", "Later", "Newer", "Newest", "Older", "pong", "Second", "Tux Racer", "悪魔城 🦇"]'
+      == ["First", "Last", "Later", "The Middle", "Newer", "Newest", "Older", "pong", "Second", "Tux Racer", "悪魔城 🦇"]'
     expect 'game("games/Newer") == {art: app(14; "cover.jpg"), hero: app(14; "hero.jpg"), logo: kept("playstation"; "UP1-NEWER_00-GAME"; "logo.png")}'
 
     # The games that the user chose do not go when their file is damaged: the sync stops.

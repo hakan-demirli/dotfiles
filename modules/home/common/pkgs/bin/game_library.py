@@ -522,6 +522,12 @@ def art(sources: list[Pictures]) -> dict[str, str]:
     return {name: str(file) for name, file in files.items() if file is not None}
 
 
+def order(title: str) -> tuple[str, str]:
+    # The place of a title in a list is by its name without the article at
+    # its start: The Witcher is with the titles that start with W.
+    return title.casefold().removeprefix("the "), title
+
+
 def game_directories(config: Config) -> list[Path]:
     # A game is a directory of the games folder that holds start.sh. The name
     # of the directory is the title of the game.
@@ -530,7 +536,7 @@ def game_directories(config: Config) -> list[Path]:
     return [
         directory
         for directory in sorted(
-            config.games.iterdir(), key=lambda path: path.name.lower()
+            config.games.iterdir(), key=lambda path: order(path.name)
         )
         if (directory / START).is_file()
     ]
@@ -567,7 +573,7 @@ def rom_files(system: System) -> list[Path]:
     return [
         path
         for path in sorted(
-            system.directory.iterdir(), key=lambda path: path.name.lower()
+            system.directory.iterdir(), key=lambda path: (order(path.stem), path.name)
         )
         if path.is_file() and path.suffix.lower().removeprefix(".") in system.extensions
     ]
@@ -1788,7 +1794,7 @@ async def listed(config: Config) -> list[Column]:
             titles = previous[host.id]
         else:
             titles = ([DESKTOP] if host.desktop else []) + sorted(
-                games or [], key=str.lower
+                games or [], key=order
             )
         columns.append(
             Column(host.id, host.id, "host", tuple(streamed(config, host, titles)))
