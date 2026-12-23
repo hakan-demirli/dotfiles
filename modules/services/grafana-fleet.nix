@@ -487,21 +487,13 @@ let
         }
         {
           id = "custom.cellOptions";
-          value = {
-            mode = "basic";
-            type = "color-background";
-          };
-        }
-        {
-          id = "custom.width";
-          value = 190;
+          value.type = "color-text";
         }
       ];
     }
   ];
 
   withHost = expression: ''label_replace(${expression}, "host", "$1", "instance", "([^.:]+).*")'';
-  failedUnitStates = ''node_systemd_unit_state{job="fleet-node",state="failed"} or fleet_user_systemd_unit_failed{job="fleet-node"}'';
   failedUnitsExpression = withHost ''
     label_replace(node_systemd_unit_state{job="fleet-node",state="failed"} == 1, "manager", "system", "instance", ".*")
     or label_replace(fleet_user_systemd_unit_failed{job="fleet-node"}, "manager", "$1", "user", "(.*)")
@@ -639,12 +631,6 @@ let
   '';
 
   fleetUid = "fleet-revisions";
-  fleetCpuPanel = 9;
-  fleetMemoryPanel = 10;
-  fleetRootPanel = 11;
-  fleetDiskHealthPanel = 17;
-  fleetConnectivityPanel = 28;
-  fleetFailedUnitsPanel = 33;
   fleetLogsUid = "fleet-logs";
   serviceFailuresUid = "service-failures";
   alertmanagerUrl = "http://100.64.0.1:${toString config.services.cluster-alertmanager.listenPort}/";
@@ -681,14 +667,6 @@ let
       uid = fleetLogsUid;
       title = "Show this host's journal";
       inherit host;
-    };
-  mkFailureLink =
-    host:
-    mkDashboardLink {
-      uid = serviceFailuresUid;
-      title = "Show failed units and failure messages";
-      inherit host;
-      timeRange = "from=now-30d&to=now";
     };
   mkExploreLink = source: targets: {
     title = "Inspect the source queries in Explore";
@@ -870,8 +848,8 @@ let
       id,
       title,
       expression,
-      x,
-      y,
+      x ? 0,
+      y ? 0,
       w ? 4,
       unit ? "short",
       decimals ? 0,
@@ -949,9 +927,9 @@ let
       id,
       title,
       targets,
-      x,
-      y,
-      w,
+      x ? 0,
+      y ? 0,
+      w ? 24,
       unit,
       min ? null,
       max ? null,
@@ -1103,9 +1081,9 @@ let
       title,
       description,
       expression,
-      x,
-      y,
-      w,
+      x ? 0,
+      y ? 0,
+      w ? 24,
       fields,
       renamedFields,
       h ? 7,
@@ -1113,6 +1091,7 @@ let
       sortBy ? [ ],
       links ? [ ],
       transformations ? [ ],
+      minColumnWidth ? null,
     }:
     {
       inherit
@@ -1131,14 +1110,17 @@ let
           ;
       };
       fieldConfig = {
-        defaults.links = links ++ [
-          (mkExploreLink datasource [
-            {
-              expr = expression;
-              refId = "A";
-            }
-          ])
-        ];
+        defaults = {
+          links = links ++ [
+            (mkExploreLink datasource [
+              {
+                expr = expression;
+                refId = "A";
+              }
+            ])
+          ];
+        }
+        // lib.optionalAttrs (minColumnWidth != null) { custom.minWidth = minColumnWidth; };
         overrides =
           overrides
           ++ lib.optionals ((renamedFields.host or "") == "Host") [
@@ -1274,1618 +1256,1949 @@ let
       ];
     };
 
-  dashboard = pkgs.writeText "fleet-overview.json" (
-    builtins.toJSON {
-      annotations.list = [ ];
-      description = "Operational health, capacity, storage, disk health, and deployment state for the managed fleet.";
-      editable = false;
-      fiscalYearStartMonth = 0;
-      graphTooltip = 1;
-      id = null;
-      links = fleetDashboardLinks;
-      liveNow = false;
-      panels = [
-        (mkRow {
-          id = 1;
-          title = "Fleet At A Glance";
-          y = 0;
-        })
-        (mkStat {
-          id = 2;
-          title = "Unreachable hosts";
-          expression = "count(count by(host) (${withHost ''up{job=~"fleet-(node|smartctl)",always_on="true"} == 0''})) or vector(0)";
-          x = 0;
-          y = 1;
-          min = 0;
-          thresholds = warningThresholds;
-          mappings = clearMappings;
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = fleetConnectivityPanel;
-              title = "Show the hosts";
-            })
-          ];
-          description = "Always-on hosts with an exporter down. Click for the host table.";
-        })
-        (mkStat {
-          id = 3;
-          title = "Highest CPU";
-          expression = "topk(1, ${withHost ''(1 - sum by(instance) (rate(node_cpu_seconds_total{job="fleet-node",mode="idle"}[5m])) / sum by(instance) (rate(node_cpu_seconds_total{job="fleet-node"}[5m]))) * 100''})";
-          legend = "{{host}}";
-          textMode = "value_and_name";
-          x = 4;
-          y = 1;
-          unit = "percent";
-          decimals = 1;
-          min = 0;
-          max = 100;
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = fleetCpuPanel;
-              title = "Show the history of all hosts";
-            })
-          ];
-          description = "Busiest host, last 5 minutes. Click for all hosts.";
-        })
-        (mkStat {
-          id = 4;
-          title = "Highest memory";
-          expression = "topk(1, ${withHost ''(1 - node_memory_MemAvailable_bytes{job="fleet-node"} / node_memory_MemTotal_bytes{job="fleet-node"}) * 100''})";
-          legend = "{{host}}";
-          textMode = "value_and_name";
-          x = 8;
-          y = 1;
-          unit = "percent";
-          decimals = 1;
-          min = 0;
-          max = 100;
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = fleetMemoryPanel;
-              title = "Show the history of all hosts";
-            })
-          ];
-          description = "Click for all hosts.";
-        })
-        (mkStat {
-          id = 5;
-          title = "Highest root usage";
-          expression = "topk(1, ${withHost ''(1 - node_filesystem_avail_bytes{job="fleet-node",mountpoint="/"} / node_filesystem_size_bytes{job="fleet-node",mountpoint="/"}) * 100''})";
-          legend = "{{host}}";
-          textMode = "value_and_name";
-          x = 12;
-          y = 1;
-          unit = "percent";
-          decimals = 1;
-          min = 0;
-          max = 100;
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = fleetRootPanel;
-              title = "Show the history of all hosts";
-            })
-          ];
-          description = "Click for all hosts.";
-        })
-        (mkStat {
-          id = 6;
-          title = "Failing disks";
-          expression = "count((${diskStatusExpression}) == 0) or vector(0)";
-          x = 16;
-          y = 1;
-          min = 0;
-          thresholds = warningThresholds;
-          mappings = clearMappings;
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = fleetDiskHealthPanel;
-              title = "Show the disks";
-            })
-          ];
-          description = "Disks with Health FAIL. Click for the disk table.";
-        })
-        (mkStat {
-          id = 7;
-          title = "Failed services";
-          expression = "sum(${failedUnitStates})";
-          x = 20;
-          y = 1;
-          thresholds = warningThresholds;
-          mappings = clearMappings;
-          links = [
-            (mkDashboardLink {
-              uid = serviceFailuresUid;
-              title = "Show failed units and failure messages";
-              timeRange = "from=now-30d&to=now";
-            })
-          ];
-          description = "Failed system and user units. Click for units and journal messages that explain each failure.";
-        })
-        (mkAlertsTable {
-          id = 47;
-          y = 5;
-          h = 8;
-        })
-
+  meanWindow = "5m";
+  nodeHosts =
+    let
+      monitored = lib.filter (
+        host: (host.monitoring.enabled or true) && lib.elem "node" (host.monitoring.exporters or [ ])
+      ) provisionedHosts;
+      alwaysOn = host: host.monitoring.always_on or true;
+    in
+    lib.filter alwaysOn monitored ++ lib.filter (host: !alwaysOn host) monitored;
+  hslToHex =
+    {
+      hue,
+      saturation,
+      lightness,
+    }:
+    let
+      amplitude = saturation * lib.min lightness (1 - lightness);
+      channel =
+        offset:
+        let
+          position = offset + hue / 30.0;
+          wrapped = position - 12 * builtins.floor (position / 12);
+          level = lightness - amplitude * lib.max (-1) (lib.min 1 (lib.min (wrapped - 3) (9 - wrapped)));
+        in
+        lib.fixedWidthString 2 "0" (lib.toLower (lib.toHexString (builtins.floor (level * 255 + 0.5))));
+    in
+    "#${
+      lib.concatMapStrings channel [
+        0
+        8
+        4
+      ]
+    }";
+  hostColorOverrides =
+    let
+      firstHueAfterRed = 25;
+      huesWithoutRed = 310;
+      goldenRatioConjugate = 0.618033988749895;
+      fraction = value: value - builtins.floor value;
+    in
+    lib.imap0 (index: host: {
+      matcher = {
+        id = "byRegexp";
+        options = "/^${lib.escapeRegex host.id}( |$)/";
+      };
+      properties = [
         {
-          id = fleetConnectivityPanel;
-          title = "Fleet Connectivity And Monitoring";
-          description = "Tailnet reports Headscale node state; exporter columns report metric reachability. Disabled exporters are N/A, and optional failures do not degrade fleet health.";
-          type = "table";
-          inherit datasource;
-          gridPos = {
-            h = 8;
-            w = 24;
-            x = 0;
-            y = 13;
+          id = "color";
+          value = {
+            mode = "fixed";
+            fixedColor = hslToHex {
+              hue = firstHueAfterRed + huesWithoutRed * fraction (index * goldenRatioConjugate);
+              saturation = 0.7;
+              lightness = 0.6 + 0.1 * lib.mod index 3;
+            };
           };
-          fieldConfig = {
-            defaults.links = [
-              (mkExploreLink datasource [
-                {
-                  expr = monitoringStatusExpression;
-                  refId = "A";
-                }
-              ])
-            ];
-            overrides = [
-              (mkFieldLinks "Host" [ (mkHostLogsLink "\${__data.fields[\"Host\"]:percentencode}") ])
-              {
-                matcher = {
-                  id = "byName";
-                  options = "Policy";
-                };
-                properties = [
-                  {
-                    id = "mappings";
-                    value = monitoringModeMappings;
-                  }
-                  {
-                    id = "custom.cellOptions";
-                    value = {
-                      mode = "basic";
-                      type = "color-background";
-                    };
-                  }
-                ];
-              }
-              {
-                matcher = {
-                  id = "byName";
-                  options = "Tailnet";
-                };
-                properties = [
-                  {
-                    id = "mappings";
-                    value = tailnetMappings;
-                  }
-                  {
-                    id = "custom.cellOptions";
-                    value = {
-                      mode = "basic";
-                      type = "color-background";
-                    };
-                  }
-                ];
-              }
-            ]
-            ++
-              map
-                (name: {
-                  matcher = {
-                    id = "byName";
-                    options = name;
-                  };
-                  properties = [
-                    {
-                      id = "mappings";
-                      value = targetMappings;
-                    }
-                    {
-                      id = "custom.cellOptions";
-                      value = {
-                        mode = "basic";
-                        type = "color-background";
-                      };
-                    }
-                  ];
-                })
-                [
-                  "Node exporter"
-                  "SMART exporter"
-                ]
-            ++ [
-              {
-                matcher = {
-                  id = "byName";
-                  options = "Overall";
-                };
-                properties = [
-                  {
-                    id = "mappings";
-                    value = overallMappings;
-                  }
-                  {
-                    id = "custom.cellOptions";
-                    value = {
-                      mode = "basic";
-                      type = "color-background";
-                    };
-                  }
-                  {
-                    id = "custom.width";
-                    value = 170;
-                  }
-                ];
-              }
-            ];
-          };
-          options = {
-            cellHeight = "sm";
-            showHeader = true;
-            footer.show = false;
-          };
-          targets = [
-            (mkTarget {
-              expression = monitoringStatusExpression;
-              legend = "__auto";
-              refId = "A";
-              instant = true;
-              format = "table";
-            })
-          ];
-          transformations = [
-            {
-              id = "labelsToFields";
-              options.mode = "columns";
-            }
-            {
-              id = "groupingToMatrix";
-              options = {
-                columnField = "signal";
-                rowField = "host";
-                valueField = "Value";
-                emptyValue = "null";
-              };
-            }
-            {
-              id = "calculateField";
-              options = {
-                alias = "Overall";
-                mode = "reduceRow";
-                reduce = {
-                  include = [
-                    "Node exporter"
-                    "SMART exporter"
-                  ];
-                  reducer = "min";
-                  nullValueMode = "ignore";
-                };
-                replaceFields = false;
-                timeSeries = false;
-              };
-            }
-            {
-              id = "organize";
-              options = {
-                indexByName = {
-                  "host\\signal" = 0;
-                  Policy = 1;
-                  Tailnet = 2;
-                  "Node exporter" = 3;
-                  "SMART exporter" = 4;
-                  Overall = 5;
-                };
-                renameByName = {
-                  "host\\signal" = "Host";
-                };
-              };
-            }
-          ];
         }
-
-        (mkRow {
-          id = 8;
-          title = "Host Resources";
-          y = 21;
-        })
-        (mkTimeSeries {
-          id = fleetCpuPanel;
-          title = "CPU Utilization";
-          x = 0;
-          y = 22;
-          w = 8;
-          unit = "percent";
-          min = 0;
-          max = 100;
-          targets = [
-            (mkTarget {
-              expression = withHost ''(1 - sum by(instance) (rate(node_cpu_seconds_total{job="fleet-node",mode="idle"}[$__rate_interval])) / sum by(instance) (rate(node_cpu_seconds_total{job="fleet-node"}[$__rate_interval]))) * 100'';
-              legend = "{{host}}";
-              refId = "A";
-            })
+      ];
+    }) nodeHosts;
+  hostStateExpression = ''
+    sort_by_label(
+      label_replace(max by (host) (${withHost ''up{job="fleet-node",always_on="true"}''}) - 1, "group", "1", "host", ".*")
+      or label_replace(1 - max by (host) (${withHost ''up{job="fleet-node",always_on="false"}''}), "group", "2", "host", ".*"),
+      "group", "host"
+    )
+  '';
+  hostStateMappings = [
+    {
+      type = "value";
+      options = {
+        "-1" = {
+          color = "#d0283c";
+          index = 0;
+          text = "down";
+        };
+        "0" = {
+          color = "#2b2f36";
+          index = 1;
+          text = "online";
+        };
+        "1" = {
+          color = "#17191d";
+          index = 2;
+          text = "offline";
+        };
+      };
+    }
+  ];
+  missingTagsExpression = ''
+    (fleet_expected_tag_info unless on(host, tag) fleet_tailnet_node_tag_info)
+    and on() (count(fleet_tailnet_node_tag_info) > 0)
+  '';
+  unexpectedTagsExpression = "fleet_tailnet_node_tag_info unless on(host, tag) fleet_expected_tag_info";
+  mkFinding =
+    {
+      name,
+      labels,
+      expression,
+    }:
+    ''
+      label_join(
+        label_replace(label_replace((${expression}) * 0, "alertname", "${name}", "", ""), "severity", "warning", "", ""),
+        "where", " ", ${lib.concatMapStringsSep ", " (label: ''"${label}"'') labels}
+      )
+    '';
+  warningsExpression = ''
+    label_join(
+      (${activeAlertsExpression})
+      or ${
+        mkFinding {
+          name = "unit failed";
+          labels = [
+            "host"
+            "name"
           ];
-        })
-        (mkTimeSeries {
-          id = fleetMemoryPanel;
-          title = "Memory Utilization";
-          x = 8;
-          y = 22;
-          w = 8;
-          unit = "percent";
-          min = 0;
-          max = 100;
-          targets = [
-            (mkTarget {
-              expression = withHost ''(1 - node_memory_MemAvailable_bytes{job="fleet-node"} / node_memory_MemTotal_bytes{job="fleet-node"}) * 100'';
-              legend = "{{host}}";
-              refId = "A";
-            })
+          expression = failedUnitsExpression;
+        }
+      }
+      or ${
+        mkFinding {
+          name = "tailnet tag missing";
+          labels = [
+            "host"
+            "tag"
           ];
-        })
-        (mkTimeSeries {
-          id = fleetRootPanel;
-          title = "Root Filesystem Utilization";
-          x = 16;
-          y = 22;
-          w = 8;
-          unit = "percent";
-          min = 0;
-          max = 100;
-          targets = [
-            (mkTarget {
-              expression = withHost ''(1 - node_filesystem_avail_bytes{job="fleet-node",mountpoint="/"} / node_filesystem_size_bytes{job="fleet-node",mountpoint="/"}) * 100'';
-              legend = "{{host}}";
-              refId = "A";
-            })
+          expression = missingTagsExpression;
+        }
+      }
+      or ${
+        mkFinding {
+          name = "tailnet tag not in inventory";
+          labels = [
+            "host"
+            "tag"
           ];
-        })
-
-        (mkRow {
-          id = 12;
-          title = "Traffic And I/O";
-          y = 30;
-        })
-        (mkTimeSeries {
-          id = 13;
-          title = "Network Throughput";
-          x = 0;
-          y = 31;
-          w = 12;
-          unit = "Bps";
-          min = 0;
-          targets = [
-            (mkTarget {
-              expression = withHost ''sum by(instance) (rate(node_network_receive_bytes_total{job="fleet-node",device!~"lo|veth.*|docker.*|virbr.*"}[$__rate_interval]))'';
-              legend = "{{host}} receive";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = withHost ''sum by(instance) (rate(node_network_transmit_bytes_total{job="fleet-node",device!~"lo|veth.*|docker.*|virbr.*"}[$__rate_interval]))'';
-              legend = "{{host}} transmit";
-              refId = "B";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 14;
-          title = "Physical Disk Throughput";
-          x = 12;
-          y = 31;
-          w = 12;
-          unit = "Bps";
-          min = 0;
-          description = "Device-mapper, loop, and zram devices are excluded to avoid double counting.";
-          targets = [
-            (mkTarget {
-              expression = withHost ''sum by(instance) (rate(node_disk_read_bytes_total{job="fleet-node",device!~"dm-.*|loop.*|zram.*"}[$__rate_interval]))'';
-              legend = "{{host}} read";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = withHost ''sum by(instance) (rate(node_disk_written_bytes_total{job="fleet-node",device!~"dm-.*|loop.*|zram.*"}[$__rate_interval]))'';
-              legend = "{{host}} write";
-              refId = "B";
-            })
-          ];
-        })
-
-        (mkRow {
-          id = 15;
-          title = "Storage And Disk Health";
-          y = 39;
-        })
-        (mkBarGauge {
-          id = 16;
-          title = "Filesystem Usage";
-          expression = withHost ''100 * (1 - node_filesystem_avail_bytes{job="fleet-node",mountpoint=~"/|/boot|/home"} / node_filesystem_size_bytes{job="fleet-node",mountpoint=~"/|/boot|/home"})'';
-          legend = "{{host}}  {{mountpoint}}";
-          x = 0;
-          y = 40;
-          w = 8;
-          unit = "percent";
-          min = 0;
-          max = 100;
-          description = "Usage for root, boot, and dedicated home filesystems.";
-        })
-        {
-          id = fleetDiskHealthPanel;
-          title = "Physical Disk Health";
-          description = "Physical disk health, NVMe endurance consumed, and host writes over the last 24 hours. Errors are reported media/data-integrity errors, not a NAND bad-block count. Hosts without SMART access do not appear here.";
-          type = "table";
-          inherit datasource;
-          gridPos = {
-            h = 8;
-            w = 16;
-            x = 8;
-            y = 40;
+          expression = unexpectedTagsExpression;
+        }
+      },
+      "what", " ", "alertname", "where"
+    )
+  '';
+  hostStates =
+    lib.recursiveUpdate
+      (mkStat {
+        id = 74;
+        title = "";
+        expression = hostStateExpression;
+        legend = "{{host}}";
+        thresholds = neutralThresholds;
+        mappings = hostStateMappings;
+        colorMode = "background_solid";
+        textMode = "value_and_name";
+      })
+      {
+        transparent = true;
+        options = {
+          graphMode = "none";
+          justifyMode = "center";
+          wideLayout = false;
+          text = {
+            titleSize = 13;
+            valueSize = 14;
           };
-          fieldConfig = {
-            defaults = {
-              links = [
-                (mkExploreLink datasource [
-                  {
-                    expr = diskHealthExpression;
-                    refId = "A";
+        };
+      };
+  warnings =
+    let
+      table = mkTable {
+        id = 75;
+        title = "";
+        description = "";
+        expression = warningsExpression;
+        fields = {
+          severity = 0;
+          what = 1;
+          Value = 2;
+        };
+        renamedFields = { };
+        sortBy = [
+          {
+            displayName = "severity";
+            desc = false;
+          }
+          {
+            displayName = "what";
+            desc = false;
+          }
+        ];
+        links = [
+          (mkExternalLink {
+            title = "Show the alerts in Alertmanager";
+            url = "${alertmanagerUrl}#/alerts";
+          })
+          (mkDashboardLink {
+            uid = serviceFailuresUid;
+            title = "Show failed units and failure messages";
+            timeRange = "from=now-30d&to=now";
+          })
+        ];
+        overrides = [
+          {
+            matcher = {
+              id = "byName";
+              options = "severity";
+            };
+            properties = [
+              {
+                id = "mappings";
+                value = map (
+                  mapping:
+                  mapping
+                  // {
+                    options = lib.mapAttrs (_: option: option // { text = lib.toLower option.text; }) mapping.options;
                   }
-                ])
-              ];
-              decimals = 0;
-              noValue = "N/A";
-              mappings = notAvailableMapping;
-              custom = {
-                align = "center";
-                minWidth = 50;
-                width = 65;
+                ) severityMappings;
+              }
+              {
+                id = "custom.cellOptions";
+                value.type = "color-text";
+              }
+              {
+                id = "custom.width";
+                value = 75;
+              }
+            ];
+          }
+          {
+            matcher = {
+              id = "byName";
+              options = "Value";
+            };
+            properties = [
+              {
+                id = "unit";
+                value = "dtdurations";
+              }
+              {
+                id = "decimals";
+                value = 0;
+              }
+              {
+                id = "mappings";
+                value = [
+                  {
+                    type = "value";
+                    options."0" = {
+                      index = 0;
+                      text = " ";
+                    };
+                  }
+                ];
+              }
+              {
+                id = "color";
+                value = {
+                  mode = "fixed";
+                  fixedColor = "#8e9099";
+                };
+              }
+              {
+                id = "custom.cellOptions";
+                value.type = "color-text";
+              }
+              {
+                id = "custom.align";
+                value = "right";
+              }
+              {
+                id = "custom.wrapText";
+                value = false;
+              }
+              {
+                id = "custom.width";
+                value = 105;
+              }
+            ];
+          }
+        ];
+      };
+    in
+    lib.recursiveUpdate table {
+      options.showHeader = false;
+      fieldConfig = {
+        defaults = {
+          links = [ ];
+          noValue = "no warnings";
+          custom = {
+            align = "left";
+            wrapText = true;
+          };
+        };
+        overrides = table.fieldConfig.overrides ++ [
+          (mkFieldLinks "severity" table.fieldConfig.defaults.links)
+        ];
+      };
+    };
+  mkHostGraph =
+    {
+      id,
+      title,
+      expression,
+      unit,
+      max ? null,
+      softMax ? null,
+      decimals ? 1,
+      description ? "",
+    }:
+    lib.recursiveUpdate
+      (mkTimeSeries {
+        inherit
+          id
+          title
+          unit
+          max
+          description
+          ;
+        min = 0;
+        overrides = hostColorOverrides;
+        targets = [
+          (mkTarget {
+            inherit expression;
+            legend = "{{host}}";
+            refId = "A";
+          })
+        ];
+      })
+      {
+        fieldConfig.defaults = {
+          inherit decimals;
+          custom = lib.optionalAttrs (softMax != null) { axisSoftMax = softMax; };
+        };
+        options = {
+          legend = {
+            calcs = [ "last" ];
+            sortBy = "Last";
+            sortDesc = true;
+          };
+          tooltip = {
+            hideZeros = true;
+            maxHeight = 118;
+          };
+        };
+      };
+  resourceGraphs = [
+    (mkHostGraph {
+      id = 76;
+      title = "CPU";
+      unit = "percent";
+      max = 100;
+      decimals = 0;
+      expression = withHost ''(1 - sum by(instance) (rate(node_cpu_seconds_total{job="fleet-node",mode="idle"}[${meanWindow}])) / sum by(instance) (rate(node_cpu_seconds_total{job="fleet-node"}[${meanWindow}]))) * 100'';
+    })
+    (mkHostGraph {
+      id = 77;
+      title = "Memory";
+      unit = "percent";
+      max = 100;
+      decimals = 0;
+      expression = withHost ''(1 - avg_over_time(node_memory_MemAvailable_bytes{job="fleet-node"}[${meanWindow}]) / node_memory_MemTotal_bytes{job="fleet-node"}) * 100'';
+    })
+    (mkHostGraph {
+      id = 78;
+      title = "Root Filesystem";
+      unit = "percent";
+      max = 100;
+      decimals = 0;
+      expression = withHost ''(1 - avg_over_time(node_filesystem_avail_bytes{job="fleet-node",mountpoint="/"}[${meanWindow}]) / node_filesystem_size_bytes{job="fleet-node",mountpoint="/"}) * 100'';
+    })
+    (mkHostGraph {
+      id = 79;
+      title = "Network";
+      description = "Receive plus transmit.";
+      unit = "Bps";
+      softMax = 10000000;
+      expression = withHost ''sum by(instance) (rate(node_network_receive_bytes_total{job="fleet-node",device!~"lo|veth.*|docker.*|virbr.*"}[${meanWindow}])) + sum by(instance) (rate(node_network_transmit_bytes_total{job="fleet-node",device!~"lo|veth.*|docker.*|virbr.*"}[${meanWindow}]))'';
+    })
+    (mkHostGraph {
+      id = 80;
+      title = "Disk I/O";
+      description = "Read plus write. Device-mapper, loop, and zram devices are excluded to avoid double counting.";
+      unit = "Bps";
+      softMax = 10000000;
+      expression = withHost ''sum by(instance) (rate(node_disk_read_bytes_total{job="fleet-node",device!~"dm-.*|loop.*|zram.*"}[${meanWindow}])) + sum by(instance) (rate(node_disk_written_bytes_total{job="fleet-node",device!~"dm-.*|loop.*|zram.*"}[${meanWindow}]))'';
+    })
+  ];
+  workGraphs = [
+    (mkHostGraph {
+      id = 81;
+      title = "Load";
+      unit = "short";
+      softMax = 4;
+      expression = withHost ''avg_over_time(node_load1{job="fleet-node"}[${meanWindow}])'';
+    })
+    (mkHostGraph {
+      id = 82;
+      title = "Slurm CPUs";
+      description = "CPUs that Slurm gives to jobs on each node.";
+      unit = "short";
+      softMax = 8;
+      decimals = 0;
+      expression = ''label_replace(max by (node) (avg_over_time(slurm_node_cpus_alloc[${meanWindow}])), "host", "$1", "node", "(.+)")'';
+    })
+    (mkHostGraph {
+      id = 83;
+      title = "Farm Builds";
+      unit = "short";
+      softMax = 4;
+      decimals = 0;
+      expression = "sum by (host) (${withHost ''avg_over_time(nix_grpc_inflight{job="nix-farm-daemon",kind="build_slot"}[${meanWindow}])''})";
+    })
+    (mkHostGraph {
+      id = 84;
+      title = "Farm Build Memory";
+      unit = "bytes";
+      softMax = 4294967296;
+      expression = "sum by (host) (${withHost ''avg_over_time(nix_grpc_build_memory_held_bytes{job="nix-farm-daemon"}[${meanWindow}])''})";
+    })
+    (mkHostGraph {
+      id = 85;
+      title = "Buildbarn Actions";
+      description = "Actions that run at the same time on each worker host.";
+      unit = "short";
+      softMax = 4;
+      expression = "sum by (host) (${withHost ''rate(buildbarn_builder_build_executor_duration_seconds_sum{job="buildbarn-worker",stage="Running"}[${meanWindow}])''})";
+    })
+  ];
+
+  mkElementReference = panel: {
+    kind = "ElementReference";
+    name = "panel-${toString panel.id}";
+  };
+  mkElement = panel: {
+    kind = "Panel";
+    spec = {
+      inherit (panel) id title description;
+      links = [ ];
+      transparent = panel.transparent or false;
+      data = {
+        kind = "QueryGroup";
+        spec = {
+          queries = map (target: {
+            kind = "PanelQuery";
+            spec = {
+              inherit (target) refId;
+              hidden = false;
+              query = {
+                kind = "DataQuery";
+                group = datasource.type;
+                version = "v0";
+                datasource.name = datasource.uid;
+                spec = removeAttrs target [
+                  "datasource"
+                  "refId"
+                ];
               };
             };
-            overrides = [
-              {
-                matcher = {
-                  id = "byName";
-                  options = "Host / Disk";
-                };
-                properties = [
-                  {
-                    id = "custom.width";
-                    value = 230;
-                  }
-                  {
-                    id = "custom.align";
-                    value = "left";
-                  }
-                ];
+          }) panel.targets;
+          transformations = map (transformation: {
+            kind = "Transformation";
+            group = transformation.id;
+            spec.options = transformation.options;
+          }) (panel.transformations or [ ]);
+          queryOptions = { };
+        };
+      };
+      vizConfig = {
+        kind = "VizConfig";
+        group = panel.type;
+        version = "";
+        spec = {
+          inherit (panel) options fieldConfig;
+        };
+      };
+    };
+  };
+  mkGridTab = title: panels: {
+    inherit title panels;
+    layout = {
+      kind = "GridLayout";
+      spec.items = map (panel: {
+        kind = "GridLayoutItem";
+        spec = {
+          inherit (panel.gridPos) x y;
+          width = panel.gridPos.w;
+          height = panel.gridPos.h;
+          element = mkElementReference panel;
+        };
+      }) panels;
+    };
+  };
+  mkLine =
+    {
+      panels,
+      height,
+      minWidth,
+      fit ? false,
+    }:
+    {
+      kind = "RowsLayoutRow";
+      spec = {
+        title = "";
+        hideHeader = true;
+        collapse = false;
+        layout = {
+          kind = "AutoGridLayout";
+          spec = {
+            maxColumnCount = lib.length panels;
+            columnWidthMode = "custom";
+            columnWidth = minWidth;
+            rowHeightMode = "custom";
+            rowHeight = height;
+            fillScreen = false;
+            items = map (panel: {
+              kind = "AutoGridLayoutItem";
+              spec = {
+                element = mkElementReference panel;
               }
+              // lib.optionalAttrs fit { fitContent = true; };
+            }) panels;
+          }
+          // lib.optionalAttrs fit {
+            fitContent = true;
+            minHeightMode = "none";
+            matchRowHeights = false;
+          };
+        };
+      };
+    };
+  mkLinesTab = title: lines: {
+    inherit title;
+    panels = lib.concatMap (line: line.panels) lines;
+    layout = {
+      kind = "RowsLayout";
+      spec.rows = map mkLine lines;
+    };
+  };
+  fleetTabs = [
+    (mkLinesTab "Overview" [
+      {
+        panels = [ hostStates ];
+        height = 56;
+        minWidth = 300;
+      }
+      {
+        panels = [ warnings ];
+        height = 150;
+        minWidth = 300;
+        fit = true;
+      }
+      {
+        panels = resourceGraphs;
+        height = 314;
+        minWidth = 200;
+      }
+      {
+        panels = workGraphs;
+        height = 314;
+        minWidth = 200;
+      }
+    ])
+    (mkGridTab "Health" [
+      {
+        id = 28;
+        title = "Fleet Connectivity And Monitoring";
+        description = "Tailnet reports Headscale node state; exporter columns report metric reachability. Disabled exporters are N/A, and optional failures do not degrade fleet health.";
+        type = "table";
+        inherit datasource;
+        gridPos = {
+          h = 8;
+          w = 24;
+          x = 0;
+          y = 0;
+        };
+        fieldConfig = {
+          defaults.links = [
+            (mkExploreLink datasource [
               {
+                expr = monitoringStatusExpression;
+                refId = "A";
+              }
+            ])
+          ];
+          overrides = [
+            (mkFieldLinks "Host" [ (mkHostLogsLink "\${__data.fields[\"Host\"]:percentencode}") ])
+            {
+              matcher = {
+                id = "byName";
+                options = "Policy";
+              };
+              properties = [
+                {
+                  id = "mappings";
+                  value = monitoringModeMappings;
+                }
+                {
+                  id = "custom.cellOptions";
+                  value.type = "color-text";
+                }
+              ];
+            }
+            {
+              matcher = {
+                id = "byName";
+                options = "Tailnet";
+              };
+              properties = [
+                {
+                  id = "mappings";
+                  value = tailnetMappings;
+                }
+                {
+                  id = "custom.cellOptions";
+                  value.type = "color-text";
+                }
+              ];
+            }
+          ]
+          ++
+            map
+              (name: {
                 matcher = {
                   id = "byName";
-                  options = "Health";
+                  options = name;
                 };
                 properties = [
-                  {
-                    id = "description";
-                    value = "SMART status and NVMe critical warnings. FAIL also indicates spare capacity at or below the device threshold. UNKNOWN means missing, failed, or more than five-minute-old exporter data.";
-                  }
-                  {
-                    id = "custom.width";
-                    value = 95;
-                  }
                   {
                     id = "mappings";
-                    value = [
-                      {
-                        type = "value";
-                        options = {
-                          "0" = {
-                            color = "red";
-                            text = "FAIL";
-                          };
-                          "1" = {
-                            color = "green";
-                            text = "OK";
-                          };
-                          "2" = {
-                            color = "gray";
-                            text = "UNKNOWN";
-                          };
-                        };
-                      }
-                      {
-                        type = "special";
-                        options = {
-                          match = "null";
-                          result = {
-                            color = "gray";
-                            text = "UNKNOWN";
-                          };
-                        };
-                      }
-                    ];
-                  }
-                  {
-                    id = "custom.cellOptions";
-                    value = {
-                      mode = "basic";
-                      type = "color-background";
-                    };
-                  }
-                ];
-              }
-              {
-                matcher = {
-                  id = "byName";
-                  options = "Temp";
-                };
-                properties = [
-                  {
-                    id = "description";
-                    value = "Current disk temperature.";
-                  }
-                  {
-                    id = "unit";
-                    value = "celsius";
-                  }
-                  {
-                    id = "mappings";
-                    value = notAvailableMapping;
-                  }
-                  {
-                    id = "thresholds";
-                    value = {
-                      mode = "absolute";
-                      steps = [
-                        {
-                          color = "green";
-                          value = null;
-                        }
-                        {
-                          color = "orange";
-                          value = 55;
-                        }
-                        {
-                          color = "red";
-                          value = 70;
-                        }
-                      ];
-                    };
-                  }
-                  {
-                    id = "custom.cellOptions";
-                    value = {
-                      mode = "basic";
-                      type = "color-background";
-                    };
-                  }
-                ];
-              }
-              {
-                matcher = {
-                  id = "byName";
-                  options = "Used";
-                };
-                properties = [
-                  {
-                    id = "description";
-                    value = "NVMe Percentage Used: manufacturer estimate of endurance consumed, not filesystem usage. Can exceed 100%; not a failure-date prediction.";
-                  }
-                  {
-                    id = "unit";
-                    value = "percent";
-                  }
-                  {
-                    id = "mappings";
-                    value = notAvailableMapping;
-                  }
-                  {
-                    id = "thresholds";
-                    value = {
-                      mode = "absolute";
-                      steps = [
-                        {
-                          color = "green";
-                          value = null;
-                        }
-                        {
-                          color = "orange";
-                          value = 90;
-                        }
-                        {
-                          color = "red";
-                          value = 100;
-                        }
-                      ];
-                    };
+                    value = targetMappings;
                   }
                   {
                     id = "custom.cellOptions";
                     value.type = "color-text";
                   }
                 ];
-              }
-              {
-                matcher = {
-                  id = "byName";
-                  options = "Spare";
-                };
-                properties = [
-                  {
-                    id = "description";
-                    value = "NVMe available spare capacity. Health reports FAIL at or below this disk's manufacturer threshold.";
-                  }
-                  {
-                    id = "unit";
-                    value = "percent";
-                  }
-                  {
-                    id = "mappings";
-                    value = notAvailableMapping;
-                  }
+              })
+              [
+                "Node exporter"
+                "SMART exporter"
+              ]
+          ++ [
+            {
+              matcher = {
+                id = "byName";
+                options = "Overall";
+              };
+              properties = [
+                {
+                  id = "mappings";
+                  value = overallMappings;
+                }
+                {
+                  id = "custom.cellOptions";
+                  value.type = "color-text";
+                }
+                {
+                  id = "custom.width";
+                  value = 170;
+                }
+              ];
+            }
+          ];
+        };
+        options = {
+          cellHeight = "sm";
+          showHeader = true;
+          footer.show = false;
+        };
+        targets = [
+          (mkTarget {
+            expression = monitoringStatusExpression;
+            legend = "__auto";
+            refId = "A";
+            instant = true;
+            format = "table";
+          })
+        ];
+        transformations = [
+          {
+            id = "labelsToFields";
+            options.mode = "columns";
+          }
+          {
+            id = "groupingToMatrix";
+            options = {
+              columnField = "signal";
+              rowField = "host";
+              valueField = "Value";
+              emptyValue = "null";
+            };
+          }
+          {
+            id = "calculateField";
+            options = {
+              alias = "Overall";
+              mode = "reduceRow";
+              reduce = {
+                include = [
+                  "Node exporter"
+                  "SMART exporter"
                 ];
-              }
-              {
-                matcher = {
-                  id = "byName";
-                  options = "Writes/d";
-                };
-                properties = [
-                  {
-                    id = "description";
-                    value = "Host bytes written over the last 24 hours, in decimal units. N/A until a full day of history exists, after a counter reset or disk replacement, or when SMART data is unavailable.";
-                  }
-                  {
-                    id = "custom.width";
-                    value = 90;
-                  }
-                  {
-                    id = "decimals";
-                    value = 1;
-                  }
-                  {
-                    id = "unit";
-                    value = "decbytes";
-                  }
-                  {
-                    id = "mappings";
-                    value = notAvailableMapping ++ [
-                      {
-                        type = "value";
-                        options = {
-                          "-1" = {
-                            color = "gray";
-                            text = "N/A";
-                          };
+                reducer = "min";
+                nullValueMode = "ignore";
+              };
+              replaceFields = false;
+              timeSeries = false;
+            };
+          }
+          {
+            id = "organize";
+            options = {
+              indexByName = {
+                "host\\signal" = 0;
+                Policy = 1;
+                Tailnet = 2;
+                "Node exporter" = 3;
+                "SMART exporter" = 4;
+                Overall = 5;
+              };
+              renameByName = {
+                "host\\signal" = "Host";
+              };
+            };
+          }
+        ];
+      }
+      (mkBarGauge {
+        id = 29;
+        title = "Availability";
+        description = "Share of the time range in which the node exporter answered. Always-on hosts only.";
+        expression = withHost ''avg_over_time(up{job="fleet-node",always_on="true"}[$__range]) * 100'';
+        legend = "{{host}}";
+        x = 0;
+        y = 8;
+        w = 12;
+        unit = "percent";
+        decimals = 2;
+        min = 0;
+        max = 100;
+        thresholds = availabilityThresholds;
+        displayMode = "basic";
+      })
+      (mkBarGauge {
+        id = 22;
+        title = "Uptime";
+        description = "Time since last boot.";
+        expression = withHost ''time() - node_boot_time_seconds{job="fleet-node"}'';
+        legend = "{{host}}";
+        x = 12;
+        y = 8;
+        w = 12;
+        unit = "s";
+        min = 0;
+        thresholds = uptimeThresholds;
+        displayMode = "basic";
+      })
+      (mkTable {
+        id = 33;
+        minColumnWidth = 90;
+        title = "Failed Units";
+        description = "Current failed system and owner user units. Click a unit for its journal, including application errors and exit results. Failure state can remain after the original event leaves this dashboard's time range.";
+        expression = failedUnitsExpression;
+        x = 0;
+        y = 16;
+        w = 24;
+        fields = {
+          host = 0;
+          manager = 1;
+          name = 2;
+        };
+        renamedFields = {
+          host = "Host";
+          manager = "Manager";
+          name = "Unit";
+        };
+        overrides = [
+          (mkFieldLinks "Unit" [
+            (mkDashboardLink {
+              uid = serviceFailuresUid;
+              title = "Show this unit's failure messages and journal";
+              host = "\${__data.fields[\"Host\"]:percentencode}";
+              manager = "\${__data.fields[\"Manager\"]:percentencode}";
+              unit = "\${__data.fields[\"Unit\"]:percentencode}";
+              timeRange = "from=now-30d&to=now";
+            })
+          ])
+        ];
+      })
+      (mkTimeSeries {
+        id = 13;
+        title = "Network Throughput";
+        x = 0;
+        y = 23;
+        w = 12;
+        unit = "Bps";
+        min = 0;
+        overrides = hostColorOverrides;
+        targets = [
+          (mkTarget {
+            expression = withHost ''sum by(instance) (rate(node_network_receive_bytes_total{job="fleet-node",device!~"lo|veth.*|docker.*|virbr.*"}[$__rate_interval]))'';
+            legend = "{{host}} receive";
+            refId = "A";
+          })
+          (mkTarget {
+            expression = withHost ''sum by(instance) (rate(node_network_transmit_bytes_total{job="fleet-node",device!~"lo|veth.*|docker.*|virbr.*"}[$__rate_interval]))'';
+            legend = "{{host}} transmit";
+            refId = "B";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 14;
+        title = "Physical Disk Throughput";
+        x = 12;
+        y = 23;
+        w = 12;
+        unit = "Bps";
+        min = 0;
+        description = "Device-mapper, loop, and zram devices are excluded to avoid double counting.";
+        overrides = hostColorOverrides;
+        targets = [
+          (mkTarget {
+            expression = withHost ''sum by(instance) (rate(node_disk_read_bytes_total{job="fleet-node",device!~"dm-.*|loop.*|zram.*"}[$__rate_interval]))'';
+            legend = "{{host}} read";
+            refId = "A";
+          })
+          (mkTarget {
+            expression = withHost ''sum by(instance) (rate(node_disk_written_bytes_total{job="fleet-node",device!~"dm-.*|loop.*|zram.*"}[$__rate_interval]))'';
+            legend = "{{host}} write";
+            refId = "B";
+          })
+        ];
+      })
+    ])
+    (mkGridTab "Storage" [
+      (mkBarGauge {
+        id = 16;
+        title = "Filesystem Usage";
+        expression = withHost ''100 * (1 - node_filesystem_avail_bytes{job="fleet-node",mountpoint=~"/|/boot|/home"} / node_filesystem_size_bytes{job="fleet-node",mountpoint=~"/|/boot|/home"})'';
+        legend = "{{host}}  {{mountpoint}}";
+        x = 0;
+        y = 0;
+        w = 8;
+        unit = "percent";
+        min = 0;
+        max = 100;
+        description = "Usage for root, boot, and dedicated home filesystems.";
+      })
+      {
+        id = 17;
+        title = "Physical Disk Health";
+        description = "Physical disk health, NVMe endurance consumed, and host writes over the last 24 hours. Errors are reported media/data-integrity errors, not a NAND bad-block count. Hosts without SMART access do not appear here.";
+        type = "table";
+        inherit datasource;
+        gridPos = {
+          h = 8;
+          w = 16;
+          x = 8;
+          y = 0;
+        };
+        fieldConfig = {
+          defaults = {
+            links = [
+              (mkExploreLink datasource [
+                {
+                  expr = diskHealthExpression;
+                  refId = "A";
+                }
+              ])
+            ];
+            decimals = 0;
+            noValue = "N/A";
+            mappings = notAvailableMapping;
+            custom = {
+              align = "center";
+              minWidth = 50;
+              width = 65;
+            };
+          };
+          overrides = [
+            {
+              matcher = {
+                id = "byName";
+                options = "Host / Disk";
+              };
+              properties = [
+                {
+                  id = "custom.width";
+                  value = 230;
+                }
+                {
+                  id = "custom.align";
+                  value = "left";
+                }
+              ];
+            }
+            {
+              matcher = {
+                id = "byName";
+                options = "Health";
+              };
+              properties = [
+                {
+                  id = "description";
+                  value = "SMART status and NVMe critical warnings. FAIL also indicates spare capacity at or below the device threshold. UNKNOWN means missing, failed, or more than five-minute-old exporter data.";
+                }
+                {
+                  id = "custom.width";
+                  value = 95;
+                }
+                {
+                  id = "mappings";
+                  value = [
+                    {
+                      type = "value";
+                      options = {
+                        "0" = {
+                          color = "red";
+                          text = "FAIL";
                         };
+                        "1" = {
+                          color = "green";
+                          text = "OK";
+                        };
+                        "2" = {
+                          color = "gray";
+                          text = "UNKNOWN";
+                        };
+                      };
+                    }
+                    {
+                      type = "special";
+                      options = {
+                        match = "null";
+                        result = {
+                          color = "gray";
+                          text = "UNKNOWN";
+                        };
+                      };
+                    }
+                  ];
+                }
+                {
+                  id = "custom.cellOptions";
+                  value.type = "color-text";
+                }
+              ];
+            }
+            {
+              matcher = {
+                id = "byName";
+                options = "Temp";
+              };
+              properties = [
+                {
+                  id = "description";
+                  value = "Current disk temperature.";
+                }
+                {
+                  id = "unit";
+                  value = "celsius";
+                }
+                {
+                  id = "mappings";
+                  value = notAvailableMapping;
+                }
+                {
+                  id = "thresholds";
+                  value = {
+                    mode = "absolute";
+                    steps = [
+                      {
+                        color = "green";
+                        value = null;
+                      }
+                      {
+                        color = "orange";
+                        value = 55;
+                      }
+                      {
+                        color = "red";
+                        value = 70;
                       }
                     ];
-                  }
-                ];
-              }
-              {
-                matcher = {
-                  id = "byName";
-                  options = "Errors";
-                };
-                properties = [
-                  {
-                    id = "description";
-                    value = "Lifetime NVMe media and data-integrity errors. Zero means none reported. Nonzero counts are highlighted; this is not a count of internally retired NAND blocks.";
-                  }
-                  {
-                    id = "thresholds";
-                    value = warningThresholds;
-                  }
-                  {
-                    id = "custom.cellOptions";
-                    value = {
-                      mode = "basic";
-                      type = "color-background";
-                    };
-                  }
-                ];
-              }
-            ];
-          };
-          options = {
-            cellHeight = "sm";
-            showHeader = true;
-            footer.show = false;
-          };
-          targets = [
-            (mkTarget {
-              expression = diskHealthExpression;
-              legend = "__auto";
-              refId = "A";
-              instant = true;
-              format = "table";
-            })
-          ];
-          transformations = [
-            {
-              id = "labelsToFields";
-              options.mode = "columns";
+                  };
+                }
+                {
+                  id = "custom.cellOptions";
+                  value.type = "color-text";
+                }
+              ];
             }
             {
-              id = "groupingToMatrix";
-              options = {
-                columnField = "reading";
-                rowField = "disk";
-                valueField = "Value";
-                emptyValue = "null";
+              matcher = {
+                id = "byName";
+                options = "Used";
               };
+              properties = [
+                {
+                  id = "description";
+                  value = "NVMe Percentage Used: manufacturer estimate of endurance consumed, not filesystem usage. Can exceed 100%; not a failure-date prediction.";
+                }
+                {
+                  id = "unit";
+                  value = "percent";
+                }
+                {
+                  id = "mappings";
+                  value = notAvailableMapping;
+                }
+                {
+                  id = "thresholds";
+                  value = {
+                    mode = "absolute";
+                    steps = [
+                      {
+                        color = "green";
+                        value = null;
+                      }
+                      {
+                        color = "orange";
+                        value = 90;
+                      }
+                      {
+                        color = "red";
+                        value = 100;
+                      }
+                    ];
+                  };
+                }
+                {
+                  id = "custom.cellOptions";
+                  value.type = "color-text";
+                }
+              ];
             }
             {
-              id = "organize";
-              options = {
-                indexByName = {
-                  "disk\\reading" = 0;
-                  Health = 1;
-                  Temp = 2;
-                  Used = 3;
-                  Spare = 4;
-                  Errors = 5;
-                  "Writes/d" = 6;
-                };
-                renameByName."disk\\reading" = "Host / Disk";
+              matcher = {
+                id = "byName";
+                options = "Spare";
               };
+              properties = [
+                {
+                  id = "description";
+                  value = "NVMe available spare capacity. Health reports FAIL at or below this disk's manufacturer threshold.";
+                }
+                {
+                  id = "unit";
+                  value = "percent";
+                }
+                {
+                  id = "mappings";
+                  value = notAvailableMapping;
+                }
+              ];
+            }
+            {
+              matcher = {
+                id = "byName";
+                options = "Writes/d";
+              };
+              properties = [
+                {
+                  id = "description";
+                  value = "Host bytes written over the last 24 hours, in decimal units. N/A until a full day of history exists, after a counter reset or disk replacement, or when SMART data is unavailable.";
+                }
+                {
+                  id = "custom.width";
+                  value = 90;
+                }
+                {
+                  id = "decimals";
+                  value = 1;
+                }
+                {
+                  id = "unit";
+                  value = "decbytes";
+                }
+                {
+                  id = "mappings";
+                  value = notAvailableMapping ++ [
+                    {
+                      type = "value";
+                      options = {
+                        "-1" = {
+                          color = "gray";
+                          text = "N/A";
+                        };
+                      };
+                    }
+                  ];
+                }
+              ];
+            }
+            {
+              matcher = {
+                id = "byName";
+                options = "Errors";
+              };
+              properties = [
+                {
+                  id = "description";
+                  value = "Lifetime NVMe media and data-integrity errors. Zero means none reported. Nonzero counts are highlighted; this is not a count of internally retired NAND blocks.";
+                }
+                {
+                  id = "thresholds";
+                  value = warningThresholds;
+                }
+                {
+                  id = "custom.cellOptions";
+                  value.type = "color-text";
+                }
+              ];
             }
           ];
-        }
+        };
+        options = {
+          cellHeight = "sm";
+          showHeader = true;
+          footer.show = false;
+        };
+        targets = [
+          (mkTarget {
+            expression = diskHealthExpression;
+            legend = "__auto";
+            refId = "A";
+            instant = true;
+            format = "table";
+          })
+        ];
+        transformations = [
+          {
+            id = "labelsToFields";
+            options.mode = "columns";
+          }
+          {
+            id = "groupingToMatrix";
+            options = {
+              columnField = "reading";
+              rowField = "disk";
+              valueField = "Value";
+              emptyValue = "null";
+            };
+          }
+          {
+            id = "organize";
+            options = {
+              indexByName = {
+                "disk\\reading" = 0;
+                Health = 1;
+                Temp = 2;
+                Used = 3;
+                Spare = 4;
+                Errors = 5;
+                "Writes/d" = 6;
+              };
+              renameByName."disk\\reading" = "Host / Disk";
+            };
+          }
+        ];
+      }
+    ])
+    (mkGridTab "Deploy" [
+      (mkTable {
+        id = 26;
+        minColumnWidth = 90;
+        title = "Configuration Freshness";
+        description = "Deployed source compared with dotfiles main.";
+        expression = configurationFreshnessExpression;
+        x = 0;
+        y = 0;
+        w = 14;
+        fields = {
+          host = 0;
+          deployed_revision = 1;
+          main_revision = 2;
+          Value = 3;
+          version = 4;
+        };
+        renamedFields = {
+          host = "Host";
+          deployed_revision = "Deployed source";
+          main_revision = "Desired main";
+          Value = "Status";
+          version = "NixOS version";
+        };
+        overrides = freshnessStatusOverrides;
+      })
+      (mkTable {
+        id = 48;
+        minColumnWidth = 90;
+        title = "Home Freshness";
+        description = "Home Manager source compared with dotfiles main.";
+        expression = homeFreshnessExpression;
+        x = 14;
+        y = 0;
+        w = 10;
+        fields = {
+          host = 0;
+          user = 1;
+          home_revision = 2;
+          Value = 3;
+        };
+        renamedFields = {
+          host = "Host";
+          user = "User";
+          home_revision = "Home source";
+          Value = "Status";
+        };
+        overrides = freshnessStatusOverrides;
+      })
+      (mkTable {
+        id = 35;
+        minColumnWidth = 90;
+        title = "Upgrade State";
+        description = "Latest fleet-upgrade run per host. held: local generation or inventory hold. waiting: the rollout has not reached the host.";
+        expression = ''label_replace(fleet_upgrade_state == 1, "target", "$1", "revision", "(.{0,12}).*")'';
+        x = 0;
+        y = 7;
+        w = 12;
+        fields = {
+          host = 0;
+          state = 1;
+          reason = 2;
+          target = 3;
+        };
+        renamedFields = {
+          host = "Host";
+          state = "State";
+          reason = "Reason";
+          target = "Target";
+        };
+      })
+      (mkTable {
+        id = 36;
+        minColumnWidth = 90;
+        title = "Reboot Required";
+        description = "Boot components that change at the next reboot.";
+        expression = "fleet_nixos_reboot_required == 1";
+        x = 12;
+        y = 7;
+        w = 12;
+        fields = {
+          host = 0;
+          component = 1;
+        };
+        renamedFields = {
+          host = "Host";
+          component = "Changed component";
+        };
+      })
+      (mkTable {
+        id = 37;
+        minColumnWidth = 90;
+        title = "Rollout Waves";
+        description = "Revision approved for each wave and the state of the gate to the next deploy revision. A wave takes a revision after the previous wave ran it without failed units for the soak time.";
+        expression = ''
+          label_replace(
+            label_replace(fleet_deploy_wave_info, "approved", "$1", "revision", "(.{0,12}).*"),
+            "next", "$1", "candidate", "(.{0,12}).*"
+          )
+        '';
+        x = 0;
+        y = 14;
+        w = 24;
+        fields = {
+          wave = 0;
+          approved = 1;
+          next = 2;
+          state = 3;
+        };
+        renamedFields = {
+          wave = "Wave";
+          approved = "Approved";
+          next = "Next";
+          state = "Gate";
+        };
+      })
+      (mkTable {
+        id = 31;
+        minColumnWidth = 90;
+        title = "Missing Tags";
+        description = "ACL policy tags the inventory expects that headscale does not have. Promote with 'headscale nodes tag'.";
+        expression = missingTagsExpression;
+        x = 0;
+        y = 21;
+        w = 12;
+        fields = {
+          host = 0;
+          tag = 1;
+        };
+        renamedFields = {
+          host = "Host";
+          tag = "Missing tag";
+        };
+      })
+      (mkTable {
+        id = 32;
+        minColumnWidth = 90;
+        title = "Unexpected Tags";
+        description = "Tags headscale carries that the inventory does not list. Nodes left on tag:bootstrap appear here.";
+        expression = unexpectedTagsExpression;
+        x = 12;
+        y = 21;
+        w = 12;
+        fields = {
+          host = 0;
+          tag = 1;
+        };
+        renamedFields = {
+          host = "Host";
+          tag = "Unexpected tag";
+        };
+      })
+    ])
+    (mkGridTab "Slurm" [
+      (mkStat {
+        id = 39;
+        title = "Controller";
+        description = "Whether the slurmctld metrics endpoint answers. Click for the Slurm alerts.";
+        expression = ''max(up{job=~"fleet-slurm-.+"}) or on() vector(0)'';
+        x = 0;
+        y = 0;
+        thresholds = healthyThresholds;
+        mappings = upMappings;
+        links = slurmAlertLinks;
+        colorMode = "value";
+      })
+      (mkStat {
+        id = 40;
+        title = "Nodes Down";
+        description = "Nodes that slurmctld marks down. Run 'sinfo -R' for the reason. Click for the Slurm alerts.";
+        expression = "max(slurm_nodes_down)";
+        x = 4;
+        y = 0;
+        thresholds = warningThresholds;
+        mappings = clearMappings;
+        links = slurmAlertLinks;
+        colorMode = "value";
+      })
+      (mkStat {
+        id = 41;
+        title = "Not Responding";
+        description = "Nodes whose slurmd does not answer slurmctld. Click for the Slurm alerts.";
+        expression = "max(slurm_nodes_noresp)";
+        x = 8;
+        y = 0;
+        thresholds = warningThresholds;
+        mappings = clearMappings;
+        links = slurmAlertLinks;
+        colorMode = "value";
+      })
+      (mkStat {
+        id = 42;
+        title = "Drained";
+        description = "Nodes that accept no new jobs. Run 'sinfo -R' for the reason. Click for the Slurm alerts.";
+        expression = "max(slurm_nodes_drain)";
+        x = 12;
+        y = 0;
+        thresholds = alertWarningThresholds;
+        mappings = clearMappings;
+        links = slurmAlertLinks;
+        colorMode = "value";
+      })
+      (mkStat {
+        id = 43;
+        title = "Jobs Running";
+        expression = "max(slurm_jobs_running)";
+        x = 16;
+        y = 0;
+        colorMode = "none";
+        links = [
+          (mkPanelLink {
+            uid = fleetUid;
+            panel = 46;
+            title = "Show job history";
+          })
+        ];
+      })
+      (mkStat {
+        id = 44;
+        title = "Jobs Pending";
+        expression = "max(slurm_jobs_pending)";
+        x = 20;
+        y = 0;
+        colorMode = "none";
+        links = [
+          (mkPanelLink {
+            uid = fleetUid;
+            panel = 46;
+            title = "Show job history";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 45;
+        title = "Slurm Nodes";
+        description = "Node states over time. A node can be counted in more than one state, for example down and not responding.";
+        x = 0;
+        y = 4;
+        w = 12;
+        unit = "short";
+        min = 0;
+        overrides = [
+          (mkSeriesColor "Idle" "blue")
+          (mkSeriesColor "Busy" "green")
+          (mkSeriesColor "Down" "red")
+          (mkSeriesColor "Drained" "orange")
+          (mkSeriesColor "Not responding" "dark-red")
+        ];
+        targets = [
+          (mkTarget {
+            expression = "max(slurm_nodes_idle)";
+            legend = "Idle";
+            refId = "A";
+          })
+          (mkTarget {
+            expression = "max(slurm_nodes_alloc) + max(slurm_nodes_mixed)";
+            legend = "Busy";
+            refId = "B";
+          })
+          (mkTarget {
+            expression = "max(slurm_nodes_down)";
+            legend = "Down";
+            refId = "C";
+          })
+          (mkTarget {
+            expression = "max(slurm_nodes_drain)";
+            legend = "Drained";
+            refId = "D";
+          })
+          (mkTarget {
+            expression = "max(slurm_nodes_noresp)";
+            legend = "Not responding";
+            refId = "E";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 46;
+        title = "Slurm Jobs";
+        x = 12;
+        y = 4;
+        w = 12;
+        unit = "short";
+        min = 0;
+        overrides = [
+          (mkSeriesColor "Running" "green")
+          (mkSeriesColor "Pending" "blue")
+        ];
+        targets = [
+          (mkTarget {
+            expression = "max(slurm_jobs_running)";
+            legend = "Running";
+            refId = "A";
+          })
+          (mkTarget {
+            expression = "max(slurm_jobs_pending)";
+            legend = "Pending";
+            refId = "B";
+          })
+        ];
+      })
+    ])
+    (mkGridTab "Buildbarn" [
+      (mkStat {
+        id = 50;
+        title = "Scheduler";
+        description = "Whether the bb_scheduler metrics endpoint answers. Without it, builds run locally. Click for the Buildbarn alerts.";
+        expression = ''max(up{job="buildbarn-scheduler"}) or on() vector(0)'';
+        x = 0;
+        y = 0;
+        thresholds = healthyThresholds;
+        mappings = upMappings;
+        links = buildbarnAlertLinks;
+        colorMode = "value";
+      })
+      (mkStat {
+        id = 51;
+        title = "Workers Up";
+        description = "Worker hosts whose metrics endpoint answers. Click for the Buildbarn alerts.";
+        expression = ''sum(up{job="buildbarn-worker"}) or on() vector(0)'';
+        x = 4;
+        y = 0;
+        colorMode = "none";
+        links = buildbarnAlertLinks;
+      })
+      (mkStat {
+        id = 52;
+        title = "Actions Queued";
+        description = "Actions that wait for a free worker slot. A queue that stays above zero means the workers need more slots.";
+        expression = buildbarnQueued;
+        x = 8;
+        y = 0;
+        colorMode = "none";
+        links = [
+          (mkPanelLink {
+            uid = fleetUid;
+            panel = 56;
+            title = "Show queue history";
+          })
+        ];
+      })
+      (mkStat {
+        id = 53;
+        title = "Actions Running";
+        expression = buildbarnExecuting;
+        x = 12;
+        y = 0;
+        colorMode = "none";
+        links = [
+          (mkPanelLink {
+            uid = fleetUid;
+            panel = 56;
+            title = "Show queue history";
+          })
+        ];
+      })
+      (mkStat {
+        id = 54;
+        title = "Action Cache Hits";
+        description = "Action cache lookups of clients in the last hour that found a result. Affinity actions, such as incremental compiles, are never cached.";
+        expression = "${buildbarnActionCacheGets "OK"} / ${buildbarnActionCacheGets "OK|NotFound"}";
+        x = 16;
+        y = 0;
+        unit = "percentunit";
+        colorMode = "none";
+      })
+      (mkStat {
+        id = 55;
+        title = "CAS Retention";
+        description = "Age of the oldest data in the CAS of the storage host that keeps the least. Short retention means the CAS is too small.";
+        expression = ''min(time() - buildbarn_blobstore_old_current_new_location_blob_map_last_removed_old_block_insertion_time_seconds{job="buildbarn-storage",storage_type="cs"})'';
+        x = 20;
+        y = 0;
+        unit = "s";
+        colorMode = "none";
+      })
+      (mkTimeSeries {
+        id = 56;
+        title = "Buildbarn Actions";
+        x = 0;
+        y = 4;
+        w = 12;
+        unit = "short";
+        min = 0;
+        overrides = [
+          (mkSeriesColor "Queued" "orange")
+          (mkSeriesColor "Running" "green")
+        ];
+        targets = [
+          (mkTarget {
+            expression = buildbarnQueued;
+            legend = "Queued";
+            refId = "A";
+          })
+          (mkTarget {
+            expression = buildbarnExecuting;
+            legend = "Running";
+            refId = "B";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 57;
+        title = "Queue Wait";
+        description = "Time from submission to the start on a worker.";
+        x = 12;
+        y = 4;
+        w = 12;
+        unit = "s";
+        min = 0;
+        targets = [
+          (mkTarget {
+            expression = "histogram_quantile(0.5, sum by (le) (rate(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_bucket[5m])))";
+            legend = "p50";
+            refId = "A";
+          })
+          (mkTarget {
+            expression = "histogram_quantile(0.95, sum by (le) (rate(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_bucket[5m])))";
+            legend = "p95";
+            refId = "B";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 58;
+        title = "Action Time by Host";
+        description = "95th percentile of the time that actions run on each worker host, without input and output transfer.";
+        x = 0;
+        y = 12;
+        w = 12;
+        unit = "s";
+        min = 0;
+        overrides = hostColorOverrides;
+        targets = [
+          (mkTarget {
+            expression =
+              buildbarnByHost "0.95" "buildbarn_builder_build_executor_duration_seconds"
+                ''job="buildbarn-worker",stage="Running"'';
+            legend = "{{host}}";
+            refId = "A";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 59;
+        title = "Action Peak Memory by Host";
+        description = "95th percentile of the peak resident memory of actions on each worker host. Compare it with the free memory of the host to size the worker slots.";
+        x = 12;
+        y = 12;
+        w = 12;
+        unit = "bytes";
+        min = 0;
+        overrides = hostColorOverrides;
+        targets = [
+          (mkTarget {
+            expression =
+              buildbarnByHost "0.95" "buildbarn_builder_build_executor_posix_maximum_resident_set_size"
+                ''job="buildbarn-worker"'';
+            legend = "{{host}}";
+            refId = "A";
+          })
+        ];
+      })
+    ])
+    (mkGridTab "Farm" [
+      (mkStat {
+        id = 61;
+        title = "Scheduler";
+        description = "Whether a scheduler leads the farm. Without it, no Nix build of the CI starts.";
+        expression = ''max(nix_grpc_sched{job="nix-farm-daemon",kind="leader"}) or on() vector(0)'';
+        x = 0;
+        y = 0;
+        thresholds = healthyThresholds;
+        mappings = upMappings;
+        links = nixFarmLinks;
+        colorMode = "value";
+      })
+      (mkStat {
+        id = 62;
+        title = "Builders Up";
+        description = "Builders that the scheduler gives builds to.";
+        expression = ''max(nix_grpc_sched{job="nix-farm-daemon",kind="workers"}) or on() vector(0)'';
+        x = 4;
+        y = 0;
+        colorMode = "none";
+        links = nixFarmLinks;
+      })
+      (mkStat {
+        id = 63;
+        title = "Builds Queued";
+        description = "Builds that wait for a free slot on a builder. A queue that stays above zero means the builders need more slots.";
+        expression = nixFarmQueued;
+        x = 8;
+        y = 0;
+        colorMode = "none";
+        links = [
+          (mkPanelLink {
+            uid = fleetUid;
+            panel = 67;
+            title = "Show queue history";
+          })
+        ];
+      })
+      (mkStat {
+        id = 64;
+        title = "Builds Running";
+        expression = nixFarmRunning;
+        x = 12;
+        y = 0;
+        colorMode = "none";
+        links = [
+          (mkPanelLink {
+            uid = fleetUid;
+            panel = 67;
+            title = "Show queue history";
+          })
+        ];
+      })
+      (mkStat {
+        id = 65;
+        title = "Build Slots";
+        description = "Builds that all builders can run at the same time.";
+        expression = nixFarmSlots;
+        x = 16;
+        y = 0;
+        colorMode = "none";
+        links = nixFarmLinks;
+      })
+      (mkStat {
+        id = 66;
+        title = "Cache Size";
+        description = "Size of the store paths in the cache of the farm, before compression.";
+        expression = ''max(niks3_cache_logical_bytes{job="nix-farm-cache-index"})'';
+        x = 20;
+        y = 0;
+        unit = "bytes";
+        colorMode = "none";
+        links = nixFarmLinks;
+      })
+      (mkTimeSeries {
+        id = 67;
+        title = "Nix Farm Builds";
+        x = 0;
+        y = 4;
+        w = 12;
+        unit = "short";
+        min = 0;
+        links = nixFarmLinks;
+        overrides = [
+          (mkSeriesColor "Queued" "orange")
+          (mkSeriesColor "Running" "green")
+        ];
+        targets = [
+          (mkTarget {
+            expression = nixFarmQueued;
+            legend = "Queued";
+            refId = "A";
+          })
+          (mkTarget {
+            expression = nixFarmRunning;
+            legend = "Running";
+            refId = "B";
+          })
+          (mkTarget {
+            expression = nixFarmSlots;
+            legend = "Slots";
+            refId = "C";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 68;
+        title = "Builder Time by Step";
+        description = "Seconds in each second that all builders spend to get the inputs (substitute), to build, and to publish the outputs. When substitute or publish is above build, the cache holds the farm back.";
+        x = 12;
+        y = 4;
+        w = 12;
+        unit = "s";
+        min = 0;
+        links = nixFarmLinks;
+        targets = [
+          (mkTarget {
+            expression = ''sum by (phase) (rate(nix_grpc_phase_seconds_sum{job="nix-farm-daemon",method="BuildDerivation"}[5m]))'';
+            legend = "{{phase}}";
+            refId = "A";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 69;
+        title = "Builds Running by Host";
+        x = 0;
+        y = 12;
+        w = 12;
+        unit = "short";
+        min = 0;
+        links = nixFarmLinks;
+        overrides = hostColorOverrides;
+        targets = [
+          (mkTarget {
+            expression = "sum by (host) (${withHost ''nix_grpc_inflight{job="nix-farm-daemon",kind="build_slot"}''})";
+            legend = "{{host}}";
+            refId = "A";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 70;
+        title = "Cache Request Time";
+        description = "Mean time of one request to the storage of the cache. Writes of seconds mean that the storage hosts hold the farm back.";
+        x = 12;
+        y = 12;
+        w = 12;
+        unit = "s";
+        min = 0;
+        links = nixFarmLinks;
+        targets = [
+          (mkTarget {
+            expression = nixFarmCacheRequestTime "PutObject";
+            legend = "Write of a small object";
+            refId = "A";
+          })
+          (mkTarget {
+            expression = nixFarmCacheRequestTime "UploadPart";
+            legend = "Write of a part of a large object";
+            refId = "B";
+          })
+          (mkTarget {
+            expression = nixFarmCacheRequestTime "GetObject";
+            legend = "Read";
+            refId = "C";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 71;
+        title = "Build Memory Peak";
+        description = "Most memory that the unit of one build held, over the builds of the last hour. A build slot is sized for the largest builds; a median far below it means that many more small builds fit on a builder.";
+        x = 0;
+        y = 20;
+        w = 12;
+        unit = "bytes";
+        min = 0;
+        links = nixFarmLinks;
+        targets = [
+          (mkTarget {
+            expression = nixFarmMemoryPeak "0.5";
+            legend = "p50";
+            refId = "A";
+          })
+          (mkTarget {
+            expression = nixFarmMemoryPeak "0.95";
+            legend = "p95";
+            refId = "B";
+          })
+          (mkTarget {
+            expression = nixFarmMemoryPeak "1";
+            legend = "max";
+            refId = "C";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 72;
+        title = "Build Memory Held by Host";
+        description = "Memory that the rooms give the running builds of each builder together. A room is a Slurm job: the scheduler asks for it with the memory that builds of the name needed before.";
+        x = 12;
+        y = 20;
+        w = 12;
+        unit = "bytes";
+        min = 0;
+        links = nixFarmLinks;
+        overrides = hostColorOverrides;
+        targets = [
+          (mkTarget {
+            expression = "sum by (host) (${withHost ''nix_grpc_build_memory_held_bytes{job="nix-farm-daemon"}''})";
+            legend = "{{host}}";
+            refId = "A";
+          })
+        ];
+      })
+      (mkTimeSeries {
+        id = 73;
+        title = "Builds Without Memory";
+        description = "Rooms that the scheduler waits for, and builds of the last hour that took more than they had and started again with twice as much. Many of the first: Slurm has too little free memory for the builds. Many of the second: the scheduler does not know the builds yet.";
+        x = 0;
+        y = 28;
+        w = 24;
+        unit = "short";
+        min = 0;
+        links = nixFarmLinks;
+        targets = [
+          (mkTarget {
+            expression = ''max(nix_grpc_sched{job="nix-farm-daemon",kind="rooms_asked"})'';
+            legend = "Rooms that wait for Slurm";
+            refId = "A";
+          })
+          (mkTarget {
+            expression = ''sum(increase(nix_grpc_events_total{job="nix-farm-daemon",kind="build_memory_again"}[1h]))'';
+            legend = "Started again in 1 h";
+            refId = "B";
+          })
+        ];
+      })
+    ])
+  ];
 
-        (mkRow {
-          id = 21;
-          title = "System State";
-          y = 48;
-        })
-        (mkBarGauge {
-          id = 29;
-          title = "Availability";
-          description = "Share of the time range in which the node exporter answered. Always-on hosts only.";
-          expression = withHost ''avg_over_time(up{job="fleet-node",always_on="true"}[$__range]) * 100'';
-          legend = "{{host}}";
-          x = 0;
-          y = 49;
-          w = 8;
-          unit = "percent";
-          decimals = 2;
-          min = 0;
-          max = 100;
-          thresholds = availabilityThresholds;
-          displayMode = "basic";
-        })
-        (mkBarGauge {
-          id = 22;
-          title = "Uptime";
-          description = "Time since last boot.";
-          expression = withHost ''time() - node_boot_time_seconds{job="fleet-node"}'';
-          legend = "{{host}}";
-          x = 8;
-          y = 49;
-          w = 8;
-          unit = "s";
-          min = 0;
-          thresholds = uptimeThresholds;
-          displayMode = "basic";
-        })
-        (mkBarGauge {
-          id = 24;
-          title = "Failed Systemd Units";
-          description = "Failed system and owner user units per host. Click a host's bar for its failed units and failure messages.";
-          expression = withHost "sum by(instance) (${failedUnitStates})";
-          legend = "{{host}}";
-          x = 16;
-          y = 49;
-          w = 8;
-          min = 0;
-          thresholds = warningThresholds;
-          mappings = clearMappings;
-          displayMode = "basic";
-          links = [ (mkFailureLink "\${__field.labels.host:percentencode}") ];
-        })
-        (mkTimeSeries {
-          id = 23;
-          title = "System Load";
-          x = 0;
-          y = 57;
-          w = 24;
-          unit = "short";
-          min = 0;
-          targets = [
-            (mkTarget {
-              expression = withHost ''node_load1{job="fleet-node"}'';
-              legend = "{{host}} load 1m";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = withHost ''node_load5{job="fleet-node"}'';
-              legend = "{{host}} load 5m";
-              refId = "B";
-            })
+  dashboard = pkgs.writeText "fleet-overview.json" (
+    builtins.toJSON {
+      apiVersion = "dashboard.grafana.app/v2";
+      kind = "Dashboard";
+      metadata.name = fleetUid;
+      spec = {
+        annotations = [ ];
+        cursorSync = "Tooltip";
+        description = "Host states, warnings, load, storage, disk health, and deployment state for the managed fleet.";
+        editable = false;
+        elements = lib.listToAttrs (
+          map (panel: lib.nameValuePair (mkElementReference panel).name (mkElement panel)) (
+            lib.concatMap (tab: tab.panels) fleetTabs
+          )
+        );
+        layout = {
+          kind = "TabsLayout";
+          spec.tabs = map (tab: {
+            kind = "TabsLayoutTab";
+            spec = {
+              inherit (tab) title layout;
+            };
+          }) fleetTabs;
+        };
+        links = fleetDashboardLinks;
+        liveNow = false;
+        preload = false;
+        tags = [
+          "fleet"
+          "health"
+          "storage"
+        ];
+        timeSettings = {
+          timezone = "browser";
+          from = "now-6h";
+          to = "now";
+          autoRefresh = "30s";
+          autoRefreshIntervals = [
+            "5s"
+            "10s"
+            "30s"
+            "1m"
+            "5m"
+            "15m"
+            "30m"
+            "1h"
+            "2h"
+            "1d"
           ];
-        })
-        (mkTable {
-          id = fleetFailedUnitsPanel;
-          title = "Failed Units";
-          description = "Current failed system and owner user units. Click a unit for its journal, including application errors and exit results. Failure state can remain after the original event leaves this dashboard's time range.";
-          expression = failedUnitsExpression;
-          x = 0;
-          y = 65;
-          w = 24;
-          fields = {
-            host = 0;
-            manager = 1;
-            name = 2;
-          };
-          renamedFields = {
-            host = "Host";
-            manager = "Manager";
-            name = "Unit";
-          };
-          overrides = [
-            (mkFieldLinks "Unit" [
-              (mkDashboardLink {
-                uid = serviceFailuresUid;
-                title = "Show this unit's failure messages and journal";
-                host = "\${__data.fields[\"Host\"]:percentencode}";
-                manager = "\${__data.fields[\"Manager\"]:percentencode}";
-                unit = "\${__data.fields[\"Unit\"]:percentencode}";
-                timeRange = "from=now-30d&to=now";
-              })
-            ])
-          ];
-        })
-
-        (mkRow {
-          id = 25;
-          title = "Configuration Source";
-          y = 72;
-        })
-        (mkTable {
-          id = 26;
-          title = "Configuration Freshness";
-          description = "Deployed source compared with dotfiles main.";
-          expression = configurationFreshnessExpression;
-          x = 0;
-          y = 73;
-          w = 14;
-          fields = {
-            host = 0;
-            deployed_revision = 1;
-            main_revision = 2;
-            Value = 3;
-            version = 4;
-          };
-          renamedFields = {
-            host = "Host";
-            deployed_revision = "Deployed source";
-            main_revision = "Desired main";
-            Value = "Status";
-            version = "NixOS version";
-          };
-          overrides = freshnessStatusOverrides;
-        })
-        (mkTable {
-          id = 48;
-          title = "Home Freshness";
-          description = "Home Manager source compared with dotfiles main.";
-          expression = homeFreshnessExpression;
-          x = 14;
-          y = 73;
-          w = 10;
-          fields = {
-            host = 0;
-            user = 1;
-            home_revision = 2;
-            Value = 3;
-          };
-          renamedFields = {
-            host = "Host";
-            user = "User";
-            home_revision = "Home source";
-            Value = "Status";
-          };
-          overrides = freshnessStatusOverrides;
-        })
-        (mkRow {
-          id = 34;
-          title = "Deployment";
-          y = 80;
-        })
-        (mkTable {
-          id = 35;
-          title = "Upgrade State";
-          description = "Latest fleet-upgrade run per host. held: local generation or inventory hold. waiting: the rollout has not reached the host.";
-          expression = ''label_replace(fleet_upgrade_state == 1, "target", "$1", "revision", "(.{0,12}).*")'';
-          x = 0;
-          y = 81;
-          w = 12;
-          fields = {
-            host = 0;
-            state = 1;
-            reason = 2;
-            target = 3;
-          };
-          renamedFields = {
-            host = "Host";
-            state = "State";
-            reason = "Reason";
-            target = "Target";
-          };
-        })
-        (mkTable {
-          id = 36;
-          title = "Reboot Required";
-          description = "Boot components that change at the next reboot.";
-          expression = "fleet_nixos_reboot_required == 1";
-          x = 12;
-          y = 81;
-          w = 12;
-          fields = {
-            host = 0;
-            component = 1;
-          };
-          renamedFields = {
-            host = "Host";
-            component = "Changed component";
-          };
-        })
-        (mkTable {
-          id = 37;
-          title = "Rollout Waves";
-          description = "Revision approved for each wave and the state of the gate to the next deploy revision. A wave takes a revision after the previous wave ran it without failed units for the soak time.";
-          expression = ''
-            label_replace(
-              label_replace(fleet_deploy_wave_info, "approved", "$1", "revision", "(.{0,12}).*"),
-              "next", "$1", "candidate", "(.{0,12}).*"
-            )
-          '';
-          x = 0;
-          y = 88;
-          w = 24;
-          fields = {
-            wave = 0;
-            approved = 1;
-            next = 2;
-            state = 3;
-          };
-          renamedFields = {
-            wave = "Wave";
-            approved = "Approved";
-            next = "Next";
-            state = "Gate";
-          };
-        })
-        (mkRow {
-          id = 30;
-          title = "Tailnet Drift";
-          y = 95;
-        })
-        (mkTable {
-          id = 31;
-          title = "Missing Tags";
-          description = "ACL policy tags the inventory expects that headscale does not have. Promote with 'headscale nodes tag'.";
-          expression = ''
-            (fleet_expected_tag_info unless on(host, tag) fleet_tailnet_node_tag_info)
-            and on() (count(fleet_tailnet_node_tag_info) > 0)
-          '';
-          x = 0;
-          y = 96;
-          w = 12;
-          fields = {
-            host = 0;
-            tag = 1;
-          };
-          renamedFields = {
-            host = "Host";
-            tag = "Missing tag";
-          };
-        })
-        (mkTable {
-          id = 32;
-          title = "Unexpected Tags";
-          description = "Tags headscale carries that the inventory does not list. Nodes left on tag:bootstrap appear here.";
-          expression = "fleet_tailnet_node_tag_info unless on(host, tag) fleet_expected_tag_info";
-          x = 12;
-          y = 96;
-          w = 12;
-          fields = {
-            host = 0;
-            tag = 1;
-          };
-          renamedFields = {
-            host = "Host";
-            tag = "Unexpected tag";
-          };
-        })
-        (mkRow {
-          id = 38;
-          title = "Slurm";
-          y = 103;
-        })
-        (mkStat {
-          id = 39;
-          title = "Controller";
-          description = "Whether the slurmctld metrics endpoint answers. Click for the Slurm alerts.";
-          expression = ''max(up{job=~"fleet-slurm-.+"}) or on() vector(0)'';
-          x = 0;
-          y = 104;
-          thresholds = healthyThresholds;
-          mappings = upMappings;
-          links = slurmAlertLinks;
-        })
-        (mkStat {
-          id = 40;
-          title = "Nodes Down";
-          description = "Nodes that slurmctld marks down. Run 'sinfo -R' for the reason. Click for the Slurm alerts.";
-          expression = "max(slurm_nodes_down)";
-          x = 4;
-          y = 104;
-          thresholds = warningThresholds;
-          mappings = clearMappings;
-          links = slurmAlertLinks;
-        })
-        (mkStat {
-          id = 41;
-          title = "Not Responding";
-          description = "Nodes whose slurmd does not answer slurmctld. Click for the Slurm alerts.";
-          expression = "max(slurm_nodes_noresp)";
-          x = 8;
-          y = 104;
-          thresholds = warningThresholds;
-          mappings = clearMappings;
-          links = slurmAlertLinks;
-        })
-        (mkStat {
-          id = 42;
-          title = "Drained";
-          description = "Nodes that accept no new jobs. Run 'sinfo -R' for the reason. Click for the Slurm alerts.";
-          expression = "max(slurm_nodes_drain)";
-          x = 12;
-          y = 104;
-          thresholds = alertWarningThresholds;
-          mappings = clearMappings;
-          links = slurmAlertLinks;
-        })
-        (mkStat {
-          id = 43;
-          title = "Jobs Running";
-          expression = "max(slurm_jobs_running)";
-          x = 16;
-          y = 104;
-          colorMode = "none";
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = 46;
-              title = "Show job history";
-            })
-          ];
-        })
-        (mkStat {
-          id = 44;
-          title = "Jobs Pending";
-          expression = "max(slurm_jobs_pending)";
-          x = 20;
-          y = 104;
-          colorMode = "none";
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = 46;
-              title = "Show job history";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 45;
-          title = "Slurm Nodes";
-          description = "Node states over time. A node can be counted in more than one state, for example down and not responding.";
-          x = 0;
-          y = 108;
-          w = 12;
-          unit = "short";
-          min = 0;
-          overrides = [
-            (mkSeriesColor "Idle" "blue")
-            (mkSeriesColor "Busy" "green")
-            (mkSeriesColor "Down" "red")
-            (mkSeriesColor "Drained" "orange")
-            (mkSeriesColor "Not responding" "dark-red")
-          ];
-          targets = [
-            (mkTarget {
-              expression = "max(slurm_nodes_idle)";
-              legend = "Idle";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = "max(slurm_nodes_alloc) + max(slurm_nodes_mixed)";
-              legend = "Busy";
-              refId = "B";
-            })
-            (mkTarget {
-              expression = "max(slurm_nodes_down)";
-              legend = "Down";
-              refId = "C";
-            })
-            (mkTarget {
-              expression = "max(slurm_nodes_drain)";
-              legend = "Drained";
-              refId = "D";
-            })
-            (mkTarget {
-              expression = "max(slurm_nodes_noresp)";
-              legend = "Not responding";
-              refId = "E";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 46;
-          title = "Slurm Jobs";
-          x = 12;
-          y = 108;
-          w = 12;
-          unit = "short";
-          min = 0;
-          overrides = [
-            (mkSeriesColor "Running" "green")
-            (mkSeriesColor "Pending" "blue")
-          ];
-          targets = [
-            (mkTarget {
-              expression = "max(slurm_jobs_running)";
-              legend = "Running";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = "max(slurm_jobs_pending)";
-              legend = "Pending";
-              refId = "B";
-            })
-          ];
-        })
-        (mkRow {
-          id = 49;
-          title = "Buildbarn";
-          y = 116;
-        })
-        (mkStat {
-          id = 50;
-          title = "Scheduler";
-          description = "Whether the bb_scheduler metrics endpoint answers. Without it, builds run locally. Click for the Buildbarn alerts.";
-          expression = ''max(up{job="buildbarn-scheduler"}) or on() vector(0)'';
-          x = 0;
-          y = 117;
-          thresholds = healthyThresholds;
-          mappings = upMappings;
-          links = buildbarnAlertLinks;
-        })
-        (mkStat {
-          id = 51;
-          title = "Workers Up";
-          description = "Worker hosts whose metrics endpoint answers. Click for the Buildbarn alerts.";
-          expression = ''sum(up{job="buildbarn-worker"}) or on() vector(0)'';
-          x = 4;
-          y = 117;
-          colorMode = "none";
-          links = buildbarnAlertLinks;
-        })
-        (mkStat {
-          id = 52;
-          title = "Actions Queued";
-          description = "Actions that wait for a free worker slot. A queue that stays above zero means the workers need more slots.";
-          expression = buildbarnQueued;
-          x = 8;
-          y = 117;
-          colorMode = "none";
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = 56;
-              title = "Show queue history";
-            })
-          ];
-        })
-        (mkStat {
-          id = 53;
-          title = "Actions Running";
-          expression = buildbarnExecuting;
-          x = 12;
-          y = 117;
-          colorMode = "none";
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = 56;
-              title = "Show queue history";
-            })
-          ];
-        })
-        (mkStat {
-          id = 54;
-          title = "Action Cache Hits";
-          description = "Action cache lookups of clients in the last hour that found a result. Affinity actions, such as incremental compiles, are never cached.";
-          expression = "${buildbarnActionCacheGets "OK"} / ${buildbarnActionCacheGets "OK|NotFound"}";
-          x = 16;
-          y = 117;
-          unit = "percentunit";
-          colorMode = "none";
-        })
-        (mkStat {
-          id = 55;
-          title = "CAS Retention";
-          description = "Age of the oldest data in the CAS of the storage host that keeps the least. Short retention means the CAS is too small.";
-          expression = ''min(time() - buildbarn_blobstore_old_current_new_location_blob_map_last_removed_old_block_insertion_time_seconds{job="buildbarn-storage",storage_type="cs"})'';
-          x = 20;
-          y = 117;
-          unit = "s";
-          colorMode = "none";
-        })
-        (mkTimeSeries {
-          id = 56;
-          title = "Buildbarn Actions";
-          x = 0;
-          y = 121;
-          w = 12;
-          unit = "short";
-          min = 0;
-          overrides = [
-            (mkSeriesColor "Queued" "orange")
-            (mkSeriesColor "Running" "green")
-          ];
-          targets = [
-            (mkTarget {
-              expression = buildbarnQueued;
-              legend = "Queued";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = buildbarnExecuting;
-              legend = "Running";
-              refId = "B";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 57;
-          title = "Queue Wait";
-          description = "Time from submission to the start on a worker.";
-          x = 12;
-          y = 121;
-          w = 12;
-          unit = "s";
-          min = 0;
-          targets = [
-            (mkTarget {
-              expression = "histogram_quantile(0.5, sum by (le) (rate(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_bucket[5m])))";
-              legend = "p50";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = "histogram_quantile(0.95, sum by (le) (rate(buildbarn_builder_in_memory_build_queue_tasks_queued_duration_seconds_bucket[5m])))";
-              legend = "p95";
-              refId = "B";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 58;
-          title = "Action Time by Host";
-          description = "95th percentile of the time that actions run on each worker host, without input and output transfer.";
-          x = 0;
-          y = 129;
-          w = 12;
-          unit = "s";
-          min = 0;
-          targets = [
-            (mkTarget {
-              expression =
-                buildbarnByHost "0.95" "buildbarn_builder_build_executor_duration_seconds"
-                  ''job="buildbarn-worker",stage="Running"'';
-              legend = "{{host}}";
-              refId = "A";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 59;
-          title = "Action Peak Memory by Host";
-          description = "95th percentile of the peak resident memory of actions on each worker host. Compare it with the free memory of the host to size the worker slots.";
-          x = 12;
-          y = 129;
-          w = 12;
-          unit = "bytes";
-          min = 0;
-          targets = [
-            (mkTarget {
-              expression =
-                buildbarnByHost "0.95" "buildbarn_builder_build_executor_posix_maximum_resident_set_size"
-                  ''job="buildbarn-worker"'';
-              legend = "{{host}}";
-              refId = "A";
-            })
-          ];
-        })
-        (mkRow {
-          id = 60;
-          title = "Nix Farm";
-          y = 137;
-        })
-        (mkStat {
-          id = 61;
-          title = "Scheduler";
-          description = "Whether a scheduler leads the farm. Without it, no Nix build of the CI starts.";
-          expression = ''max(nix_grpc_sched{job="nix-farm-daemon",kind="leader"}) or on() vector(0)'';
-          x = 0;
-          y = 138;
-          thresholds = healthyThresholds;
-          mappings = upMappings;
-          links = nixFarmLinks;
-        })
-        (mkStat {
-          id = 62;
-          title = "Builders Up";
-          description = "Builders that the scheduler gives builds to.";
-          expression = ''max(nix_grpc_sched{job="nix-farm-daemon",kind="workers"}) or on() vector(0)'';
-          x = 4;
-          y = 138;
-          colorMode = "none";
-          links = nixFarmLinks;
-        })
-        (mkStat {
-          id = 63;
-          title = "Builds Queued";
-          description = "Builds that wait for a free slot on a builder. A queue that stays above zero means the builders need more slots.";
-          expression = nixFarmQueued;
-          x = 8;
-          y = 138;
-          colorMode = "none";
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = 67;
-              title = "Show queue history";
-            })
-          ];
-        })
-        (mkStat {
-          id = 64;
-          title = "Builds Running";
-          expression = nixFarmRunning;
-          x = 12;
-          y = 138;
-          colorMode = "none";
-          links = [
-            (mkPanelLink {
-              uid = fleetUid;
-              panel = 67;
-              title = "Show queue history";
-            })
-          ];
-        })
-        (mkStat {
-          id = 65;
-          title = "Build Slots";
-          description = "Builds that all builders can run at the same time.";
-          expression = nixFarmSlots;
-          x = 16;
-          y = 138;
-          colorMode = "none";
-          links = nixFarmLinks;
-        })
-        (mkStat {
-          id = 66;
-          title = "Cache Size";
-          description = "Size of the store paths in the cache of the farm, before compression.";
-          expression = ''max(niks3_cache_logical_bytes{job="nix-farm-cache-index"})'';
-          x = 20;
-          y = 138;
-          unit = "bytes";
-          colorMode = "none";
-          links = nixFarmLinks;
-        })
-        (mkTimeSeries {
-          id = 67;
-          title = "Nix Farm Builds";
-          x = 0;
-          y = 142;
-          w = 12;
-          unit = "short";
-          min = 0;
-          links = nixFarmLinks;
-          overrides = [
-            (mkSeriesColor "Queued" "orange")
-            (mkSeriesColor "Running" "green")
-          ];
-          targets = [
-            (mkTarget {
-              expression = nixFarmQueued;
-              legend = "Queued";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = nixFarmRunning;
-              legend = "Running";
-              refId = "B";
-            })
-            (mkTarget {
-              expression = nixFarmSlots;
-              legend = "Slots";
-              refId = "C";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 68;
-          title = "Builder Time by Step";
-          description = "Seconds in each second that all builders spend to get the inputs (substitute), to build, and to publish the outputs. When substitute or publish is above build, the cache holds the farm back.";
-          x = 12;
-          y = 142;
-          w = 12;
-          unit = "s";
-          min = 0;
-          links = nixFarmLinks;
-          targets = [
-            (mkTarget {
-              expression = ''sum by (phase) (rate(nix_grpc_phase_seconds_sum{job="nix-farm-daemon",method="BuildDerivation"}[5m]))'';
-              legend = "{{phase}}";
-              refId = "A";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 69;
-          title = "Builds Running by Host";
-          x = 0;
-          y = 150;
-          w = 12;
-          unit = "short";
-          min = 0;
-          links = nixFarmLinks;
-          targets = [
-            (mkTarget {
-              expression = "sum by (host) (${withHost ''nix_grpc_inflight{job="nix-farm-daemon",kind="build_slot"}''})";
-              legend = "{{host}}";
-              refId = "A";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 70;
-          title = "Cache Request Time";
-          description = "Mean time of one request to the storage of the cache. Writes of seconds mean that the storage hosts hold the farm back.";
-          x = 12;
-          y = 150;
-          w = 12;
-          unit = "s";
-          min = 0;
-          links = nixFarmLinks;
-          targets = [
-            (mkTarget {
-              expression = nixFarmCacheRequestTime "PutObject";
-              legend = "Write of a small object";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = nixFarmCacheRequestTime "UploadPart";
-              legend = "Write of a part of a large object";
-              refId = "B";
-            })
-            (mkTarget {
-              expression = nixFarmCacheRequestTime "GetObject";
-              legend = "Read";
-              refId = "C";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 71;
-          title = "Build Memory Peak";
-          description = "Most memory that the unit of one build held, over the builds of the last hour. A build slot is sized for the largest builds; a median far below it means that many more small builds fit on a builder.";
-          x = 0;
-          y = 158;
-          w = 12;
-          unit = "bytes";
-          min = 0;
-          links = nixFarmLinks;
-          targets = [
-            (mkTarget {
-              expression = nixFarmMemoryPeak "0.5";
-              legend = "p50";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = nixFarmMemoryPeak "0.95";
-              legend = "p95";
-              refId = "B";
-            })
-            (mkTarget {
-              expression = nixFarmMemoryPeak "1";
-              legend = "max";
-              refId = "C";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 72;
-          title = "Build Memory Held by Host";
-          description = "Memory that the rooms give the running builds of each builder together. A room is a Slurm job: the scheduler asks for it with the memory that builds of the name needed before.";
-          x = 12;
-          y = 158;
-          w = 12;
-          unit = "bytes";
-          min = 0;
-          links = nixFarmLinks;
-          targets = [
-            (mkTarget {
-              expression = "sum by (host) (${withHost ''nix_grpc_build_memory_held_bytes{job="nix-farm-daemon"}''})";
-              legend = "{{host}}";
-              refId = "A";
-            })
-          ];
-        })
-        (mkTimeSeries {
-          id = 73;
-          title = "Builds Without Memory";
-          description = "Rooms that the scheduler waits for, and builds of the last hour that took more than they had and started again with twice as much. Many of the first: Slurm has too little free memory for the builds. Many of the second: the scheduler does not know the builds yet.";
-          x = 0;
-          y = 166;
-          w = 24;
-          unit = "short";
-          min = 0;
-          links = nixFarmLinks;
-          targets = [
-            (mkTarget {
-              expression = ''max(nix_grpc_sched{job="nix-farm-daemon",kind="rooms_asked"})'';
-              legend = "Rooms that wait for Slurm";
-              refId = "A";
-            })
-            (mkTarget {
-              expression = ''sum(increase(nix_grpc_events_total{job="nix-farm-daemon",kind="build_memory_again"}[1h]))'';
-              legend = "Started again in 1 h";
-              refId = "B";
-            })
-          ];
-        })
-      ];
-      refresh = "30s";
-      schemaVersion = 42;
-      tags = [
-        "fleet"
-        "health"
-        "storage"
-      ];
-      templating.list = [
-        {
-          current = { };
-          hide = 2;
-          includeAll = false;
-          label = "Datasource";
-          multi = false;
-          name = "datasource";
-          options = [ ];
-          query = "prometheus";
-          refresh = 1;
-          regex = "VictoriaMetrics";
-          skipUrlSync = false;
-          type = "datasource";
-        }
-      ];
-      time = {
-        from = "now-6h";
-        to = "now";
+          hideTimepicker = false;
+          fiscalYearStartMonth = 0;
+        };
+        title = "Fleet Overview";
+        variables = [
+          {
+            kind = "DatasourceVariable";
+            spec = {
+              name = "datasource";
+              pluginId = datasource.type;
+              refresh = "onDashboardLoad";
+              regex = "VictoriaMetrics";
+              current = {
+                text = "";
+                value = "";
+              };
+              options = [ ];
+              multi = false;
+              includeAll = false;
+              hide = "hideVariable";
+              skipUrlSync = false;
+              allowCustomValue = true;
+            };
+          }
+        ];
       };
-      timepicker = { };
-      timezone = "browser";
-      title = "Fleet Overview";
-      uid = fleetUid;
-      version = 12;
-      weekStart = "";
     }
   );
   alertsDashboard = pkgs.writeText "alerts-overview.json" (
@@ -4159,6 +4472,7 @@ in
         feedback_links_enabled = false;
       };
       dashboards.default_home_dashboard_path = toString dashboard;
+      feature_toggles."grafana.dashboardsAutoHeightPanels" = true;
       help.enabled = false;
       news.news_feed_enabled = false;
       plugins.plugin_admin_enabled = false;

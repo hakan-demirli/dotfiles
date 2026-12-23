@@ -45,20 +45,66 @@ pkgs.runCommand "grafana-navigation"
     import sys
     import urllib.parse
 
-    dashboards = {
-        document["uid"]: document
-        for path in pathlib.Path(sys.argv[1]).glob("*.json")
-        for document in [json.loads(path.read_text())]
-    }
-
-    def links(panel):
-        yield from panel.get("links", [])
-        fields = panel.get("fieldConfig", {})
+    def field_links(fields):
         yield from fields.get("defaults", {}).get("links", [])
         for override in fields.get("overrides", []):
             for prop in override["properties"]:
                 if prop["id"] == "links":
                     yield from prop["value"]
+
+    def references(layout):
+        if isinstance(layout, dict):
+            if layout.get("kind") == "ElementReference":
+                yield layout["name"]
+            for value in layout.values():
+                yield from references(value)
+        elif isinstance(layout, list):
+            for value in layout:
+                yield from references(value)
+
+    def parse(document):
+        if "apiVersion" not in document:
+            return {
+                "uid": document["uid"],
+                "title": document["title"],
+                "variables": {v["name"] for v in document["templating"]["list"]},
+                "panels": [
+                    {
+                        "id": panel["id"],
+                        "title": panel["title"],
+                        "links": [*panel.get("links", []), *field_links(panel.get("fieldConfig", {}))],
+                    }
+                    for panel in document["panels"]
+                    if panel["type"] != "row"
+                ],
+                "document": document,
+            }
+        assert document["apiVersion"] == "dashboard.grafana.app/v2", document["apiVersion"]
+        spec = document["spec"]
+        elements = spec["elements"]
+        placed = sorted(references(spec["layout"]))
+        assert placed == sorted(elements), f"Panels of {spec['title']} that are not in the layout one time"
+        assert all(name == f"panel-{element['spec']['id']}" for name, element in elements.items())
+        return {
+            "uid": document["metadata"]["name"],
+            "title": spec["title"],
+            "variables": {v["spec"]["name"] for v in spec["variables"]},
+            "panels": [
+                {
+                    "id": element["spec"]["id"],
+                    "title": element["spec"]["title"],
+                    "links": [*element["spec"]["links"], *field_links(element["spec"]["vizConfig"]["spec"]["fieldConfig"])],
+                }
+                for element in elements.values()
+            ],
+            "document": document,
+        }
+
+    dashboards = {
+        dashboard["uid"]: dashboard
+        for path in pathlib.Path(sys.argv[1]).glob("*.json")
+        for dashboard in [parse(json.loads(path.read_text()))]
+    }
 
     substitutions = {
         "datasource:percentencode": "metrics-test",
@@ -76,10 +122,9 @@ pkgs.runCommand "grafana-navigation"
         ids = [panel["id"] for panel in panels]
         assert len(ids) == len(set(ids)), dashboard["title"]
         for panel in panels:
-            panel_links = list(links(panel))
-            if dashboard["uid"] == "fleet-revisions" and panel["type"] != "row":
-                assert panel_links, f"Dead-end panel: {panel['title']}"
-            for link in panel_links:
+            if dashboard["uid"] == "fleet-revisions":
+                assert panel["links"], f"Dead-end panel: {panel['id']} {panel['title']}"
+            for link in panel["links"]:
                 url = re.sub(r"\$\{([^}]+)\}", lambda m: substitutions.get(m[1], m[0]), link["url"])
                 parsed = urllib.parse.urlsplit(url)
                 query = urllib.parse.parse_qs(parsed.query)
@@ -89,7 +134,7 @@ pkgs.runCommand "grafana-navigation"
                     if "viewPanel" in query:
                         assert int(query["viewPanel"][0]) in {p["id"] for p in dashboards[uid]["panels"]}, link
                     else:
-                        names = {v["name"] for v in dashboards[uid]["templating"]["list"]}
+                        names = dashboards[uid]["variables"]
                         assert all(key[4:] in names for key in query if key.startswith("var-")), link
                 if parsed.path == "/explore":
                     panes = json.loads(query["panes"][0])
@@ -97,10 +142,9 @@ pkgs.runCommand "grafana-navigation"
                     assert panes["A"]["queries"], link
 
     overview = {p["id"]: p for p in dashboards["fleet-revisions"]["panels"]}
-    for id in (7, 24):
-        assert any("/d/service-failures?" in link["url"] for link in links(overview[id])), id
-    assert any('var-unit=''${__data.fields["Unit"]:percentencode}' in link["url"] for link in links(overview[33]))
-    failures = dashboards["service-failures"]
+    assert any("/d/service-failures?" in link["url"] for link in overview[75]["links"])
+    assert any('var-unit=''${__data.fields["Unit"]:percentencode}' in link["url"] for link in overview[33]["links"])
+    failures = dashboards["service-failures"]["document"]
     assert failures["time"]["from"] == "now-30d"
     assert {"host", "manager", "unit"}.issubset({v["name"] for v in failures["templating"]["list"]})
     log_panels = [p for p in failures["panels"] if p["type"] == "logs"]
