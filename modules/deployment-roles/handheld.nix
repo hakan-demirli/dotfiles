@@ -27,10 +27,6 @@ let
 in
 {
   services = {
-    sops.bootstrap.passwordAccount = "owner";
-
-    speechd.enable = false;
-
     displayManager = {
       defaultSession = "hyprland";
       autoLogin = {
@@ -59,11 +55,7 @@ in
   # polkit agent.
   systemd.user.services.polkit-gnome-authentication-agent-1.enable = false;
 
-  users.users.${ownerUsername}.extraGroups = [
-    "input"
-    "uinput"
-    "video"
-  ];
+  users.users.${ownerUsername}.extraGroups = [ "video" ];
 
   environment.systemPackages = [
     armsx2

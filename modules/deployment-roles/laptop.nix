@@ -10,10 +10,6 @@ let
 in
 {
   services = {
-    sops.bootstrap.passwordAccount = "owner";
-
-    speechd.enable = false;
-
     pipewire.wireplumber.extraConfig."10-bluetooth-policy" = {
       "wireplumber.settings" = {
         "bluetooth.autoswitch-to-headset-profile" = false;
@@ -43,13 +39,7 @@ in
     displayManager.sddm.theme = "sddm-astronaut-theme";
   };
 
-  users.users.${ownerUsername} = {
-    linger = true;
-    extraGroups = [
-      "input"
-      "uinput"
-    ];
-  };
+  users.users.${ownerUsername}.linger = true;
 
   environment.systemPackages = [
     (pkgs.callPackage ../pkgs/sddm-astronaut.nix { })

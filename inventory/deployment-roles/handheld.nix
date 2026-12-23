@@ -28,6 +28,7 @@
     "self:services/transmission"
     "infra:system/x86-emulation"
     "self:system/proton"
+    "self:system/personal-device"
     "self:deployment-roles/handheld"
   ];
 }
