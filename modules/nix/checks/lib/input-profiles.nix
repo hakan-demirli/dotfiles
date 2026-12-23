@@ -67,6 +67,31 @@ let
                         print("pressed", flush=True)
                         raise SystemExit(0)
       '';
+
+  # Fails unless the Xbox 360 pad that InputPlumber made has the buttons of the real pad.
+  xbox360Buttons =
+    pkgs.writers.writePython3 "qa-xbox360-buttons"
+      {
+        libraries = [ pkgs.python3Packages.evdev ];
+      }
+      ''
+        from evdev import InputDevice, list_devices
+        from evdev import ecodes as e
+
+        expected = {
+            e.BTN_SOUTH, e.BTN_EAST, e.BTN_NORTH, e.BTN_WEST,
+            e.BTN_TL, e.BTN_TR, e.BTN_SELECT, e.BTN_START,
+            e.BTN_MODE, e.BTN_THUMBL, e.BTN_THUMBR,
+        }
+        devices = [InputDevice(path) for path in list_devices()]
+        pads = [
+            device for device in devices
+            if device.name == "Microsoft X-Box 360 pad"
+        ]
+        assert len(pads) == 1, [device.name for device in devices]
+        buttons = set(pads[0].capabilities().get(e.EV_KEY, []))
+        assert buttons == expected, sorted(buttons ^ expected)
+      '';
 in
 pkgs.testers.runNixOSTest {
   name = "input-profiles";
@@ -209,7 +234,7 @@ pkgs.testers.runNixOSTest {
     with subtest("the profiles are listed and the first one is the default"):
         current = status()
         assert [entry["id"] for entry in current["profiles"]] == [
-            "gamepad", "swapped", "motion", "desktop",
+            "gamepad", "swapped", "motion", "xbox360", "desktop",
         ], current
         assert current["selected"] == "gamepad", current
         assert current["applied"] is False, current
@@ -224,7 +249,7 @@ pkgs.testers.runNixOSTest {
 
     with subtest("an unknown profile is refused"):
         output = machine.fail(as_user("alice", "input-profile set missing 2>&1"))
-        assert "known profiles: gamepad, swapped, motion, desktop" in output, output
+        assert "known profiles: gamepad, swapped, motion, xbox360, desktop" in output, output
         assert status()["selected"] == "desktop"
 
     with subtest("only the owner can load a profile"):
@@ -271,6 +296,14 @@ pkgs.testers.runNixOSTest {
             "| grep -q '^CURRENT_TAGS=.*:uaccess:' && exit 0;; "
             "esac; done; exit 1"
         )
+        machine.succeed(as_user("alice", "input-profile set gamepad"))
+        wait_for_targets(device, ["xbox-elite", "keyboard", "mouse"])
+
+    with subtest("the xbox360 profile gives the session an Xbox 360 pad with the buttons of the real pad"):
+        device = composite_device()
+        machine.succeed(as_user("alice", "input-profile set xbox360"))
+        wait_for_targets(device, ["xb360", "keyboard", "mouse"])
+        machine.wait_until_succeeds("${xbox360Buttons}")
         machine.succeed(as_user("alice", "input-profile set gamepad"))
         wait_for_targets(device, ["xbox-elite", "keyboard", "mouse"])
 

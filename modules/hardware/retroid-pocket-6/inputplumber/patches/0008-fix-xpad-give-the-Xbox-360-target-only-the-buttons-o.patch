@@ -1,0 +1,64 @@
+From 4c5103f565f170a0ea2deb85d278f7ff69ade9ed Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Wed, 23 Dec 2026 02:15:46 +0100
+Subject: [PATCH] fix(xpad): give the Xbox 360 target only the buttons of the
+ real pad
+
+Every xpad target declared BTN_TRIGGER_HAPPY1 to BTN_TRIGGER_HAPPY4, which
+no event uses. The xpad driver of the kernel gives a pad these buttons only
+when it reports its D-pad as buttons, and an Xbox 360 pad reports a hat.
+
+So the Xbox 360 target had 15 buttons, and the real pad has 11. A game
+that knows a pad by its name and its number of buttons, like the games
+with Rewired of 2019, did not know the target and gave it the map and
+the glyphs of an unknown pad.
+
+The Xbox 360 target now declares the 11 buttons of the real pad. The
+other xpad targets keep their buttons.
+---
+ src/input/target/xpad.rs | 19 +++++++++++++++----
+ 1 file changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/src/input/target/xpad.rs b/src/input/target/xpad.rs
+index 2d7dd96..d35b30f 100644
+--- a/src/input/target/xpad.rs
++++ b/src/input/target/xpad.rs
+@@ -85,20 +85,31 @@ impl XBoxController {
+         keys.insert(KeyCode::BTN_MODE);
+         keys.insert(KeyCode::BTN_THUMBL);
+         keys.insert(KeyCode::BTN_THUMBR);
+-        keys.insert(KeyCode::BTN_TRIGGER_HAPPY1);
+-        keys.insert(KeyCode::BTN_TRIGGER_HAPPY2);
+-        keys.insert(KeyCode::BTN_TRIGGER_HAPPY3);
+-        keys.insert(KeyCode::BTN_TRIGGER_HAPPY4);
++
++        // An Xbox 360 pad has no other button. A game that knows a pad by its
++        // number of buttons does not know one that reports more.
++        let dpad_buttons = [
++            KeyCode::BTN_TRIGGER_HAPPY1,
++            KeyCode::BTN_TRIGGER_HAPPY2,
++            KeyCode::BTN_TRIGGER_HAPPY3,
++            KeyCode::BTN_TRIGGER_HAPPY4,
++        ];
+ 
+         // Identify to the kernel as an Xbox One Elite
+         let (id, name) = match model {
+             "xbox-series" => {
++                for key in dpad_buttons {
++                    keys.insert(key);
++                }
+                 keys.insert(KeyCode::KEY_RECORD);
+                 let id = InputId::new(BusType(3), 0x045e, 0x0b12, 0x0001);
+                 let name = "Microsoft Xbox Series S|X Controller";
+                 (id, name)
+             }
+             "xbox-elite" => {
++                for key in dpad_buttons {
++                    keys.insert(key);
++                }
+                 keys.insert(KeyCode::KEY_RECORD);
+                 keys.insert(KeyCode::BTN_TRIGGER_HAPPY5);
+                 keys.insert(KeyCode::BTN_TRIGGER_HAPPY6);
+-- 
+2.56.1
+

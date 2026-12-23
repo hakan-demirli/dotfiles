@@ -68,6 +68,17 @@ let
       mapping = [ ];
     }
     {
+      id = "xbox360";
+      name = "Xbox 360";
+      description = "The gamepad as an Xbox 360 pad, for older games that know only that pad";
+      target_devices = [
+        "xb360"
+        "keyboard"
+        "mouse"
+      ];
+      mapping = [ ];
+    }
+    {
       id = "desktop";
       name = "Desktop";
       description = "Mouse and keyboard: the right stick moves the pointer and the triggers click";
