@@ -68,11 +68,33 @@ Item {
                 }
             ]
         })
-    readonly property var columns: [...Library.columns.filter(column => column.items.length > 0 || column.kind === "games"), root.settings]
+    // The games that the user played last, from all the columns, the last
+    // one first. A game there keeps the kind of its own column.
+    readonly property var recent: {
+        const entries = {};
+        for (const column of Library.columns) {
+            for (const entry of column.items)
+                entries[entry.id] = Object.assign({
+                    kind: column.kind
+                }, entry);
+        }
+        return {
+            id: "recent",
+            title: "Recent",
+            kind: "recent",
+            empty: "No games played yet",
+            items: Recent.games.map(id => entries[id]).filter(entry => entry !== undefined).slice(0, root.recentCount)
+        };
+    }
+    // The user sees all the games of the column without a move of the list.
+    readonly property int recentCount: 3
+    // The columns have fixed places: a column that can be empty for a short
+    // time is there when it is empty.
+    readonly property var columns: [root.recent, ...Library.columns.filter(column => column.items.length > 0 || column.kind === "games"), root.settings]
     readonly property var current: root.columns[root.column] ?? null
     // The entry in front of the column in front.
     readonly property var entry: root.current?.items[root.rowOf(root.current)] ?? null
-    readonly property string kind: root.current?.kind ?? ""
+    readonly property string kind: root.entry?.kind ?? root.current?.kind ?? ""
     // The entries that some keys can bring to the front: the games before and
     // after the game in front, and the game in front of the columns at the left
     // and at the right. Their pictures are held ready while the home screen has
@@ -111,6 +133,8 @@ Item {
     }
 
     property int column: 0
+    // False until the home screen has the column of the start of the session.
+    property bool placed: false
     // The game in front of every column, by the id of the column.
     property var rows: ({})
     property real dragX: 0
@@ -136,6 +160,8 @@ Item {
 
     function glyph(kind) {
         switch (kind) {
+        case "recent":
+            return "\ue889";
         case "games":
             return "\uea28";
         case "host":
@@ -207,6 +233,16 @@ Item {
         root.rows = rows;
     }
 
+    // The session starts on the game that the user played last. Without
+    // one, it starts on the games of the device.
+    function place() {
+        if (root.placed || !Library.loaded || !Recent.loaded)
+            return;
+        const games = root.columns.findIndex(column => column.kind === "games");
+        root.column = root.recent.items.length > 0 || games < 0 ? 0 : games;
+        root.placed = true;
+    }
+
     function moveColumn(delta) {
         root.column = Math.max(0, Math.min(root.columns.length - 1, root.column + delta));
         root.moved();
@@ -226,9 +262,8 @@ Item {
     function remark() {
         if (!root.entry || root.entry.art)
             return;
-        const kind = root.current?.kind ?? "";
-        mark.letters = root.monogram(root.entry.title, kind);
-        mark.symbol = root.entry.icon ?? root.glyph(kind);
+        mark.letters = root.monogram(root.entry.title, root.kind);
+        mark.symbol = root.entry.icon ?? root.glyph(root.kind);
     }
 
     // The place of a game on the screen: the game in front has more room than
@@ -253,9 +288,36 @@ Item {
             Launcher.launch(item, root.selectedTile);
     }
 
-    onColumnsChanged: root.column = Math.max(0, Math.min(root.columns.length - 1, root.column))
+    onColumnsChanged: {
+        root.place();
+        root.column = Math.max(0, Math.min(root.columns.length - 1, root.column));
+    }
     onEntryChanged: root.remark()
-    Component.onCompleted: root.remark()
+    Component.onCompleted: {
+        root.place();
+        root.remark();
+    }
+
+    Connections {
+        target: Library
+
+        function onLoadedChanged() {
+            root.place();
+        }
+    }
+
+    Connections {
+        target: Recent
+
+        function onLoadedChanged() {
+            root.place();
+        }
+
+        // The game that the user played last is in front of its column.
+        function onGamesChanged() {
+            root.setRow(root.recent, 0);
+        }
+    }
 
     Keys.onLeftPressed: root.moveColumn(-1)
     Keys.onRightPressed: root.moveColumn(1)
@@ -265,7 +327,7 @@ Item {
     Keys.onEnterPressed: root.activate(MenuFocus.Input.Directional)
 
     Behavior on columnPosition {
-        enabled: root.dragAxis !== "x"
+        enabled: root.placed && root.dragAxis !== "x"
 
         NumberAnimation {
             duration: Theme.duration.short2
@@ -288,7 +350,7 @@ Item {
     }
 
     Instantiator {
-        model: root.columns.reduce((entries, column) => entries.concat(column.items.filter(entry => entry.art)), [])
+        model: Library.columns.reduce((entries, column) => entries.concat(column.items.filter(entry => entry.art)), [])
 
         ArtTint {
             id: coverTint
@@ -570,7 +632,7 @@ Item {
                     x: -root.tileWidth / 2
                     y: root.selectedY - height / 2
                     visible: column.modelData.items.length === 0
-                    text: "No games yet"
+                    text: column.modelData.empty ?? "No games yet"
                     color: ShellPalette.foregroundMuted
                     font.family: Theme.font.plain
                     font.pixelSize: Theme.font.titleMediumSize
@@ -585,6 +647,7 @@ Item {
                         required property int index
                         required property var modelData
 
+                        readonly property string kind: row.modelData.kind ?? column.modelData.kind
                         readonly property real offset: row.index - column.rowPosition
                         readonly property real nearness: 1 - Math.min(1, Math.abs(row.offset))
                         readonly property real size: root.smallSize + (1 - root.smallSize) * row.nearness
@@ -620,9 +683,9 @@ Item {
                             radius: Theme.shape.small + Theme.metrics.focusStroke * row.nearness
                             opacity: 0.7 + 0.3 * row.nearness
                             entry: row.modelData
-                            glyph: root.glyph(column.modelData.kind)
-                            tone: root.tone(row.modelData, column.modelData.kind)
-                            monogram: root.monogram(row.modelData.title, column.modelData.kind)
+                            glyph: root.glyph(row.kind)
+                            tone: root.tone(row.modelData, row.kind)
+                            monogram: root.monogram(row.modelData.title, row.kind)
                             resolution: root.tileWidth
                         }
 
@@ -721,7 +784,7 @@ Item {
 
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            text: root.glyph(column.modelData.kind)
+                                            text: root.glyph(row.kind)
                                             color: Qt.lighter(root.tint, 1.25)
                                             font.family: Theme.font.symbols
                                             font.pixelSize: Theme.icon.compact

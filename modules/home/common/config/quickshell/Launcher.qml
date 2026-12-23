@@ -188,6 +188,9 @@ Singleton {
         startTimeout.stop();
         root.status = "";
         root.front();
+        // The user plays a game from the moment that it shows its picture.
+        if (root.phase === Launcher.Phase.Starting && root.item?.game)
+            Recent.played(root.item.id);
         root.phase = Launcher.Phase.Running;
         veilAnimation.to = 0;
         veilAnimation.duration = Theme.duration.medium2;

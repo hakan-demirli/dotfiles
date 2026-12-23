@@ -11,6 +11,8 @@ Singleton {
     // The columns of the home screen, each with its games. A file that does not
     // parse keeps the columns that the home screen shows.
     property var columns: []
+    // True when the file gave its columns, and when there is no file.
+    property bool loaded: false
 
     function refresh() {
         SystemActions.run(["systemctl", "--user", "start", "--no-block", "game-library.service"]);
@@ -31,6 +33,10 @@ Singleton {
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
-        onLoaded: root.read()
+        onLoaded: {
+            root.read();
+            root.loaded = true;
+        }
+        onLoadFailed: root.loaded = true
     }
 }

@@ -645,6 +645,11 @@ pkgs.runCommand "game-library"
     ]'
 
     expect 'titles("desk-0") == ["Desktop", "alpha", "Beta", "Zeta"]'
+    # The library tells which entries are games: the home screen keeps the
+    # games that the user played last, and not the other entries.
+    expect 'column("desk-0").items | map(.game) == [null, true, true, true]'
+    expect '[column("games", "switch").items[].game] | length == 6 and all'
+    expect 'column("programs").items | map(.game) == [null, null]'
     expect 'titles("box-0") == ["Antichamber", "Celeste"]'
     expect 'titles("off-0") == ["Desktop"]'
     expect 'titles("dark-0") == []'

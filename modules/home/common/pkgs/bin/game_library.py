@@ -1851,8 +1851,10 @@ def library(config: Config, columns: list[Column], matches: Matches) -> dict[str
                         "id": f"{column.id}/{entry.title}",
                         "title": entry.title,
                         **entry.fields,
+                        # The home screen keeps the games that the user played
+                        # last, and not the other entries.
                         **(
-                            shown(config, entry, matches)
+                            {"game": True, **shown(config, entry, matches)}
                             if isinstance(entry, Game)
                             else {}
                         ),
