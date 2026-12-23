@@ -2,13 +2,18 @@
 
 import argparse
 import asyncio
+import base64
 import fcntl
+import gzip
+import hashlib
 import http.client
 import json
 import math
 import os
 import re
 import shutil
+import socket
+import ssl
 import struct
 import sys
 import tempfile
@@ -18,7 +23,7 @@ import urllib.error
 import urllib.request
 import zlib
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, fields, replace
 from enum import IntEnum
 from http import HTTPStatus
@@ -123,6 +128,32 @@ PLAYSTATION_LOGOS = ("LOGO",)
 # The widths at which the PlayStation store gives a cover and a wide picture.
 PLAYSTATION_COVER_WIDTH = 920
 PLAYSTATION_HERO_WIDTH = 1920
+# The protocol of the Steam client, for the info of an app: the sign of a
+# message in the form of Protocol Buffers, the kinds of the messages, the
+# version of the protocol, the system that the client tells, the user without
+# an account and the result of a logon that Steam accepts.
+STEAM_PROTOBUF = 0x80000000
+STEAM_MULTI = 1
+STEAM_LOGOFF = 706
+STEAM_LOGGED_ON = 751
+STEAM_LOGON = 5514
+STEAM_INFO_REQUEST = 8903
+STEAM_INFO = 8904
+STEAM_HELLO = 9805
+STEAM_PROTOCOL = 65580
+STEAM_LINUX = (1 << 32) - 203
+STEAM_ANONYMOUS = (1 << 56) | (10 << 52)
+STEAM_OK = 1
+# Steam sends other messages between its answers. A talk with more messages
+# than this is not one that this program knows.
+STEAM_MESSAGES = 64
+# The kinds of the frames of a web socket, and the text that a server joins
+# to the key of a client to show that it speaks the protocol.
+WEB_SOCKET_BINARY = 2
+WEB_SOCKET_CLOSE = 8
+WEB_SOCKET_PING = 9
+WEB_SOCKET_PONG = 10
+WEB_SOCKET_SIGN = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 # The size at which GOG gives a cover, by its name there, and the wide
 # pictures of a game of GOG: the first one that the game has gives the picture.
 GOG_COVER = "800"
@@ -344,6 +375,8 @@ class Steam:
     search: str
     items: str
     picture: str
+    servers: str
+    socket: str
     logo: tuple[str, ...]
 
 
@@ -405,6 +438,8 @@ def load_config(path: str) -> Config:
                 search=str(raw["steam"]["search"]),
                 items=str(raw["steam"]["items"]),
                 picture=str(raw["steam"]["picture"]),
+                servers=str(raw["steam"]["servers"]),
+                socket=str(raw["steam"]["socket"]),
                 logo=tuple(str(url) for url in raw["steam"]["logo"]),
             ),
             nintendo=Nintendo(
@@ -570,9 +605,12 @@ class Web:
         self.pace = pace
         self.turn = 0.0
 
-    def get(self, url: str, headers: dict[str, str] | None = None) -> bytes:
+    def pause(self) -> None:
         time.sleep(max(0.0, self.turn - time.monotonic()))
         self.turn = time.monotonic() + self.pace
+
+    def get(self, url: str, headers: dict[str, str] | None = None) -> bytes:
+        self.pause()
         try:
             request = urllib.request.Request(url, headers=headers or {})
             with urllib.request.urlopen(
@@ -594,8 +632,113 @@ class Web:
 def reading(store: str, subject: str) -> Iterator[None]:
     try:
         yield
-    except (ValueError, KeyError, TypeError, AttributeError) as e:
+    except (
+        ValueError,
+        LookupError,
+        TypeError,
+        AttributeError,
+        EOFError,
+        struct.error,
+        zlib.error,
+    ) as e:
         raise Failed(f"{store} gave an unknown answer for {subject}") from e
+
+
+class Socket:
+    # A web socket to a server: a connection that carries whole messages in
+    # both directions.
+    def __init__(self, url: str) -> None:
+        address = urlsplit(url)
+        secure = address.scheme == "wss"
+        host = address.hostname or ""
+        self.link = socket.create_connection(
+            (host, address.port or (443 if secure else 80)),
+            timeout=FETCH_TIMEOUT_SECONDS,
+        )
+        self.unread = b""
+        try:
+            if secure:
+                self.link = ssl.create_default_context().wrap_socket(
+                    self.link, server_hostname=host
+                )
+            key = base64.b64encode(os.urandom(16)).decode()
+            self.link.sendall(
+                (
+                    f"GET {address.path} HTTP/1.1\r\nHost: {address.netloc}\r\n"
+                    "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                    f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+                ).encode()
+            )
+            while b"\r\n\r\n" not in self.unread:
+                self.unread += self.more()
+            head, self.unread = self.unread.split(b"\r\n\r\n", 1)
+            status, *lines = head.decode("latin-1").split("\r\n")
+            headers = {
+                name.strip().lower(): value.strip()
+                for name, _, value in (line.partition(":") for line in lines)
+            }
+            sign = hashlib.sha1(
+                (key + WEB_SOCKET_SIGN).encode(), usedforsecurity=False
+            ).digest()
+            if (
+                status.split()[1:2] != ["101"]
+                or headers.get("sec-websocket-accept")
+                != base64.b64encode(sign).decode()
+            ):
+                raise ConnectionError(f"{url} is not a web socket: {status}")
+        except BaseException:
+            self.link.close()
+            raise
+
+    def more(self) -> bytes:
+        data = self.link.recv(65536)
+        if not data:
+            raise ConnectionError("the server closed the connection")
+        return data
+
+    def take(self, count: int) -> bytes:
+        while len(self.unread) < count:
+            self.unread += self.more()
+        taken, self.unread = self.unread[:count], self.unread[count:]
+        return taken
+
+    def send(self, payload: bytes, kind: int = WEB_SOCKET_BINARY) -> None:
+        # The protocol wants that a client hides the bytes of a message with
+        # four random bytes.
+        if len(payload) < 126:
+            size = bytes([0x80 | len(payload)])
+        elif len(payload) < 0x10000:
+            size = bytes([0x80 | 126]) + struct.pack(">H", len(payload))
+        else:
+            size = bytes([0x80 | 127]) + struct.pack(">Q", len(payload))
+        mask = os.urandom(4)
+        hidden = bytes(byte ^ mask[place % 4] for place, byte in enumerate(payload))
+        self.link.sendall(bytes([0x80 | kind]) + size + mask + hidden)
+
+    def receive(self) -> bytes:
+        # A message can come in parts, and the server can ask between them if
+        # the client is there.
+        message = b""
+        while True:
+            first, second = self.take(2)
+            length = second & 0x7F
+            if length == 126:
+                (length,) = struct.unpack(">H", self.take(2))
+            elif length == 127:
+                (length,) = struct.unpack(">Q", self.take(8))
+            payload = self.take(length)
+            kind = first & 0x0F
+            if kind == WEB_SOCKET_CLOSE:
+                raise ConnectionError("the server closed the connection")
+            if kind == WEB_SOCKET_PING:
+                self.send(payload, WEB_SOCKET_PONG)
+            elif kind != WEB_SOCKET_PONG:
+                message += payload
+                if first & 0x80:
+                    return message
+
+    def close(self) -> None:
+        self.link.close()
 
 
 def png_chunks(data: bytes) -> Iterator[tuple[bytes, bytes]]:
@@ -889,17 +1032,230 @@ def steam_search(config: Config, web: Web, wanted: tuple[str, ...]) -> list[Name
     return []
 
 
+def varint(number: int) -> bytes:
+    # A number in the form of Protocol Buffers: seven bits in each byte, the
+    # low bits first, and a sign on each byte that is not the last.
+    out = bytearray()
+    while True:
+        low = number & 0x7F
+        number >>= 7
+        out.append(low | (0x80 if number else 0))
+        if not number:
+            return bytes(out)
+
+
+def number_field(field: int, number: int) -> bytes:
+    return varint(field << 3) + varint(number)
+
+
+def fixed_field(field: int, number: int) -> bytes:
+    return varint(field << 3 | 1) + struct.pack("<Q", number)
+
+
+def bytes_field(field: int, data: bytes) -> bytes:
+    return varint(field << 3 | 2) + varint(len(data)) + data
+
+
+def read_varint(data: bytes, at: int) -> tuple[int, int]:
+    number = 0
+    shift = 0
+    while True:
+        byte = data[at]
+        at += 1
+        number |= (byte & 0x7F) << shift
+        shift += 7
+        if not byte & 0x80:
+            return number, at
+
+
+def message_fields(data: bytes) -> dict[int, list[Any]]:
+    # The fields of a message in the form of Protocol Buffers, by their
+    # numbers. A message can have a field more than one time.
+    found: dict[int, list[Any]] = {}
+    at = 0
+    while at < len(data):
+        key, at = read_varint(data, at)
+        kind = key & 7
+        value: int | bytes
+        if kind == 0:
+            value, at = read_varint(data, at)
+        elif kind == 1:
+            (value,) = struct.unpack_from("<Q", data, at)
+            at += 8
+        elif kind == 2:
+            length, at = read_varint(data, at)
+            value = data[at : at + length]
+            at += length
+        elif kind == 5:
+            (value,) = struct.unpack_from("<I", data, at)
+            at += 4
+        else:
+            raise ValueError(f"a field of the unknown kind {kind}")
+        found.setdefault(key >> 3, []).append(value)
+    return found
+
+
+def steam_message(kind: int, header: bytes, body: bytes) -> bytes:
+    return struct.pack("<II", kind | STEAM_PROTOBUF, len(header)) + header + body
+
+
+def steam_messages(data: bytes) -> Iterator[tuple[int, dict[int, list[Any]], bytes]]:
+    # The kind, the fields of the header and the body of each message that
+    # Steam sent. Steam puts messages together into one, and it can pack them.
+    kind, length = struct.unpack_from("<II", data)
+    if not kind & STEAM_PROTOBUF:
+        return
+    body = data[8 + length :]
+    if kind != STEAM_MULTI | STEAM_PROTOBUF:
+        yield kind & ~STEAM_PROTOBUF, message_fields(data[8 : 8 + length]), body
+        return
+    multi = message_fields(body)
+    together = multi[2][0]
+    if multi.get(1, [0])[0]:
+        together = gzip.decompress(together)
+    at = 0
+    while at < len(together):
+        (size,) = struct.unpack_from("<I", together, at)
+        yield from steam_messages(together[at + 4 : at + 4 + size])
+        at += 4 + size
+
+
+def key_values(text: str) -> dict[str, Any]:
+    # The text form in which Steam gives values under keys: "key" "value", or
+    # "key" { more keys }.
+    words: list[tuple[bool, str]] = []
+    at = 0
+    while at < len(text):
+        if text[at] == '"':
+            word = []
+            at += 1
+            while text[at] != '"':
+                if text[at] == "\\":
+                    at += 1
+                word.append(text[at])
+                at += 1
+            words.append((True, "".join(word)))
+        elif text[at] in "{}":
+            words.append((False, text[at]))
+        at += 1
+
+    def block(at: int) -> tuple[dict[str, Any], int]:
+        values: dict[str, Any] = {}
+        while at < len(words) and words[at][0]:
+            key = words[at][1]
+            if words[at + 1] == (False, "{"):
+                values[key], at = block(at + 2)
+            else:
+                values[key] = words[at + 1][1]
+                at += 2
+        return values, at + 1
+
+    return block(0)[0]
+
+
+def steam_logos(
+    config: Config, web: Web, apps: list[str]
+) -> dict[str, tuple[str, ...]]:
+    # The files of the logo of each app, the large one first, for the apps
+    # that the info of Steam knows. The Steam client gets the info of an app
+    # in this way: it connects to a server of Steam, it logs on as a user
+    # without an account, and one request gives the info of all the apps.
+    answer = web.get(config.steam.servers)
+    with reading("Steam", "its servers"):
+        endpoints = [
+            str(server["endpoint"])
+            for server in json.loads(answer)["response"]["serverlist"]
+            if server["type"] == "websockets"
+        ]
+    if not endpoints:
+        raise Failed("Steam has no server with a web socket")
+    web.pause()
+    logos: dict[str, tuple[str, ...]] = {}
+    waiting = set(apps)
+    end = time.monotonic() + FETCH_TIMEOUT_SECONDS
+    try:
+        with closing(
+            Socket(config.steam.socket.replace("{endpoint}", endpoints[0]))
+        ) as link:
+            link.send(steam_message(STEAM_HELLO, b"", number_field(1, STEAM_PROTOCOL)))
+            link.send(
+                steam_message(
+                    STEAM_LOGON,
+                    fixed_field(1, STEAM_ANONYMOUS) + number_field(2, 0),
+                    number_field(1, STEAM_PROTOCOL)
+                    + bytes_field(6, b"english")
+                    + number_field(7, STEAM_LINUX),
+                )
+            )
+            session = b""
+            for _ in range(STEAM_MESSAGES):
+                if not waiting or time.monotonic() > end:
+                    break
+                with reading("Steam", "the info of its apps"):
+                    for kind, header, body in steam_messages(link.receive()):
+                        if kind == STEAM_LOGGED_ON:
+                            result = message_fields(body).get(1, [0])[0]
+                            if result != STEAM_OK:
+                                raise Failed(
+                                    f"Steam refused the user without an account, with the result {result}"
+                                )
+                            session = fixed_field(1, header[1][0]) + number_field(
+                                2, header[2][0]
+                            )
+                            link.send(
+                                steam_message(
+                                    STEAM_INFO_REQUEST,
+                                    session + fixed_field(10, 1),
+                                    b"".join(
+                                        bytes_field(2, number_field(1, int(app)))
+                                        for app in apps
+                                    ),
+                                )
+                            )
+                        elif kind == STEAM_INFO:
+                            info = message_fields(body)
+                            for unknown in info.get(2, []):
+                                waiting.discard(str(unknown))
+                            for packed in info.get(1, []):
+                                fields_of_app = message_fields(packed)
+                                app = str(fields_of_app[1][0])
+                                waiting.discard(app)
+                                text = fields_of_app.get(5, [b""])[0]
+                                root = key_values(text.rstrip(b"\0").decode())
+                                if not root:
+                                    continue
+                                sizes = (
+                                    next(iter(root.values()))
+                                    .get("common", {})
+                                    .get("library_assets_full", {})
+                                    .get("library_logo", {})
+                                )
+                                files = (
+                                    sizes.get(size, {}).get("english")
+                                    for size in ("image2x", "image")
+                                )
+                                logos[app] = tuple(str(file) for file in files if file)
+            if waiting:
+                raise Failed("Steam did not give the info of its apps")
+            link.send(steam_message(STEAM_LOGOFF, session, b""))
+    except OSError as e:
+        raise Unreachable(f"cannot ask Steam for the info of its apps: {e}") from e
+    return logos
+
+
 def steam_offers(config: Config, web: Web, apps: list[str]) -> dict[str, Offer]:
     # One request gives the pictures of all the apps. A new app has its
     # pictures at addresses that only this answer tells.
-    def addresses(assets: dict[str, Any], kinds: tuple[str, ...]) -> tuple[str, ...]:
+    def addresses(assets: dict[str, Any], files: Iterable[str]) -> tuple[str, ...]:
         form = str(assets["asset_url_format"])
         return tuple(
-            config.steam.picture.replace(
-                "{path}", form.replace("${FILENAME}", str(assets[kind]))
-            )
-            for kind in kinds
-            if kind in assets
+            config.steam.picture.replace("{path}", form.replace("${FILENAME}", file))
+            for file in files
+        )
+
+    def named(assets: dict[str, Any], kinds: tuple[str, ...]) -> tuple[str, ...]:
+        return addresses(
+            assets, (str(assets[kind]) for kind in kinds if kind in assets)
         )
 
     request = {
@@ -912,22 +1268,34 @@ def steam_offers(config: Config, web: Web, apps: list[str]) -> dict[str, Offer]:
             "{input}", quote(json.dumps(request, separators=(",", ":")), safe="")
         )
     )
-    offers = {}
     with reading("Steam", "the pictures of its apps"):
-        for item in json.loads(answer)["response"].get("store_items", []):
-            assets = item.get("assets")
-            if item["success"] != 1 or assets is None:
-                continue
-            app = str(int(item["appid"]))
-            offers[app] = Offer(
-                name=str(item["name"]),
-                cover=addresses(assets, ("header",)),
-                hero=addresses(assets, ("library_hero_2x", "library_hero")),
-                # The answer does not tell the logo. An app has it in two
-                # sizes, in one or not at all.
-                logo=tuple(url.replace("{id}", app) for url in config.steam.logo),
+        items = {
+            str(int(item["appid"])): (str(item["name"]), dict(item["assets"]))
+            for item in json.loads(answer)["response"].get("store_items", [])
+            if item["success"] == 1 and item.get("assets") is not None
+        }
+    # The answer does not tell the logo. The info of an app tells its files.
+    # Without the info, an app has its logo at the usual addresses, in two
+    # sizes, in one or not at all.
+    try:
+        logos = steam_logos(config, web, list(items)) if items else {}
+    except (Missing, Unreachable, Failed) as e:
+        log(
+            f"Steam did not tell the logos of its apps, so each logo comes from its usual address: {e}"
+        )
+        logos = {}
+    with reading("Steam", "the pictures of its apps"):
+        return {
+            app: Offer(
+                name=name,
+                cover=named(assets, ("header",)),
+                hero=named(assets, ("library_hero_2x", "library_hero")),
+                logo=addresses(assets, logos[app])
+                if app in logos
+                else tuple(url.replace("{id}", app) for url in config.steam.logo),
             )
-    return offers
+            for app, (name, assets) in items.items()
+        }
 
 
 def nintendo_search(config: Config, web: Web, wanted: tuple[str, ...]) -> list[Named]:

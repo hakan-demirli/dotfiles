@@ -206,8 +206,14 @@ let
               # Steam answers with the names and the pictures of these apps.
               items = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json={input}";
               picture = "${steamPictures}/{path}";
-              # Steam has the logo of an app in two sizes, in one or not at
-              # all. The first address that answers gives the picture.
+              # The Steam client gets the info of an app, which tells the
+              # files of its logo, from one of these servers over a web
+              # socket.
+              servers = "https://api.steampowered.com/ISteamDirectory/GetCMListForConnect/v1/?cellid=0&format=json";
+              socket = "wss://{endpoint}/cmsocket/";
+              # Without the info, an app has its logo here in two sizes, in
+              # one or not at all. The first address that answers gives the
+              # picture.
               logo = map (file: "${steamPictures}/steam/apps/{id}/${file}") [
                 "logo_2x.png"
                 "logo.png"

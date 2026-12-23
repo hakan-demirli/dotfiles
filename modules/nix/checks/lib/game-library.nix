@@ -16,6 +16,8 @@ let
         search = "@stores@/steam/search?term={title}";
         items = "@stores@/steam/items?input_json={input}";
         picture = "@stores@/pictures/{path}";
+        servers = "@stores@/steam/servers";
+        socket = "ws://{endpoint}/steam/cmsocket/";
         logo = [
           "@stores@/pictures/steam/{id}/logo_2x.png"
           "@stores@/pictures/steam/{id}/logo.png"
@@ -120,14 +122,74 @@ let
   # picture without a file. It writes each request to the file requests. It
   # gives no answer for an address that has a word of the file down in it,
   # and it refuses an address that has a word of the file refusing in it.
+  # It is a server of Steam too: over a web socket, it accepts the user
+  # without an account and gives the info of the apps that have a file. It
+  # sends the info as the real servers can: after a question if the client is
+  # there, in two parts, and packed together with another message.
   stores = pkgs.writeText "stores.py" ''
+    import base64
+    import gzip
+    import hashlib
     import json
+    import struct
     import sys
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from pathlib import Path
     from urllib.parse import parse_qs, unquote, urlsplit
 
     ROOT = Path(sys.argv[1])
+    ANONYMOUS = (1 << 56) | (10 << 52)
+    SESSION = 5
+
+
+    def varint(number):
+        out = b""
+        while number > 0x7F:
+            out += bytes([number & 0x7F | 0x80])
+            number >>= 7
+        return out + bytes([number])
+
+
+    def field(number, kind, payload):
+        return varint(number << 3 | kind) + payload
+
+
+    def packed(data):
+        return varint(len(data)) + data
+
+
+    def fields(data):
+        out = {}
+        at = 0
+
+        def number():
+            nonlocal at
+            value = shift = 0
+            while True:
+                byte = data[at]
+                at += 1
+                value |= (byte & 0x7F) << shift
+                shift += 7
+                if byte < 0x80:
+                    return value
+
+        while at < len(data):
+            key = number()
+            if key & 7 == 0:
+                value = number()
+            elif key & 7 == 1:
+                value = struct.unpack_from("<Q", data, at)[0]
+                at += 8
+            else:
+                length = number()
+                value = data[at : at + length]
+                at += length
+            out.setdefault(key >> 3, []).append(value)
+        return out
+
+
+    def message(kind, header, body):
+        return struct.pack("<II", kind | 0x80000000, len(header)) + header + body
 
 
     def named(file, address):
@@ -149,6 +211,13 @@ let
             url = urlsplit(self.path)
             query = parse_qs(url.query)
             path = unquote(url.path)
+            if path == "/steam/servers":
+                here = f"127.0.0.1:{self.server.server_address[1]}"
+                return self.tell(
+                    {"response": {"serverlist": [{"endpoint": "127.0.0.1:1", "type": "netfilter"}, {"endpoint": here, "type": "websockets"}]}}
+                )
+            if path == "/steam/cmsocket/":
+                return self.steam()
             if path == "/steam/search":
                 return self.tell(read(f"steam/search/{query['term'][0]}.json", {"total": 0, "items": []}))
             if path == "/steam/items":
@@ -177,6 +246,51 @@ let
             if path.startswith(("/pictures/", "/thumbnails/")) and picture.is_file():
                 return self.answer(200, picture.read_bytes())
             self.answer(404, b"")
+
+        def steam(self):
+            sign = hashlib.sha1((self.headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()
+            self.send_response(101)
+            self.send_header("Upgrade", "websocket")
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Sec-WebSocket-Accept", base64.b64encode(sign).decode())
+            self.end_headers()
+            while True:
+                kind, data = self.frame()
+                if kind != 2:
+                    continue
+                kind, length = struct.unpack_from("<II", data)
+                header, body = fields(data[8 : 8 + length]), fields(data[8 + length :])
+                if kind == 5514 | 0x80000000:
+                    accepted = header[1] == [ANONYMOUS] and header[2] == [0] and body[1] == [65580]
+                    self.send(2, message(751, field(1, 1, struct.pack("<Q", ANONYMOUS | 77)) + field(2, 0, varint(SESSION)), field(1, 0, varint(1 if accepted else 5))))
+                elif kind == 8903 | 0x80000000 and header[2] == [SESSION]:
+                    info = b""
+                    for app in (fields(app)[1][0] for app in body[2]):
+                        file = ROOT / "steam" / "info" / str(app)
+                        if file.exists():
+                            info += field(1, 2, packed(field(1, 0, varint(app)) + field(5, 2, packed(file.read_bytes() + b"\0"))))
+                        else:
+                            info += field(2, 0, varint(app))
+                    together = b"".join(struct.pack("<I", len(each)) + each for each in (message(5501, b"", b""), message(8904, b"", info)))
+                    multi = message(1, b"", field(1, 0, varint(len(together))) + field(2, 2, packed(gzip.compress(together))))
+                    self.send(9, b"there?")
+                    self.send(2, multi[:20], last=False)
+                    self.send(0, multi[20:])
+                elif kind == 706 | 0x80000000:
+                    return
+
+        def frame(self):
+            first, second = self.rfile.read(2)
+            length = second & 0x7F
+            if length == 126:
+                length = struct.unpack(">H", self.rfile.read(2))[0]
+            mask = self.rfile.read(4)
+            return first & 0x0F, bytes(byte ^ mask[place % 4] for place, byte in enumerate(self.rfile.read(length)))
+
+        def send(self, kind, payload, last=True):
+            size = bytes([len(payload)]) if len(payload) < 126 else bytes([126]) + struct.pack(">H", len(payload))
+            self.wfile.write(bytes([kind | (0x80 if last else 0)]) + size + payload)
+            self.wfile.flush()
 
         def tell(self, content):
             self.answer(200, json.dumps(content).encode())
@@ -336,7 +450,7 @@ pkgs.runCommand "game-library"
     python3 ${names} ${gameLibrary}
 
     stores="$TMPDIR/stores"
-    mkdir -p "$stores"/steam/{search,apps} "$stores"/nintendo/{search,games} "$stores"/playstation/{search,products} \
+    mkdir -p "$stores"/steam/{search,apps,info} "$stores"/nintendo/{search,games} "$stores"/playstation/{search,products} \
       "$stores"/gog/{search,games} "$stores"/pictures/{steam,nintendo,playstation,gog} "$stores/thumbnails/n64/Named_Logos"
     touch "$stores/requests"
     python3 ${stores} "$stores" &
@@ -595,6 +709,8 @@ pkgs.runCommand "game-library"
     # One request gives the pictures of all the games of a store.
     test "$(requests /steam/search)" = 11
     test "$(requests /steam/items)" = 1
+    test "$(requests /steam/servers)" = 1
+    test "$(requests /steam/cmsocket/)" = 1
     test "$(requests /nintendo/search)" = 9
     test "$(requests /nintendo/games)" = 1
     test "$(requests /thumbnails/n64/names.json)" = 1
@@ -654,12 +770,19 @@ pkgs.runCommand "game-library"
     expect 'game("switch/Mario Kart") == {art: null, hero: null, logo: null}'
     expect 'game("desk-0/alpha") == game("box-0/Antichamber")'
 
-    # The choice of a game gets its pictures again. A sync gets only the pictures that are not there.
+    # The choice of a game gets its pictures again. A sync gets only the
+    # pictures that are not there. While Steam does not tell the logos of its
+    # apps, a logo comes from its usual address, and Steam did not refuse a
+    # request for pictures.
     printf 'the new picture of the app' > "$stores/pictures/steam/9/header.jpg"
     python3 ${gameLibrary} sync
     test "$(cat "$pictures/steam/9/cover.jpg")" = 'the picture of the app'
+    echo /steam/servers > "$stores/refusing"
     python3 ${gameLibrary} art "pong" 9
+    rm "$stores/refusing"
     test "$(cat "$pictures/steam/9/cover.jpg")" = 'the new picture of the app'
+    python3 ${logo} check "$pictures/steam/9/logo.png" 4
+    expect_matches '.refused == {}'
 
     # A game that is not in the library, a game that the store does not have, a
     # title in place of the id, a store that is not one and the id of another
@@ -679,8 +802,14 @@ pkgs.runCommand "game-library"
     # While a store gives no answer, the library has the new games without
     # pictures, and the sync stops at the first question. A game whose pictures
     # did not all come has none of them. The next sync gets what is not there.
-    # A new app has its pictures at addresses that only Steam tells.
-    mkdir -p "$games/Newer" "$games/Newest" "$stores/pictures/steam/14/2f6a" "$stores/pictures/steam/15"
+    # A new app has its pictures at addresses that only Steam tells: the
+    # logo in the info of the app, in two sizes, in one or not at all.
+    mkdir -p "$games/Newer" "$games/Newest" "$stores/pictures/steam/14/2f6a" "$stores/pictures/steam/15/9a0b"
+    printf '"appinfo" { "appid" "14" "common" { "name" "Newer" "library_assets_full" { "library_hero" { "image" { "english" "library_hero.jpg" } } } } }' \
+      > "$stores/steam/info/14"
+    printf '"appinfo"\n{\n\t"common"\n\t{\n\t\t"name"\t\t"The \\"Newest\\""\n\t\t"library_assets_full" { "library_logo" { "image" { "english" "9a0b/logo.png" } "image2x" { "english" "9a0b/logo_2x.png" } } }\n\t}\n}\n' \
+      > "$stores/steam/info/15"
+    printf 'the logo of the new app' > "$stores/pictures/steam/15/9a0b/logo_2x.png"
     touch "$games/Newer/start.sh" "$games/Newest/start.sh"
     found "newer" "app|14|Newer"
     found "newest" "app|15|Newest"
@@ -709,7 +838,11 @@ pkgs.runCommand "game-library"
     rm "$stores/down"
     python3 ${gameLibrary} sync
     expect 'game("games/Newer") == {art: app(14; "cover.jpg"), hero: app(14; "hero.jpg"), logo: kept("playstation"; "UP1-NEWER_00-GAME"; "logo.png")}'
-    expect 'game("games/Newest") == {art: app(15; "cover.jpg"), hero: null, logo: null}'
+    expect 'game("games/Newest") == {art: app(15; "cover.jpg"), hero: null, logo: app(15; "logo.png")}'
+    test "$(cat "$pictures/steam/15/logo.png")" = 'the logo of the new app'
+    test "$(requests '/steam/15/9a0b/logo_2x.png')" = 1
+    test "$(requests '/steam/15/logo')" = 0
+    test "$(requests '/steam/14/logo')" = 0
     expect_matches 'found.Newer == {steam: "14", nintendo: null, playstation: "UP1-NEWER_00-GAME"}'
     test "$(find "$pictures/playstation/UP1-NEWER_00-GAME" -type f -printf '%f')" = logo.png
     test -z "$(find "$pictures" -mindepth 1 -maxdepth 1 -name '.*')"
