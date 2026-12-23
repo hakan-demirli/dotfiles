@@ -25,7 +25,6 @@ let
       owner.system_account.username;
   passwordIsOwner = cfg.passwordAccount == "owner";
   lockedUsername = if passwordIsOwner then "root" else ownerUsername;
-  impermanenceEnabled = host.impermanence.enable or false;
   passwordHashPath = secretAccount: "/run/bootstrap-secrets/${secretAccount}/password-hash";
   sudoGuests = lib.filterAttrs (id: account: id != ownerId && account.sudo_capable) (
     (inputs.infra-lib.lib.mkAccounts { inherit lib; }).onHost cluster host.id
@@ -139,8 +138,6 @@ in
       users.deps = lib.mkAfter [ "bootstrapPassword" ];
     };
 
-    environment.persistence = lib.mkIf impermanenceEnabled {
-      "/persist/system".directories = [ "/var/lib/sops-nix" ];
-    };
+    system.impermanence.persistentDirs = [ "/var/lib/sops-nix" ];
   };
 }

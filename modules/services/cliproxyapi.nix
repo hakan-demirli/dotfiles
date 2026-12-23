@@ -1,13 +1,8 @@
 {
   config,
-  host,
-  lib,
   pkgs,
   ...
 }:
-let
-  impermanenceEnabled = host.impermanence.enable or false;
-in
 {
   services.cliproxyapi = {
     enable = true;
@@ -44,15 +39,13 @@ in
     };
   };
 
-  environment.persistence = lib.mkIf impermanenceEnabled {
-    "/persist/system".directories = [
-      {
-        directory = "/var/lib/cliproxyapi";
-        inherit (config.services.cliproxyapi) user group;
-        mode = "0700";
-      }
-    ];
-  };
+  system.impermanence.persistentDirs = [
+    {
+      directory = "/var/lib/cliproxyapi";
+      inherit (config.services.cliproxyapi) user group;
+      mode = "0700";
+    }
+  ];
 
   sops.secrets."cliproxyapi/api-key" = { };
 

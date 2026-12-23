@@ -44,7 +44,6 @@ let
       class = "personal";
       owner = "user-test";
     };
-    impermanence.enable = false;
   };
   tailscaleUseAuthKeyOption =
     { lib, ... }:
@@ -65,7 +64,7 @@ let
     {
       imports = [
         inputs.sops-nix.nixosModules.sops
-        inputs.impermanence.nixosModules.impermanence
+        (inputs.infra-lib + "/modules/system/persistent-dirs.nix")
         tailscaleUseAuthKeyOption
         (self + /modules/services/sops.nix)
       ];
