@@ -34,7 +34,10 @@ let
   home = config.home.homeDirectory;
   data = "${config.xdg.dataHome}/game-library";
   program = name: "/run/current-system/sw/bin/${name}";
-  steamPicture = file: "https://shared.steamstatic.com/store_item_assets/steam/apps/{id}/${file}";
+  steamPictures = "https://shared.steamstatic.com/store_item_assets";
+  nintendoGames = "https://searching.nintendo-europe.com/en/select?wt=json&fl=fs_id,title,system_names_txt,image_url_h2x1_s,image_url_h16x9_s,image_url_sq_s";
+  thumbnails = "libretro-thumbnails";
+  urlJson = value: lib.escapeURL (builtins.toJSON value);
 
   # Every emulated system has a folder of games in ~/Games.
   systems = [
@@ -181,31 +184,81 @@ let
         pkgs.writeText "game-library.json" (
           builtins.toJSON {
             library = "${data}/library.json";
-            # The pictures from Steam, in one folder for each app. They come
-            # again when they are gone.
+            # The pictures from the stores, in one folder for each game of
+            # a store. They come again when they are gone.
             pictures = "${data}/pictures";
-            # The Steam app of each title: the ones that the user chose, and
-            # the ones that the search found.
-            matches = "${data}/steam.json";
+            # The game of each store for a title: the ones that the user
+            # chose, and the ones that the searches found.
+            matches = "${data}/matches.json";
             games = "${home}/Desktop/Games";
             shell = lib.getExe pkgs.bash;
             stream = lib.getExe streamGame;
-            # Steam answers with the details of the app that has this id.
-            steam = "https://store.steampowered.com/api/appdetails?appids={id}";
-            # Steam answers with the apps that are like this title, with their
-            # names in one language and from one store, so the answer is the
-            # same in every place.
-            search = "https://store.steampowered.com/api/storesearch/?term={title}&l=english&cc=US";
-            # Steam has the wide picture and the logo of an app in two sizes or
-            # in one. The first address that answers gives the picture.
-            hero = map steamPicture [
-              "library_hero_2x.jpg"
-              "library_hero.jpg"
-            ];
-            logo = map steamPicture [
-              "logo_2x.png"
-              "logo.png"
-            ];
+            # A store gets one request in this number of seconds, and a sync
+            # asks the stores about this number of new games. The stores do
+            # not tell their limits, so these are far below what they accept.
+            pace = 1;
+            budget = 50;
+            steam = {
+              # Steam answers with the apps that are like this title, with
+              # their names in one language and from one store, so the answer
+              # is the same in every place.
+              search = "https://store.steampowered.com/api/storesearch/?term={title}&l=english&cc=US";
+              # Steam answers with the names and the pictures of these apps.
+              items = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json={input}";
+              picture = "${steamPictures}/{path}";
+              # Steam has the logo of an app in two sizes, in one or not at
+              # all. The first address that answers gives the picture.
+              logo = map (file: "${steamPictures}/steam/apps/{id}/${file}") [
+                "logo_2x.png"
+                "logo.png"
+              ];
+            };
+            nintendo = {
+              search = "${nintendoGames}&q={title}&fq=type:GAME&rows=10";
+              games = "${nintendoGames}&q=*&fq=fs_id:({ids})&rows={count}";
+              # The store has no logos. The thumbnails of RetroArch have the
+              # logos of the games of the old systems, in one repository for
+              # each system. The store gives a system this name.
+              thumbnails = {
+                "Nintendo Entertainment System" = "Nintendo_-_Nintendo_Entertainment_System";
+                "Super Nintendo Entertainment System" = "Nintendo_-_Super_Nintendo_Entertainment_System";
+                "Nintendo 64" = "Nintendo_-_Nintendo_64";
+                "Nintendo GameCube" = "Nintendo_-_GameCube";
+                "Wii" = "Nintendo_-_Wii";
+                "Wii U" = "Nintendo_-_Wii_U";
+                "Game Boy" = "Nintendo_-_Game_Boy";
+                "Game Boy Color" = "Nintendo_-_Game_Boy_Color";
+                "Game Boy Advance" = "Nintendo_-_Game_Boy_Advance";
+                "Nintendo DS" = "Nintendo_-_Nintendo_DS";
+                "Nintendo 3DS" = "Nintendo_-_Nintendo_3DS";
+              };
+              names = "https://api.github.com/repos/${thumbnails}/{system}/git/trees/master?recursive=1";
+              logo = "https://raw.githubusercontent.com/${thumbnails}/{system}/master/{path}";
+            };
+            playstation = {
+              search = "https://store.playstation.com/store/api/chihiro/00_09_000/tumbler/US/en/999/{title}?suggested_size=5&mode=game";
+              # The store answers a question that it knows by this number.
+              product = "https://web.np.playstation.com/api/graphql/v1/op?operationName=metGetProductById&variables=${
+                lib.replaceStrings [ (lib.escapeURL "{id}") ] [ "{id}" ] (urlJson {
+                  productId = "{id}";
+                })
+              }&extensions=${
+                urlJson {
+                  persistedQuery = {
+                    version = 1;
+                    sha256Hash = "a128042177bd93dd831164103d53b73ef790d56f51dae647064cb8f9d9fc9d1a";
+                  };
+                }
+              }";
+              headers = {
+                content-type = "application/json";
+                x-psn-store-locale-override = "en-US";
+              };
+            };
+            gog = {
+              search = "https://catalog.gog.com/v1/catalog?query=like:{title}&limit=10&productType=in:game,pack";
+              game = "https://api.gog.com/v2/games/{id}";
+            };
             systems = map (system: system // { directory = "${home}/Games/${system.id}"; }) systems;
             inherit programs;
             hosts = streamingHosts;

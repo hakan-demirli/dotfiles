@@ -5,18 +5,22 @@ import asyncio
 import fcntl
 import http.client
 import json
+import math
 import os
+import re
 import shutil
 import struct
 import sys
 import tempfile
+import time
 import unicodedata
 import urllib.error
 import urllib.request
 import zlib
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
+from enum import IntEnum
 from http import HTTPStatus
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -28,10 +32,107 @@ START = "start.sh"
 COVER = "cover"
 HERO = "hero"
 LOGO = "logo"
-# The word that the user gives in place of the id of an app, for a game that Steam does not have.
-NO_APP = "none"
+# The word that the user gives in place of the id of a game, for a game that a store does not have.
+NO_GAME = "none"
 # A name can be with or without them: Baldur's Gate and Baldurs Gate are one name.
 APOSTROPHES = "'\u2019"
+# A name can have a number in Roman digits: Final Fantasy X is Final Fantasy 10.
+ROMAN = {
+    "ii": "2",
+    "iii": "3",
+    "iv": "4",
+    "v": "5",
+    "vi": "6",
+    "vii": "7",
+    "viii": "8",
+    "ix": "9",
+    "x": "10",
+    "xi": "11",
+    "xii": "12",
+    "xiii": "13",
+    "xiv": "14",
+    "xv": "15",
+    "xvi": "16",
+}
+# The words of a name that tell an edition of a game, and not another game.
+EDITION = frozenset(
+    {
+        "4k",
+        "anniversary",
+        "classic",
+        "complete",
+        "cut",
+        "definitive",
+        "deluxe",
+        "digital",
+        "directors",
+        "edition",
+        "enhanced",
+        "final",
+        "game",
+        "gold",
+        "goty",
+        "hd",
+        "legacy",
+        "legendary",
+        "of",
+        "premium",
+        "remaster",
+        "remastered",
+        "special",
+        "standard",
+        "the",
+        "uhd",
+        "ultimate",
+        "year",
+    }
+)
+# The words of a name that tell a thing that comes with a game, and not the game.
+EXTRAS = frozenset({"artbook", "demo", "dlc", "ost", "playtest", "soundtrack"})
+# The parts of a title that tell the region or the version of a file: (USA), [v1.2].
+TAGS = re.compile(r"\([^)]*\)|\[[^\]]*\]")
+# A name of first letters with dots: S.T.A.L.K.E.R.
+INITIALS = re.compile(r"\b(?:[^\W\d_]\.){2,}")
+# The signs between a name and its subtitle.
+PARTS = re.compile(r":|\s[-\u2013\u2014]\s|[\u2013\u2014/]")
+# The maker of a game at the start of its name: Marvel's Spider-Man.
+MAKER = re.compile(r"(?:\w+\s){0,2}\w+['\u2019]s\s")
+# The article of a name, where a list of names has it after the name: Legend of Zelda, The.
+ARTICLE = re.compile(r", The\b")
+# The store of Nintendo gives a picture in its small size. The large one has
+# the same address with the other size in it.
+NINTENDO_SMALL = "image500w"
+NINTENDO_LARGE = "image1600w"
+# The thumbnails of a system: the folder of its logos, the mode of a file
+# that is only a link to another one, and the regions of a game, the first
+# choice first.
+THUMBNAIL_LOGOS = "Named_Logos/"
+THUMBNAIL_LINK = "120000"
+THUMBNAIL_REGIONS = ("(USA", "(World", "(Europe")
+# The pictures of a product of the PlayStation store, by their roles there:
+# the first role that the product has gives the picture. A cover shows the
+# name of the game, and a wide picture does not.
+PLAYSTATION_COVERS = (
+    "SIXTEEN_BY_NINE_BANNER",
+    "EDITION_KEY_ART",
+    "FOUR_BY_THREE_BANNER",
+    "MASTER",
+)
+PLAYSTATION_HEROES = ("GAMEHUB_COVER_ART", "BACKGROUND", "BACKGROUND_LAYER_ART")
+PLAYSTATION_LOGOS = ("LOGO",)
+# The widths at which the PlayStation store gives a cover and a wide picture.
+PLAYSTATION_COVER_WIDTH = 920
+PLAYSTATION_HERO_WIDTH = 1920
+# The size at which GOG gives a cover, by its name there, and the wide
+# pictures of a game of GOG: the first one that the game has gives the picture.
+GOG_COVER = "800"
+GOG_HEROES = ("galaxyBackgroundImage", "backgroundImage")
+# A store that refused a request gets no request for this time.
+REST_SECONDS = 15 * 60
+# A store gets new games. So it gets the question for a title that it did
+# not have again after this time.
+ASK_AGAIN_DAYS = 30
+SECONDS_OF_DAY = 24 * 60 * 60
 STREAM_WINDOW = " - Moonlight$"
 ART_EXTENSIONS = ("png", "jpg", "jpeg", "webp")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -57,6 +158,17 @@ class Missing(LibraryError):
 
 class Unreachable(LibraryError):
     # The address gives no answer now. It can give one at a later time.
+    pass
+
+
+class Failed(LibraryError):
+    # The address refuses the request, or its answer does not have the form
+    # that this program knows. The same request would get the same answer.
+    pass
+
+
+class Resting(LibraryError):
+    # The store refused a request a short time before now.
     pass
 
 
@@ -102,10 +214,13 @@ class Pictures:
     logo: Place
 
 
+KINDS = frozenset(field.name for field in fields(Pictures))
+
+
 @dataclass(frozen=True)
 class Game:
-    # A game of the library. Steam can have its pictures. A game of this device
-    # can also have pictures of its own, which the user put next to it.
+    # A game of the library. A store can have its pictures. A game can also
+    # have pictures of its own, which the user gave it.
     title: str
     fields: dict[str, Any]
     own: Pictures | None
@@ -127,26 +242,58 @@ class Column:
 
 
 @dataclass(frozen=True)
-class App:
-    id: int
+class Named:
+    # A game of a store, by its id there, with the name that the store gives it.
+    id: str
     name: str
+
+
+class Fit(IntEnum):
+    # How the name of a game of a store fits a title. A lower fit is the better one.
+    # The name is the title.
+    SAME = 0
+    # The name is the title and the words of an edition: Okami is Okami HD.
+    EDITION = 1
+    # A word of the title is the first letters of words of the name: GTA V is Grand Theft Auto V.
+    SHORT = 2
+    # The name is the title and a subtitle: Sekiro is Sekiro: Shadows Die Twice.
+    SUBTITLE = 3
+    # The title is the subtitle of the name: Skyrim is The Elder Scrolls V: Skyrim.
+    WITHIN = 4
+
+
+@dataclass(frozen=True)
+class Found:
+    # The answer of a store to the search for a title, and the day of the
+    # answer: its game for the title, or no game for a title that it does not have.
+    game: str | None
+    day: int
 
 
 @dataclass(frozen=True)
 class Matches:
-    # The Steam app of a title, or no app for a title that Steam does not have.
-    # The user chose some of them, and the search found the others.
-    chosen: dict[str, int | None]
-    found: dict[str, int | None]
+    # The game of each store for a title. The user chose some of them, and the
+    # searches found the others. A store that refused a request has the time
+    # of that here.
+    chosen: dict[str, dict[str, str | None]]
+    found: dict[str, dict[str, Found]]
+    refused: dict[str, int]
 
-    def known(self, title: str) -> bool:
-        return title in self.chosen or title in self.found
+    def asked(self, title: str, store: str, day: int) -> bool:
+        if store in self.chosen.get(title, {}):
+            return True
+        found = self.found.get(title, {}).get(store)
+        return found is not None and (
+            found.game is not None or day - found.day < ASK_AGAIN_DAYS
+        )
 
-    def app(self, title: str) -> int | None:
+    def game(self, title: str, store: str) -> str | None:
         # The choice of the user is above the answer of the search.
-        if title in self.chosen:
-            return self.chosen[title]
-        return self.found.get(title)
+        chosen = self.chosen.get(title, {})
+        if store in chosen:
+            return chosen[store]
+        found = self.found.get(title, {}).get(store)
+        return None if found is None else found.game
 
 
 @dataclass(frozen=True)
@@ -156,10 +303,21 @@ class Picture:
 
 
 @dataclass(frozen=True)
-class SteamArt:
-    # The pictures of an app on Steam. An app can be without a wide picture and without a logo.
-    title: str
-    art: Picture
+class Offer:
+    # The addresses of the pictures of a game of a store. A store can have a
+    # picture in more than one size or place: the first address that has a
+    # picture gives it.
+    name: str
+    cover: tuple[str, ...]
+    hero: tuple[str, ...]
+    logo: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Art:
+    # The pictures of a game of a store. A store can be without a picture of a kind.
+    name: str
+    cover: Picture | None
     hero: Picture | None
     logo: Picture | None
 
@@ -182,15 +340,48 @@ class Box:
 
 
 @dataclass(frozen=True)
+class Steam:
+    search: str
+    items: str
+    picture: str
+    logo: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Nintendo:
+    search: str
+    games: str
+    # The repository of the thumbnails of a system, by the name that the store gives the system.
+    thumbnails: dict[str, str]
+    names: str
+    logo: str
+
+
+@dataclass(frozen=True)
+class PlayStation:
+    search: str
+    product: str
+    headers: dict[str, str]
+
+
+@dataclass(frozen=True)
+class Gog:
+    search: str
+    game: str
+
+
+@dataclass(frozen=True)
 class Config:
     library: Path
     games: Path
     shell: str
     stream: str
-    steam: str
-    search: str
-    hero: tuple[str, ...]
-    logo: tuple[str, ...]
+    steam: Steam
+    nintendo: Nintendo
+    playstation: PlayStation
+    gog: Gog
+    pace: float
+    budget: int
     pictures: Path
     matches: Path
     systems: tuple[System, ...]
@@ -210,10 +401,36 @@ def load_config(path: str) -> Config:
             games=Path(raw["games"]),
             shell=str(raw["shell"]),
             stream=str(raw["stream"]),
-            steam=str(raw["steam"]),
-            search=str(raw["search"]),
-            hero=tuple(str(url) for url in raw["hero"]),
-            logo=tuple(str(url) for url in raw["logo"]),
+            steam=Steam(
+                search=str(raw["steam"]["search"]),
+                items=str(raw["steam"]["items"]),
+                picture=str(raw["steam"]["picture"]),
+                logo=tuple(str(url) for url in raw["steam"]["logo"]),
+            ),
+            nintendo=Nintendo(
+                search=str(raw["nintendo"]["search"]),
+                games=str(raw["nintendo"]["games"]),
+                thumbnails={
+                    str(system): str(repository)
+                    for system, repository in raw["nintendo"]["thumbnails"].items()
+                },
+                names=str(raw["nintendo"]["names"]),
+                logo=str(raw["nintendo"]["logo"]),
+            ),
+            playstation=PlayStation(
+                search=str(raw["playstation"]["search"]),
+                product=str(raw["playstation"]["product"]),
+                headers={
+                    str(name): str(value)
+                    for name, value in raw["playstation"]["headers"].items()
+                },
+            ),
+            gog=Gog(
+                search=str(raw["gog"]["search"]),
+                game=str(raw["gog"]["game"]),
+            ),
+            pace=float(raw["pace"]),
+            budget=int(raw["budget"]),
             pictures=Path(raw["pictures"]),
             matches=Path(raw["matches"]),
             systems=tuple(
@@ -244,7 +461,7 @@ def load_config(path: str) -> Config:
                 for host in raw["hosts"]
             ),
         )
-    except (OSError, ValueError, KeyError, TypeError) as e:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise LibraryError(f"cannot read {path}: {e}") from e
 
 
@@ -286,7 +503,7 @@ def game_directories(config: Config) -> list[Path]:
 
 def game_pictures(directory: Path) -> Pictures:
     # The pictures of one game in a folder of its own: next to a game of this
-    # device, or in the folder of a Steam app.
+    # device, or in the folder of a game of a store.
     return Pictures(
         art=Place(directory, COVER),
         hero=Place(directory, HERO),
@@ -346,19 +563,39 @@ def roms(system: System) -> list[Game]:
     ]
 
 
-def fetch(url: str) -> bytes:
+class Web:
+    # The way to the stores. A request waits for its turn, so that the stores
+    # do not get the requests faster than the pace.
+    def __init__(self, pace: float) -> None:
+        self.pace = pace
+        self.turn = 0.0
+
+    def get(self, url: str, headers: dict[str, str] | None = None) -> bytes:
+        time.sleep(max(0.0, self.turn - time.monotonic()))
+        self.turn = time.monotonic() + self.pace
+        try:
+            request = urllib.request.Request(url, headers=headers or {})
+            with urllib.request.urlopen(
+                request, timeout=FETCH_TIMEOUT_SECONDS
+            ) as response:
+                return response.read()
+        except urllib.error.HTTPError as e:
+            if e.code == HTTPStatus.NOT_FOUND:
+                raise Missing(f"{url} is not there") from e
+            # An address that refuses to answer has too much work, or a limit of requests.
+            raise Failed(f"cannot get {url}: {e}") from e
+        except (OSError, http.client.HTTPException) as e:
+            raise Unreachable(f"cannot get {url}: {e}") from e
+        except ValueError as e:
+            raise LibraryError(f"cannot get {url}: {e}") from e
+
+
+@contextmanager
+def reading(store: str, subject: str) -> Iterator[None]:
     try:
-        with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
-            return response.read()
-    except urllib.error.HTTPError as e:
-        if e.code == HTTPStatus.NOT_FOUND:
-            raise Missing(f"{url} is not there") from e
-        # An address that refuses to answer now has too much work, or a limit of requests.
-        raise Unreachable(f"cannot get {url}: {e}") from e
-    except (OSError, http.client.HTTPException) as e:
-        raise Unreachable(f"cannot get {url}: {e}") from e
-    except ValueError as e:
-        raise LibraryError(f"cannot get {url}: {e}") from e
+        yield
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise Failed(f"{store} gave an unknown answer for {subject}") from e
 
 
 def png_chunks(data: bytes) -> Iterator[tuple[bytes, bytes]]:
@@ -481,7 +718,7 @@ def solid_box(png: Png) -> Box | None:
 
 
 def cut(logo: Picture) -> Picture:
-    # Steam gives a logo in the middle of a clear picture, and the home screen
+    # A store gives a logo in the middle of a clear picture, and the home screen
     # shows a picture as large as its place lets it. So the clear edges go. A
     # logo that this does not read keeps them.
     if logo.extension != "png":
@@ -505,49 +742,43 @@ def cut(logo: Picture) -> Picture:
     )
 
 
-def picture(url: str) -> Picture:
+def picture(web: Web, url: str) -> Picture:
     extension = PurePosixPath(urlsplit(url).path).suffix.lower().removeprefix(".")
     if extension not in ART_EXTENSIONS:
-        raise LibraryError(f"Steam gave a picture of an unknown type: {url}")
-    return Picture(extension, fetch(url))
+        raise Missing(f"{url} is not a picture of a type that the home screen shows")
+    return Picture(extension, web.get(url))
 
 
-def first_picture(urls: tuple[str, ...], app: int) -> Picture | None:
-    # Steam has a picture in two sizes, in one size or not at all. The first
-    # address that has a picture gives it.
+def first_picture(web: Web, urls: tuple[str, ...]) -> Picture | None:
     for url in urls:
         try:
-            return picture(url.replace("{id}", str(app)))
+            return picture(web, url)
         except Missing:
             continue
     return None
 
 
-def steam_art(config: Config, app: int) -> SteamArt:
-    answer = fetch(config.steam.replace("{id}", str(app)))
-    try:
-        entry = json.loads(answer)[str(app)]
-        if not entry["success"]:
-            raise LibraryError(f"Steam has no app {app}")
-        title = str(entry["data"]["name"])
-        url = str(entry["data"]["header_image"])
-    except (ValueError, KeyError, TypeError) as e:
-        raise LibraryError(f"Steam gave an unknown answer for the app {app}") from e
-    logo = first_picture(config.logo, app)
-    return SteamArt(
-        title=title,
-        art=picture(url),
-        hero=first_picture(config.hero, app),
+def pictures(web: Web, offer: Offer, kinds: frozenset[str]) -> Art:
+    # A store gives only the kinds of pictures that a game does not have.
+    def wanted(kind: str, urls: tuple[str, ...]) -> Picture | None:
+        return first_picture(web, urls) if kind in kinds else None
+
+    logo = wanted("logo", offer.logo)
+    return Art(
+        name=offer.name,
+        cover=wanted("art", offer.cover),
+        hero=wanted("hero", offer.hero),
         logo=None if logo is None else cut(logo),
     )
 
 
-def words(name: str) -> tuple[str, ...]:
+def plain(name: str) -> tuple[str, ...]:
     # The words of a name without their case, their accents and their signs:
     # ELDEN RING and Elden Ring are one name, with or without a trademark sign.
+    joined = INITIALS.sub(lambda initials: initials.group().replace(".", ""), name)
     letters = (
         letter
-        for letter in unicodedata.normalize("NFD", name.casefold())
+        for letter in unicodedata.normalize("NFD", joined.casefold())
         if letter not in APOSTROPHES and unicodedata.category(letter) != "Mn"
     )
     return tuple(
@@ -555,31 +786,373 @@ def words(name: str) -> tuple[str, ...]:
     )
 
 
-def closest(title: str, apps: list[App]) -> App | None:
-    # Steam answers with the apps that are like the title, and not with the
-    # game first: Hades II is before Hades. So the app with the name of the
-    # title is the game. Without one, it is the first app whose name starts
-    # with the title: Okami is Okami HD. Any other app is not the game.
-    wanted = words(title)
-    if not wanted:
+def words(name: str) -> tuple[str, ...]:
+    return tuple(ROMAN.get(word, word) for word in plain(name))
+
+
+def bare(name: tuple[str, ...]) -> tuple[str, ...]:
+    # A name can be with or without the article at its start: The Witcher 3
+    # and Witcher 3 are one name.
+    return name[1:] if name[:1] == ("the",) else name
+
+
+def parts(name: str) -> list[tuple[str, ...]]:
+    # The words of a name and of each of its subtitles.
+    return [part for part in map(words, PARTS.split(name)) if part]
+
+
+def term(title: str) -> tuple[str, ...]:
+    # The words of a title for the search of a store. A sign between the words
+    # can hide the game: Steam finds nothing for a title with a dash in it.
+    return plain(TAGS.sub(" ", title))
+
+
+def covered(title: tuple[str, ...], name: tuple[str, ...]) -> tuple[int, bool] | None:
+    # The number of the first words of a name that are the title, and if a
+    # word of the title is there in its long form. A word of the title is the
+    # same word of the name, or the first letters of the next words of the name.
+    count = 0
+    short = False
+    for word in title:
+        if name[count : count + 1] == (word,):
+            count += 1
+        elif (
+            len(word) > 1
+            and word.isalpha()
+            and tuple(long[0] for long in name[count : count + len(word)])
+            == tuple(word)
+        ):
+            count += len(word)
+            short = True
+        else:
+            return None
+    return count, short
+
+
+def fit(title: tuple[str, ...], name: str) -> Fit | None:
+    # A name with another word after the title is another game: Dark Souls is
+    # not Dark Souls III, and Minecraft is not Minecraft Dungeons.
+    if EXTRAS.intersection(words(name)):
         return None
-    named = [(words(app.name), app) for app in apps]
-    same = [app for name, app in named if name == wanted]
-    longer = [app for name, app in named if name[: len(wanted)] == wanted]
-    return next(iter(same + longer), None)
+    maker = MAKER.match(name)
+    fits = []
+    for text in (name, *([name[maker.end() :]] if maker else [])):
+        whole = bare(words(text))
+        cover = covered(title, whole)
+        if cover is None:
+            continue
+        count, short = cover
+        if EDITION.issuperset(whole[count:]):
+            fits.append(
+                Fit.SHORT if short else Fit.SAME if count == len(whole) else Fit.EDITION
+            )
+        elif not short and bare(parts(text)[0]) == title:
+            fits.append(Fit.SUBTITLE)
+    if fits:
+        return min(fits)
+    for part in map(bare, parts(name)[1:]):
+        if part[: len(title)] == title and EDITION.issuperset(part[len(title) :]):
+            return Fit.WITHIN
+    return None
 
 
-def search(config: Config, title: str) -> App | None:
-    answer = fetch(config.search.replace("{title}", quote(title, safe="")))
-    try:
-        apps = [
-            App(int(item["id"]), str(item["name"]))
-            for item in json.loads(answer)["items"]
-            if item["type"] == "app"
+def closest(title: str, games: list[Named]) -> Named | None:
+    # A store answers with the games that are like the title, and not with the
+    # game first: Hades II is before Hades. So the game is the one whose name
+    # fits the title best, and of two that fit as well, the first in the answer.
+    wanted = bare(words(TAGS.sub(" ", title)))
+    best: tuple[Fit, Named] | None = None
+    for game in games if wanted else []:
+        how = fit(wanted, game.name)
+        if how is not None and (best is None or how < best[0]):
+            best = (how, game)
+    return None if best is None else best[1]
+
+
+def steam_search(config: Config, web: Web, wanted: tuple[str, ...]) -> list[Named]:
+    # Steam finds only the apps that have every word of the search, and a title
+    # can end with a word that Steam does not know, as the short name of an
+    # edition. So the last words go, one after the other, while Steam finds
+    # nothing and four of each five words stay.
+    least = max(1, -(-len(wanted) * 4 // 5))
+    for count in range(len(wanted), least - 1, -1):
+        asked = " ".join(wanted[:count])
+        answer = web.get(config.steam.search.replace("{title}", quote(asked, safe="")))
+        with reading("Steam", f"the search for {asked}"):
+            apps = [
+                Named(str(int(item["id"])), str(item["name"]))
+                for item in json.loads(answer)["items"]
+                if item["type"] == "app"
+            ]
+        if apps:
+            return apps
+    return []
+
+
+def steam_offers(config: Config, web: Web, apps: list[str]) -> dict[str, Offer]:
+    # One request gives the pictures of all the apps. A new app has its
+    # pictures at addresses that only this answer tells.
+    def addresses(assets: dict[str, Any], kinds: tuple[str, ...]) -> tuple[str, ...]:
+        form = str(assets["asset_url_format"])
+        return tuple(
+            config.steam.picture.replace(
+                "{path}", form.replace("${FILENAME}", str(assets[kind]))
+            )
+            for kind in kinds
+            if kind in assets
+        )
+
+    request = {
+        "ids": [{"appid": int(app)} for app in apps],
+        "context": {"language": "english", "country_code": "US"},
+        "data_request": {"include_assets": True},
+    }
+    answer = web.get(
+        config.steam.items.replace(
+            "{input}", quote(json.dumps(request, separators=(",", ":")), safe="")
+        )
+    )
+    offers = {}
+    with reading("Steam", "the pictures of its apps"):
+        for item in json.loads(answer)["response"].get("store_items", []):
+            assets = item.get("assets")
+            if item["success"] != 1 or assets is None:
+                continue
+            app = str(int(item["appid"]))
+            offers[app] = Offer(
+                name=str(item["name"]),
+                cover=addresses(assets, ("header",)),
+                hero=addresses(assets, ("library_hero_2x", "library_hero")),
+                # The answer does not tell the logo. An app has it in two
+                # sizes, in one or not at all.
+                logo=tuple(url.replace("{id}", app) for url in config.steam.logo),
+            )
+    return offers
+
+
+def nintendo_search(config: Config, web: Web, wanted: tuple[str, ...]) -> list[Named]:
+    asked = " ".join(wanted)
+    answer = web.get(config.nintendo.search.replace("{title}", quote(asked, safe="")))
+    with reading("Nintendo", f"the search for {asked}"):
+        return [
+            Named(str(game["fs_id"]), str(game["title"]))
+            for game in json.loads(answer)["response"]["docs"]
         ]
-    except (ValueError, KeyError, TypeError) as e:
-        raise LibraryError(f"Steam gave an unknown answer for the title {title}") from e
-    return closest(title, apps)
+
+
+def thumbnail_logos(config: Config, web: Web, repository: str) -> list[str]:
+    answer = web.get(config.nintendo.names.replace("{system}", repository))
+    with reading("The thumbnails", f"the logos of {repository}"):
+        return [
+            str(file["path"])
+            for file in json.loads(answer)["tree"]
+            if file["mode"] != THUMBNAIL_LINK
+            and str(file["path"]).startswith(THUMBNAIL_LOGOS)
+        ]
+
+
+def nintendo_logo(
+    config: Config,
+    web: Web,
+    name: str,
+    systems: list[str],
+    logos: dict[str, list[str]],
+) -> tuple[str, ...]:
+    # The store of Nintendo has no logos. The thumbnails of an old system have
+    # the logo of a game under its name there, with the region of the game:
+    # Legend of Zelda, The - Ocarina of Time (USA).
+    def region(path: str) -> int:
+        return next(
+            (place for place, region in enumerate(THUMBNAIL_REGIONS) if region in path),
+            len(THUMBNAIL_REGIONS),
+        )
+
+    wanted = bare(words(name))
+    for system in systems:
+        repository = config.nintendo.thumbnails.get(system)
+        if repository is None:
+            continue
+        if repository not in logos:
+            logos[repository] = thumbnail_logos(config, web, repository)
+        same = [
+            path
+            for path in logos[repository]
+            if bare(words(TAGS.sub(" ", ARTICLE.sub("", PurePosixPath(path).stem))))
+            == wanted
+        ]
+        if same:
+            first = min(same, key=lambda path: (region(path), len(path), path))
+            return (
+                config.nintendo.logo.replace("{system}", repository).replace(
+                    "{path}", quote(first)
+                ),
+            )
+    return ()
+
+
+def nintendo_offers(config: Config, web: Web, ids: list[str]) -> dict[str, Offer]:
+    # One request gives the pictures of all the games.
+    answer = web.get(
+        config.nintendo.games.replace(
+            "{ids}", quote(" OR ".join(f'"{id}"' for id in ids), safe="")
+        ).replace("{count}", str(len(ids)))
+    )
+    with reading("Nintendo", "the pictures of its games"):
+        games = [
+            (
+                str(game["fs_id"]),
+                str(game["title"]),
+                [str(system) for system in game.get("system_names_txt", [])],
+                [
+                    str(game[shape])
+                    for shape in ("image_url_h2x1_s", "image_url_h16x9_s")
+                    if shape in game
+                ],
+                [str(game[shape]) for shape in ("image_url_sq_s",) if shape in game],
+            )
+            for game in json.loads(answer)["response"]["docs"]
+        ]
+    logos: dict[str, list[str]] = {}
+    return {
+        id: Offer(
+            name=name,
+            cover=(*wide, *square),
+            hero=tuple(
+                url.replace(NINTENDO_SMALL, NINTENDO_LARGE)
+                for url in wide
+                if NINTENDO_SMALL in url
+            ),
+            logo=nintendo_logo(config, web, name, systems, logos),
+        )
+        for id, name, systems, wide, square in games
+    }
+
+
+def playstation_search(
+    config: Config, web: Web, wanted: tuple[str, ...]
+) -> list[Named]:
+    asked = " ".join(wanted)
+    answer = web.get(
+        config.playstation.search.replace("{title}", quote(asked, safe=""))
+    )
+    with reading("PlayStation", f"the search for {asked}"):
+        return [
+            Named(str(product["id"]), str(product["name"]))
+            for product in json.loads(answer)["links"]
+            # The store has the things that come with a game too.
+            if product.get("top_category") == "downloadable_game"
+        ]
+
+
+def playstation_offers(config: Config, web: Web, ids: list[str]) -> dict[str, Offer]:
+    def addresses(
+        by_role: dict[str, str], roles: tuple[str, ...], width: int | None
+    ) -> tuple[str, ...]:
+        return tuple(
+            by_role[role] if width is None else f"{by_role[role]}?w={width}"
+            for role in roles
+            if role in by_role
+        )
+
+    offers = {}
+    for id in ids:
+        answer = web.get(
+            config.playstation.product.replace("{id}", id), config.playstation.headers
+        )
+        with reading("PlayStation", f"the product {id}"):
+            product = json.loads(answer)["data"]["productRetrieve"]
+            if product is None:
+                continue
+            by_role: dict[str, str] = {}
+            for media in (
+                *product["media"],
+                *(product.get("concept") or {}).get("media", []),
+            ):
+                if media["type"] == "IMAGE":
+                    by_role.setdefault(str(media["role"]), str(media["url"]))
+            offers[id] = Offer(
+                name=str(product["name"]),
+                cover=addresses(by_role, PLAYSTATION_COVERS, PLAYSTATION_COVER_WIDTH),
+                hero=addresses(by_role, PLAYSTATION_HEROES, PLAYSTATION_HERO_WIDTH),
+                logo=addresses(by_role, PLAYSTATION_LOGOS, None),
+            )
+    return offers
+
+
+def gog_search(config: Config, web: Web, wanted: tuple[str, ...]) -> list[Named]:
+    asked = " ".join(wanted)
+    answer = web.get(config.gog.search.replace("{title}", quote(asked, safe="")))
+    with reading("GOG", f"the search for {asked}"):
+        return [
+            Named(str(game["id"]), str(game["title"]))
+            for game in json.loads(answer)["products"]
+        ]
+
+
+def gog_offers(config: Config, web: Web, ids: list[str]) -> dict[str, Offer]:
+    offers = {}
+    for id in ids:
+        try:
+            answer = web.get(config.gog.game.replace("{id}", id))
+        except Missing:
+            continue
+        with reading("GOG", f"the game {id}"):
+            game = json.loads(answer)
+            links = game["_links"]
+            product = game["_embedded"]["product"]
+            offers[id] = Offer(
+                name=str(product["title"]),
+                # The address of the cover has a place for the name of a size.
+                cover=tuple(
+                    str(product["_links"][kind]["href"]).replace(
+                        "{formatter}", GOG_COVER
+                    )
+                    for kind in ("image",)
+                    if kind in product["_links"]
+                ),
+                hero=tuple(
+                    str(links[kind]["href"]) for kind in GOG_HEROES if kind in links
+                ),
+                logo=tuple(
+                    str(links[kind]["href"]) for kind in ("logo",) if kind in links
+                ),
+            )
+    return offers
+
+
+@dataclass(frozen=True)
+class Store:
+    # A place that has pictures of games. It finds the games that are like the
+    # words of a title, and it gives the addresses of the pictures of its games.
+    id: str
+    title: str
+    ids: re.Pattern[str]
+    search: Callable[[Config, Web, tuple[str, ...]], list[Named]]
+    offers: Callable[[Config, Web, list[str]], dict[str, Offer]]
+
+
+# A store gives the pictures of a kind that the stores before it do not have.
+STORES = {
+    store.id: store
+    for store in (
+        Store("steam", "Steam", re.compile("[1-9][0-9]*"), steam_search, steam_offers),
+        Store(
+            "nintendo",
+            "Nintendo",
+            re.compile("[0-9]+"),
+            nintendo_search,
+            nintendo_offers,
+        ),
+        Store(
+            "playstation",
+            "PlayStation",
+            re.compile("[A-Za-z0-9_-]+"),
+            playstation_search,
+            playstation_offers,
+        ),
+        Store("gog", "GOG", re.compile("[0-9]+"), gog_search, gog_offers),
+    )
+}
 
 
 @contextmanager
@@ -595,22 +1168,45 @@ def locked(config: Config) -> Iterator[None]:
         os.close(directory)
 
 
+def today() -> int:
+    return int(time.time()) // SECONDS_OF_DAY
+
+
 def read_matches(config: Config) -> Matches:
-    def apps(raw: Any) -> dict[str, int | None]:
-        if not isinstance(raw, dict) or not all(
-            app is None or (type(app) is int and app > 0) for app in raw.values()
-        ):
-            raise ValueError("a title does not have the id of a Steam app")
+    def game(store: str, raw: Any) -> str | None:
+        if raw is None or (type(raw) is str and STORES[store].ids.fullmatch(raw)):
+            return raw
+        raise ValueError(f"{raw} is not the id of a game of {store}")
+
+    def number(raw: Any) -> int:
+        if type(raw) is not int:
+            raise ValueError(f"{raw} is not a number")
         return raw
 
     try:
         text = config.matches.read_text()
     except FileNotFoundError:
-        return Matches(chosen={}, found={})
+        return Matches(chosen={}, found={}, refused={})
     try:
         raw = json.loads(text)
-        return Matches(chosen=apps(raw["chosen"]), found=apps(raw["found"]))
-    except (ValueError, KeyError, TypeError) as e:
+        return Matches(
+            chosen={
+                str(title): {store: game(store, id) for store, id in games.items()}
+                for title, games in raw["chosen"].items()
+            },
+            found={
+                str(title): {
+                    store: Found(game(store, found["game"]), number(found["day"]))
+                    for store, found in games.items()
+                }
+                for title, games in raw["found"].items()
+            },
+            refused={
+                STORES[store].id: number(moment)
+                for store, moment in raw["refused"].items()
+            },
+        )
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise LibraryError(f"cannot read {config.matches}: {e}") from e
 
 
@@ -618,52 +1214,115 @@ def write_matches(config: Config, matches: Matches) -> None:
     write(
         config.matches,
         {
-            "chosen": dict(sorted(matches.chosen.items())),
-            "found": dict(sorted(matches.found.items())),
+            "chosen": {
+                title: dict(sorted(games.items()))
+                for title, games in sorted(matches.chosen.items())
+            },
+            "found": {
+                title: {
+                    store: {"game": found.game, "day": found.day}
+                    for store, found in sorted(games.items())
+                }
+                for title, games in sorted(matches.found.items())
+            },
+            "refused": dict(sorted(matches.refused.items())),
         },
     )
 
 
-def remember_found(config: Config, title: str, app: int | None) -> None:
+def remember(config: Config, change: Callable[[Matches], Matches]) -> None:
     with locked(config):
-        matches = read_matches(config)
-        write_matches(config, replace(matches, found={**matches.found, title: app}))
+        write_matches(config, change(read_matches(config)))
 
 
-def remember_chosen(config: Config, title: str, app: int | None) -> None:
-    with locked(config):
-        matches = read_matches(config)
-        write_matches(config, replace(matches, chosen={**matches.chosen, title: app}))
+def remember_found(config: Config, title: str, store: Store, game: str | None) -> None:
+    remember(
+        config,
+        lambda matches: replace(
+            matches,
+            found={
+                **matches.found,
+                title: {
+                    **matches.found.get(title, {}),
+                    store.id: Found(game, today()),
+                },
+            },
+        ),
+    )
 
 
-def app_directory(config: Config, app: int) -> Path:
-    return config.pictures / str(app)
+def remember_chosen(config: Config, title: str, games: dict[str, str | None]) -> None:
+    remember(
+        config,
+        lambda matches: replace(
+            matches,
+            chosen={
+                **matches.chosen,
+                title: {**matches.chosen.get(title, {}), **games},
+            },
+        ),
+    )
 
 
-def keep(config: Config, app: int, steam: SteamArt) -> None:
-    # The folder of an app is there when all its pictures are there. So the
-    # pictures go into another folder first, which then becomes the folder of the app.
-    config.pictures.mkdir(parents=True, exist_ok=True)
+def remember_refused(config: Config, store: Store) -> None:
+    remember(
+        config,
+        lambda matches: replace(
+            matches, refused={**matches.refused, store.id: int(time.time())}
+        ),
+    )
+
+
+@contextmanager
+def asking(config: Config, store: Store) -> Iterator[None]:
+    # A store that refused a request has a limit of requests, or it changed.
+    # More requests make that worse, so it gets none for some time.
+    rest = read_matches(config).refused.get(store.id, 0) + REST_SECONDS - time.time()
+    if rest > 0:
+        raise Resting(
+            f"{store.title} refused a request, so it gets no request for {math.ceil(rest / 60)} minutes"
+        )
+    try:
+        yield
+    except Failed:
+        remember_refused(config, store)
+        raise
+
+
+def folder(config: Config, store: Store, game: str) -> Path:
+    return config.pictures / store.id / quote(game, safe="")
+
+
+def keep(config: Config, store: Store, game: str, art: Art) -> None:
+    # The folder of a game is there when all the pictures that it gives are
+    # there. So the pictures go into another folder first, which then becomes
+    # the folder of the game. A game without pictures has an empty folder.
+    kept = folder(config, store, game)
+    kept.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=config.pictures, prefix=".") as temporary:
-        fresh = Path(temporary) / str(app)
+        fresh = Path(temporary) / kept.name
         fresh.mkdir()
         for name, picture in (
-            (COVER, steam.art),
-            (HERO, steam.hero),
-            (LOGO, steam.logo),
+            (COVER, art.cover),
+            (HERO, art.hero),
+            (LOGO, art.logo),
         ):
             if picture is not None:
                 (fresh / f"{name}.{picture.extension}").write_bytes(picture.data)
         with locked(config):
-            shutil.rmtree(app_directory(config, app), ignore_errors=True)
-            os.replace(fresh, app_directory(config, app))
+            shutil.rmtree(kept, ignore_errors=True)
+            os.replace(fresh, kept)
 
 
-def announce(title: str, steam: SteamArt) -> None:
-    log(f"{title} has the pictures of {steam.title}")
-    for kind, picture in (("wide picture", steam.hero), ("logo", steam.logo)):
-        if picture is None:
-            log(f"Steam has no {kind} of {steam.title}")
+def announce(store: Store, title: str, art: Art, kinds: frozenset[str]) -> None:
+    log(f"{title} has pictures of {art.name} from {store.title}")
+    for kind, name, picture in (
+        ("art", "cover", art.cover),
+        ("hero", "wide picture", art.hero),
+        ("logo", "logo", art.logo),
+    ):
+        if kind in kinds and picture is None:
+            log(f"{store.title} has no {name} of {art.name}")
 
 
 def stream(config: Config, host: Host, title: str) -> dict[str, Any]:
@@ -677,12 +1336,20 @@ def stream(config: Config, host: Host, title: str) -> dict[str, Any]:
     }
 
 
+def titled(config: Config, title: str) -> Pictures | None:
+    # The games of a host are not on this device. A folder with the title of
+    # one of them, in the folder of the games, holds the pictures that the
+    # user gives it. A title that cannot be the name of a folder has none.
+    if "/" in title or title in (".", ".."):
+        return None
+    return game_pictures(config.games / title)
+
+
 def streamed(config: Config, host: Host, titles: list[str]) -> list[Game | Shortcut]:
-    # The games of a host are not on this device, so no picture is next to them.
     return [
         Shortcut(title, stream(config, host, title))
         if title == DESKTOP
-        else Game(title, stream(config, host, title), own=None)
+        else Game(title, stream(config, host, title), own=titled(config, title))
         for title in titles
     ]
 
@@ -790,11 +1457,16 @@ def game_titles(columns: list[Column]) -> list[str]:
 
 
 def shown(config: Config, game: Game, matches: Matches) -> dict[str, str]:
-    # The pictures that the user put next to a game are above the pictures from Steam.
-    app = matches.app(game.title)
+    # The pictures that the user gave a game are above the pictures from the
+    # stores, and the pictures from a store are above those from the stores after it.
+    games = ((store, matches.game(game.title, store.id)) for store in STORES.values())
     return art(
         ([] if game.own is None else [game.own])
-        + ([] if app is None else [game_pictures(app_directory(config, app))])
+        + [
+            game_pictures(folder(config, store, id))
+            for store, id in games
+            if id is not None
+        ]
     )
 
 
@@ -848,60 +1520,154 @@ def publish(config: Config, columns: list[Column]) -> None:
             log("the library changed")
 
 
-def illustrate(config: Config, title: str) -> bool:
-    # Gets the pictures of a game from Steam, and tells if the library has
-    # other pictures after that. A title asks Steam one time for its app, and
-    # the answer stays: also the answer that Steam does not have the game.
-    matches = read_matches(config)
-    searched = not matches.known(title)
-    if searched:
-        found = search(config, title)
-        remember_found(config, title, None if found is None else found.id)
-        if found is None:
-            log(f"Steam has no game with the title {title}")
-        else:
-            log(f"{title} is {found.name} on Steam, the app {found.id}")
-        # The user can choose an app for the title in the time of the search.
-        matches = read_matches(config)
-    app = matches.app(title)
-    if app is None:
+class Budget:
+    # The titles that a sync asks the stores about. A sync with many new games
+    # asks about some of them, and each next sync asks about more.
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.titles: set[str] = set()
+        self.waiting: set[str] = set()
+
+    def has(self, title: str) -> bool:
+        if title not in self.titles and len(self.titles) >= self.limit:
+            self.waiting.add(title)
+            return False
+        self.titles.add(title)
+        return True
+
+
+def settled(
+    config: Config, matches: Matches, title: str, store: Store, day: int
+) -> bool:
+    # A store is done with a title when it gave its answer, and the pictures
+    # of its game are here.
+    if not matches.asked(title, store.id, day):
         return False
-    if app_directory(config, app).is_dir():
-        # Another title has the same app, so its pictures are there.
-        return searched
-    steam = steam_art(config, app)
-    keep(config, app, steam)
-    announce(title, steam)
-    return True
+    game = matches.game(title, store.id)
+    return game is None or folder(config, store, game).is_dir()
 
 
-def fill(config: Config, columns: list[Column]) -> None:
+def illustrate(
+    config: Config, web: Web, store: Store, columns: list[Column], budget: Budget
+) -> None:
+    # Gets from one store the kinds of pictures that the games do not have,
+    # after the stores before it gave theirs. A title asks a store one time
+    # for its game, and the answer stays: also the answer that the store does
+    # not have the game.
+    games: dict[str, list[Game]] = {}
+    for column in columns:
+        for entry in column.entries:
+            if isinstance(entry, Game):
+                games.setdefault(entry.title, []).append(entry)
+    before = list(STORES.values())[: list(STORES).index(store.id)]
+    day = today()
+
+    def wanting() -> tuple[Matches, dict[str, frozenset[str]]]:
+        # The titles that this store can help, each with the kinds of
+        # pictures that a game with the title does not have.
+        matches = read_matches(config)
+        kinds = {
+            title: frozenset(
+                kind
+                for game in games[title]
+                for kind in KINDS - shown(config, game, matches).keys()
+            )
+            for title in game_titles(columns)
+            if all(settled(config, matches, title, other, day) for other in before)
+        }
+        return matches, {title: lacking for title, lacking in kinds.items() if lacking}
+
+    matches, titles = wanting()
+    for title in titles:
+        if matches.asked(title, store.id, day) or not budget.has(title):
+            continue
+        wanted = term(title)
+        found = closest(title, store.search(config, web, wanted) if wanted else [])
+        remember_found(config, title, store, None if found is None else found.id)
+        if found is None:
+            log(f"{store.title} has no game with the title {title}")
+        else:
+            log(f"{title} is {found.name} at {store.title}, the game {found.id}")
+    # The pictures of a game are here when another title has that game too.
+    publish(config, columns)
+
+    matches, titles = wanting()
+    missing: dict[str, tuple[str, frozenset[str]]] = {}
+    for title, kinds in titles.items():
+        game = matches.game(title, store.id)
+        if (
+            game is not None
+            and not folder(config, store, game).is_dir()
+            and budget.has(title)
+        ):
+            first, others = missing.get(game, (title, frozenset()))
+            missing[game] = (first, others | kinds)
+    if not missing:
+        return
     # The library has the pictures of a game from the moment that they are
     # there, so the home screen shows them while the other games get theirs.
-    for title in game_titles(columns):
+    offers = store.offers(config, web, list(missing))
+    for game, (title, kinds) in missing.items():
+        offer = offers.get(game)
+        if offer is None:
+            log(f"{store.title} has no game {game}, so it has no pictures for {title}")
+            keep(config, store, game, Art(title, None, None, None))
+            continue
+        got = pictures(web, offer, kinds)
+        keep(config, store, game, got)
+        announce(store, title, got, kinds)
+        publish(config, columns)
+
+
+def fill(config: Config, web: Web, columns: list[Column]) -> None:
+    budget = Budget(config.budget)
+    for store in STORES.values():
         try:
-            if illustrate(config, title):
-                publish(config, columns)
+            with asking(config, store):
+                illustrate(config, web, store, columns, budget)
+        except Resting as e:
+            log(str(e))
+        except Failed as e:
+            log(f"{store.title} gets no request for {REST_SECONDS // 60} minutes: {e}")
         except Unreachable as e:
-            # Without the network, each of the other games waits as long for no answer.
+            # Without the network, each of the other stores waits as long for no answer.
             log(
-                f"Steam does not answer, so the other pictures come with the next sync: {e}"
+                f"{store.title} does not answer, so the other pictures come with the next sync: {e}"
             )
             return
-        except LibraryError as e:
-            log(str(e))
+    if budget.waiting:
+        log(
+            f"a sync asks the stores about {budget.limit} new games, so the other games get their pictures with the next syncs"
+        )
 
 
-def steam_app(text: str) -> int | None:
-    if text == NO_APP:
-        return None
-    try:
-        app = int(text)
-    except ValueError:
-        app = 0
-    if app <= 0:
-        raise argparse.ArgumentTypeError(f"{text} is not the id of a Steam app")
-    return app
+@dataclass(frozen=True)
+class Chosen:
+    # The choice of the user for a title: this game of a store.
+    store: Store
+    game: str
+
+
+@dataclass(frozen=True)
+class NoGame:
+    # The choice of the user for a title: these stores do not have the game.
+    stores: tuple[Store, ...]
+
+
+def choice(text: str) -> Chosen | NoGame:
+    name, _, game = text.rpartition(":")
+    if not name and game == NO_GAME:
+        return NoGame(tuple(STORES.values()))
+    store = STORES.get(name) if name else next(iter(STORES.values()))
+    if store is None:
+        raise argparse.ArgumentTypeError(f"{name} is not one of {', '.join(STORES)}")
+    if game == NO_GAME:
+        return NoGame((store,))
+    if not store.ids.fullmatch(game):
+        raise argparse.ArgumentTypeError(
+            f"{game} is not the id of a game of {store.title}"
+        )
+    return Chosen(store, game)
 
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
@@ -912,14 +1678,18 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("sync", help="write the library of the home screen")
     cover = commands.add_parser(
-        "art", help="choose the Steam app that gives the pictures of a game"
+        "art", help="choose the game of a store that gives the pictures of a game"
     )
     cover.add_argument("title", help="the title of the game on the home screen")
     cover.add_argument(
-        "app",
-        type=steam_app,
-        metavar="STEAM_ID",
-        help=f"the id of the game on Steam, or {NO_APP} for a game that Steam does not have",
+        "game",
+        type=choice,
+        metavar="GAME",
+        help=(
+            f"the id of the game on Steam, STORE:ID for a game of one of {', '.join(STORES)}, "
+            f"STORE:{NO_GAME} for a game that the store does not have, "
+            f"or {NO_GAME} for a game that no store has"
+        ),
     )
     return parser.parse_args(argv)
 
@@ -934,23 +1704,34 @@ def main(argv: list[str] | None = None) -> int:
         match arguments.command:
             case "sync":
                 columns = asyncio.run(listed(config))
-                # The home screen has the games before Steam gives their pictures.
+                # The home screen has the games before the stores give their pictures.
                 publish(config, columns)
-                fill(config, columns)
+                fill(config, Web(config.pace), columns)
             case "art":
                 columns = asyncio.run(listed(config))
                 if arguments.title not in game_titles(columns):
                     raise LibraryError(
                         f"{arguments.title} is not a game of the library"
                     )
-                if arguments.app is None:
-                    remember_chosen(config, arguments.title, None)
-                    log(f"{arguments.title} has no pictures from Steam")
-                else:
-                    steam = steam_art(config, arguments.app)
-                    keep(config, arguments.app, steam)
-                    remember_chosen(config, arguments.title, arguments.app)
-                    announce(arguments.title, steam)
+                match arguments.game:
+                    case NoGame(stores):
+                        remember_chosen(
+                            config,
+                            arguments.title,
+                            {store.id: None for store in stores},
+                        )
+                        for store in stores:
+                            log(f"{arguments.title} has no pictures from {store.title}")
+                    case Chosen(store, game):
+                        web = Web(config.pace)
+                        with asking(config, store):
+                            offer = store.offers(config, web, [game]).get(game)
+                            if offer is None:
+                                raise LibraryError(f"{store.title} has no game {game}")
+                            got = pictures(web, offer, KINDS)
+                        remember_chosen(config, arguments.title, {store.id: game})
+                        keep(config, store, game, got)
+                        announce(store, arguments.title, got, KINDS)
                 publish(config, columns)
     except (LibraryError, OSError) as e:
         log(str(e))
