@@ -428,6 +428,11 @@ let
           index = 1;
           text = "WARNING";
         };
+        info = {
+          color = "blue";
+          index = 2;
+          text = "INFO";
+        };
       };
     }
   ];
@@ -615,8 +620,8 @@ let
               label_replace(
                 label_replace(
                   (
-                    label_replace(${activeAlertAge ''severity=~"critical|warning",host=""''}, "host", "$1", "instance", "([^.:]+).*")
-                    or ${activeAlertAge ''severity=~"critical|warning",host!=""''}
+                    label_replace(${activeAlertAge ''severity=~"critical|warning|info",host=""''}, "host", "$1", "instance", "([^.:]+).*")
+                    or ${activeAlertAge ''severity=~"critical|warning|info",host!=""''}
                   ),
                   "resource", "wave $1", "wave", "(.+)"
                 ),
@@ -3004,6 +3009,7 @@ let
           overrides = [
             (mkSeriesColor "critical" "red")
             (mkSeriesColor "warning" "orange")
+            (mkSeriesColor "info" "blue")
           ];
           targets = [
             (mkTarget {
