@@ -1,0 +1,71 @@
+diff --git a/src/core/hle/kernel/kernel.cpp b/src/core/hle/kernel/kernel.cpp
+index 5f88fa4..467c77b 100644
+--- a/src/core/hle/kernel/kernel.cpp
++++ b/src/core/hle/kernel/kernel.cpp
+@@ -77,6 +77,11 @@ struct KernelCore::Impl {
+     // And we have the guarantee that the data won't move out of the way so we can safely
+     // take a reference to it. This isn't always universally true but this is "global" data
+     // so it will be statically given a TLS slot anyways.
++    //
++    // A guest thread is a fiber, and a fiber does not stay on the host thread that started
++    // it. A function that keeps the address of this data across a fiber switch reads the
++    // data of a different host thread after the switch. The functions that use this data
++    // are not inlined, thus their callers cannot keep this address.
+     static inline thread_local ThreadLocalData tls_data = {};
+ 
+     explicit Impl(Core::System& system_, KernelCore& kernel_) : system{system_} {
+@@ -356,7 +361,7 @@ struct KernelCore::Impl {
+     }
+ 
+     /// Sets the host thread ID for the caller.
+-    u32 SetHostThreadId(std::size_t core_id) {
++    YUZU_NO_INLINE u32 SetHostThreadId(std::size_t core_id) {
+         // This should only be called during core init.
+         ASSERT(tls_data.host_thread_id == UINT8_MAX);
+ 
+@@ -367,7 +372,7 @@ struct KernelCore::Impl {
+     }
+ 
+     /// Gets the host thread ID for the caller
+-    u32 GetHostThreadId() const {
++    YUZU_NO_INLINE u32 GetHostThreadId() const {
+         return tls_data.host_thread_id;
+     }
+ 
+@@ -394,7 +399,7 @@ struct KernelCore::Impl {
+     }
+ 
+     /// Registers a new host thread by allocating a host thread ID for it
+-    void RegisterHostThread(KThread* existing_thread) {
++    YUZU_NO_INLINE void RegisterHostThread(KThread* existing_thread) {
+         (void)GetHostDummyThread(tls_data, existing_thread);
+     }
+ 
+@@ -406,10 +411,10 @@ struct KernelCore::Impl {
+     }
+ 
+     // Forces singlecore
+-    bool IsPhantomModeForSingleCore() const {
++    YUZU_NO_INLINE bool IsPhantomModeForSingleCore() const {
+         return tls_data.is_phantom_mode_for_singlecore;
+     }
+-    void SetIsPhantomModeForSingleCore(bool value) {
++    YUZU_NO_INLINE void SetIsPhantomModeForSingleCore(bool value) {
+         ASSERT(!is_multicore);
+         tls_data.is_phantom_mode_for_singlecore = value;
+     }
+@@ -418,12 +423,12 @@ struct KernelCore::Impl {
+         return is_shutting_down.load(std::memory_order_relaxed);
+     }
+ 
+-    KThread* GetCurrentEmuThread() {
++    YUZU_NO_INLINE KThread* GetCurrentEmuThread() {
+         auto& t = tls_data;
+         return t.current_thread ? t.current_thread : (t.current_thread = GetHostDummyThread(t, nullptr));
+     }
+ 
+-    void SetCurrentEmuThread(KThread* thread) {
++    YUZU_NO_INLINE void SetCurrentEmuThread(KThread* thread) {
+         tls_data.current_thread = thread;
+     }
+ 

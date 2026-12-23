@@ -24,6 +24,20 @@ let
     };
   };
 
+  # The farm builds Eden with an emulated CPU. The link with link-time
+  # optimisation takes more than 8 GiB of memory there. Without it, GCC
+  # warns about values that can be uninitialized, and Eden makes these
+  # warnings errors.
+  eden = pkgs.eden.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./eden-fibers-read-the-data-of-their-host-thread.patch ];
+    cmakeFlags = lib.remove (lib.cmakeBool "ENABLE_LTO" true) old.cmakeFlags ++ [
+      (lib.cmakeBool "ENABLE_LTO" false)
+    ];
+    env = old.env or { } // {
+      NIX_CFLAGS_COMPILE = "-Wno-error=maybe-uninitialized";
+    };
+  });
+
 in
 {
   services = {
@@ -59,7 +73,7 @@ in
 
   environment.systemPackages = [
     armsx2
-    pkgs.eden
+    eden
     pkgs.extremetuxracer
     pkgs.lgogdownloader
     pkgs.vita3k
