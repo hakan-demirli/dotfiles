@@ -21,7 +21,8 @@ fix_remote() {
 }
 
 kill_tunnel() {
-  local host pids
+  local host pid cmdline arg target
+  local -a pids=()
 
   if ! command -v ssh-targets.sh > /dev/null 2>&1; then
     echo "ssh-targets.sh is not installed." >&2
@@ -35,13 +36,22 @@ kill_tunnel() {
     exit 1
   fi
 
-  pids=$(pgrep -f "ssh.*$host" 2> /dev/null) || true
+  for pid in $(pgrep -x -u "$(id -u)" ssh || true); do
+    cmdline=$(tr '\0' '\n' 2> /dev/null < "/proc/$pid/cmdline") || continue
+    while IFS= read -r arg; do
+      target=${arg#*@}
+      if [[ $target == "$host" || $target == "$host".* ]]; then
+        pids+=("$pid")
+        break
+      fi
+    done <<< "$cmdline"
+  done
 
-  if [[ -z $pids ]]; then
+  if ((${#pids[@]} == 0)); then
     echo "No SSH connections to $host found."
   else
-    echo "Killing SSH connections to $host (PIDs: $pids)..."
-    kill "$pids" 2> /dev/null || true
+    echo "Killing SSH connections to $host (PIDs: ${pids[*]})..."
+    kill "${pids[@]}" 2> /dev/null || true
   fi
 
   echo ""
