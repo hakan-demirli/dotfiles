@@ -182,11 +182,11 @@
         "srvos": "srvos"
       },
       "locked": {
-        "lastModified": 1798040983,
-        "narHash": "sha256-UX7E46fmncjPV10nN3cYbbdQXwkOI2E3vfRcFIswi4E=",
+        "lastModified": 1798082126,
+        "narHash": "sha256-nFQD7O+ieKUf6UpPOjEH7cc1TMXABB9yEdztbn0WvA4=",
         "owner": "hakan-demirli",
         "repo": "infra-lib",
-        "rev": "fdc1ea3efd8682af23aba2fbabdd1a849cd46287",
+        "rev": "76b76a7499a2064b7f5200bcce4777d1e6545a50",
         "type": "github"
       },
       "original": {
