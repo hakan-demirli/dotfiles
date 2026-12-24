@@ -1684,6 +1684,460 @@ let
     })
   ];
 
+  batteryHistory = "30d";
+  batteryWindow = "10m";
+  batteryInfo =
+    selector: ''node_power_supply_info{job="fleet-node",type="Battery",scope!="Device"${selector}}'';
+  discharging = batteryInfo '',status="Discharging"'';
+  knownBatteries = "max by (instance, power_supply) (last_over_time(${batteryInfo ""}[${batteryHistory}]))";
+  batteryValue = metric: ''node_power_supply_${metric}{job="fleet-node"}'';
+  batteryLast = metric: "last_over_time(${batteryValue metric}[${batteryHistory}])";
+  batteryFall = metric: "(-deriv(${batteryValue metric}[${batteryWindow}]) * 3600)";
+  batteryPower = ''
+    (${batteryFall "charge_ampere"} * avg_over_time(${batteryValue "voltage_volt"}[${batteryWindow}]))
+    or ${batteryFall "energy_watthour"}
+  '';
+  batteryDrain = ''
+    (${batteryFall "charge_ampere"} * 100 / ${batteryValue "charge_full"})
+    or (${batteryFall "energy_watthour"} * 100 / ${batteryValue "energy_full"})
+  '';
+  onBattery = expression: "(${expression}) and on(instance, power_supply) ${discharging}";
+  batteryState = ''
+    max by (instance, power_supply) (
+      (${discharging} * 0)
+      or (${batteryInfo '',status="Not charging"''} * 0 + 1)
+      or (${batteryInfo '',status="Charging"''} * 0 + 2)
+      or (${batteryInfo '',status="Full"''} * 0 + 3)
+      or (${batteryInfo ""} * 0 + 4)
+    )
+    or on(instance, power_supply) (${knownBatteries} * 0 - 1)
+  '';
+  batteryStateMappings = [
+    {
+      type = "value";
+      options = {
+        "-1" = {
+          color = "gray";
+          index = 0;
+          text = "OFFLINE";
+        };
+        "0" = {
+          color = "orange";
+          index = 1;
+          text = "DISCHARGING";
+        };
+        "1" = {
+          color = "blue";
+          index = 2;
+          text = "NOT CHARGING";
+        };
+        "2" = {
+          color = "green";
+          index = 3;
+          text = "CHARGING";
+        };
+        "3" = {
+          color = "green";
+          index = 4;
+          text = "FULL";
+        };
+        "4" = {
+          color = "gray";
+          index = 5;
+          text = "UNKNOWN";
+        };
+      };
+    }
+  ];
+  batteryLevelThresholds = {
+    mode = "absolute";
+    steps = [
+      {
+        color = "red";
+        value = null;
+      }
+      {
+        color = "orange";
+        value = 15;
+      }
+      {
+        color = "green";
+        value = 30;
+      }
+    ];
+  };
+  batteryHealthThresholds = {
+    mode = "absolute";
+    steps = [
+      {
+        color = "red";
+        value = null;
+      }
+      {
+        color = "orange";
+        value = 70;
+      }
+      {
+        color = "green";
+        value = 80;
+      }
+    ];
+  };
+  batteryTemperatureThresholds = {
+    mode = "absolute";
+    steps = [
+      {
+        color = "green";
+        value = null;
+      }
+      {
+        color = "orange";
+        value = 40;
+      }
+      {
+        color = "red";
+        value = 45;
+      }
+    ];
+  };
+  sleepReportsLink = mkPanelLink {
+    uid = sleepUid;
+    panel = sleepReportsPanel;
+    title = "Show the sleep reports";
+  };
+  mkBatteryTable =
+    {
+      id,
+      title,
+      description,
+      readings,
+    }:
+    let
+      expression = ''
+        label_join(
+          ${withHost ''
+            (
+              ${lib.concatMapStringsSep "\nor " (
+                reading: ''label_replace(${reading.expression}, "reading", "${reading.name}", "", "")''
+              ) readings}
+            )
+            and on(instance, power_supply) ${knownBatteries}
+          ''},
+          "battery", " / ", "host", "power_supply"
+        )
+      '';
+    in
+    {
+      inherit
+        id
+        title
+        description
+        datasource
+        ;
+      type = "table";
+      gridPos = {
+        h = 8;
+        w = 24;
+        x = 0;
+        y = 0;
+      };
+      fieldConfig = {
+        defaults = {
+          links = [
+            sleepReportsLink
+            (mkExploreLink datasource [
+              {
+                expr = expression;
+                refId = "A";
+              }
+            ])
+          ];
+          noValue = "N/A";
+          mappings = notAvailableMapping;
+          custom = {
+            align = "center";
+            minWidth = 50;
+          };
+        };
+        overrides = [
+          {
+            matcher = {
+              id = "byName";
+              options = "Battery";
+            };
+            properties = [
+              {
+                id = "custom.align";
+                value = "left";
+              }
+              {
+                id = "custom.minWidth";
+                value = 200;
+              }
+            ];
+          }
+        ]
+        ++ map (reading: {
+          matcher = {
+            id = "byName";
+            options = reading.name;
+          };
+          properties = [
+            {
+              id = "description";
+              value = reading.description;
+            }
+            {
+              id = "unit";
+              value = reading.unit;
+            }
+            {
+              id = "decimals";
+              value = reading.decimals or 0;
+            }
+          ]
+          ++ lib.optionals (reading ? mappings) [
+            {
+              id = "mappings";
+              value = reading.mappings ++ notAvailableMapping;
+            }
+          ]
+          ++ lib.optionals (reading ? thresholds) [
+            {
+              id = "thresholds";
+              value = reading.thresholds;
+            }
+          ]
+          ++ lib.optionals (reading ? mappings || reading ? thresholds) [
+            {
+              id = "custom.cellOptions";
+              value.type = "color-text";
+            }
+          ];
+        }) readings;
+      };
+      options = {
+        cellHeight = "sm";
+        showHeader = true;
+        footer.show = false;
+      };
+      targets = [
+        (mkTarget {
+          inherit expression;
+          legend = "__auto";
+          refId = "A";
+          instant = true;
+          format = "table";
+        })
+      ];
+      transformations = [
+        {
+          id = "labelsToFields";
+          options.mode = "columns";
+        }
+        {
+          id = "groupingToMatrix";
+          options = {
+            columnField = "reading";
+            rowField = "battery";
+            valueField = "Value";
+            emptyValue = "null";
+          };
+        }
+        {
+          id = "organize";
+          options = {
+            indexByName = {
+              "battery\\reading" = 0;
+            }
+            // lib.listToAttrs (lib.imap1 (index: reading: lib.nameValuePair reading.name index) readings);
+            renameByName."battery\\reading" = "Battery";
+          };
+        }
+      ];
+    };
+  batteries = mkBatteryTable {
+    id = 86;
+    title = "Batteries";
+    description = "Each battery of the fleet. A device that sleeps or is off the tailnet shows OFFLINE with its last values. Power, drain and time left come from the fall of the charge that the fuel gauge counts over ${batteryWindow}, not from the current at the scrape, which the scrape itself raises.";
+    readings = [
+      {
+        name = "Level";
+        description = "Charge as a share of the full charge.";
+        expression = batteryLast "capacity";
+        unit = "percent";
+        thresholds = batteryLevelThresholds;
+      }
+      {
+        name = "State";
+        description = "State that the battery reports. NOT CHARGING means external power that holds the charge at its limit.";
+        expression = batteryState;
+        unit = "none";
+        mappings = batteryStateMappings;
+      }
+      {
+        name = "Power";
+        description = "Power out of the battery while it discharges, or into it while it charges. Mean of the last ${batteryWindow}.";
+        expression = "abs(${batteryPower})";
+        unit = "watt";
+        decimals = 2;
+      }
+      {
+        name = "Drain";
+        description = "Share of the full charge that the battery loses in one hour at the power of the last ${batteryWindow}.";
+        expression = onBattery batteryDrain;
+        unit = sleepDrainUnit;
+        decimals = 1;
+      }
+      {
+        name = "Time left";
+        description = "Time until the battery is empty at the power of the last ${batteryWindow}.";
+        expression = onBattery ''
+          (
+            (${batteryValue "charge_ampere"} * 3600 / ${batteryFall "charge_ampere"})
+            or (${batteryValue "energy_watthour"} * 3600 / ${batteryFall "energy_watthour"})
+          ) > 0
+        '';
+        unit = "dtdurations";
+      }
+      {
+        name = "Health";
+        description = "Full charge as a share of the design charge.";
+        expression = ''
+          (100 * ${batteryLast "charge_full"} / ${batteryLast "charge_full_design"})
+          or (100 * ${batteryLast "energy_full"} / ${batteryLast "energy_full_design"})
+        '';
+        unit = "percent";
+        thresholds = batteryHealthThresholds;
+      }
+      {
+        name = "Cycles";
+        description = "Charge cycles that the battery counts.";
+        expression = batteryLast "cyclecount";
+        unit = "none";
+      }
+      {
+        name = "Temp";
+        description = "Battery temperature, from batteries that report it.";
+        expression = batteryValue "temp_celsius";
+        unit = "celsius";
+        thresholds = batteryTemperatureThresholds;
+      }
+      {
+        name = "Updated";
+        description = "Time since the last reading. A device does not report while it sleeps or is off the tailnet.";
+        expression = "time() - tlast_over_time(${batteryValue "capacity"}[${batteryHistory}])";
+        unit = "dtdurations";
+      }
+    ];
+  };
+  discharges =
+    let
+      over = function: expression: "${function}((${onBattery expression})[$__range:1m])";
+    in
+    mkBatteryTable {
+      id = 87;
+      title = "Discharge in the Time Range";
+      description = "Awake time on battery in the selected time range, the share of the battery that it used, and its power. Select the range from the unplug to now to see one discharge. Sleep is not in these values: the Sleep dashboard shows it.";
+      readings = [
+        {
+          name = "On battery";
+          description = "Awake time on battery.";
+          expression = "${over "count_over_time" batteryPower} * 60";
+          unit = "dtdurations";
+        }
+        {
+          name = "Used";
+          description = "Share of the full charge used while awake on battery.";
+          expression = "${over "sum_over_time" batteryDrain} / 60";
+          unit = "percent";
+          decimals = 1;
+        }
+        {
+          name = "Energy";
+          description = "Energy used while awake on battery.";
+          expression = "${over "sum_over_time" batteryPower} / 60";
+          unit = "watth";
+          decimals = 2;
+        }
+        {
+          name = "Average";
+          description = "Mean power while awake on battery.";
+          expression = over "avg_over_time" batteryPower;
+          unit = "watt";
+          decimals = 2;
+        }
+        {
+          name = "Peak";
+          description = "Highest ${batteryWindow} mean power while awake on battery.";
+          expression = over "max_over_time" batteryPower;
+          unit = "watt";
+          decimals = 2;
+        }
+      ];
+    };
+  batteryGraphs = [
+    (mkHostGraph {
+      id = 88;
+      title = "Battery Level";
+      unit = "percent";
+      max = 100;
+      decimals = 0;
+      expression = withHost "max by (instance, power_supply) (${batteryValue "capacity"} and on(instance, power_supply) ${batteryInfo ""})";
+    })
+    (mkHostGraph {
+      id = 89;
+      title = "Battery Power";
+      description = "Power out of the battery while the device runs on it, mean of ${batteryWindow}. Gaps are sleep, external power, or time off the tailnet.";
+      unit = "watt";
+      softMax = 5;
+      decimals = 2;
+      expression = withHost (onBattery batteryPower);
+    })
+    (mkHostGraph {
+      id = 90;
+      title = "Battery Drain";
+      description = "Share of the full charge lost in one hour while the device runs on battery, mean of ${batteryWindow}.";
+      unit = sleepDrainUnit;
+      softMax = 10;
+      expression = withHost (onBattery batteryDrain);
+    })
+  ];
+  batteryLoadGraphs = [
+    (mkHostGraph {
+      id = 91;
+      title = "CPU on Battery";
+      unit = "percent";
+      max = 100;
+      decimals = 0;
+      expression = withHost ''((1 - sum by(instance) (rate(node_cpu_seconds_total{job="fleet-node",mode="idle"}[${meanWindow}])) / sum by(instance) (rate(node_cpu_seconds_total{job="fleet-node"}[${meanWindow}]))) * 100) and on(instance) ${discharging}'';
+    })
+    (mkHostGraph {
+      id = 92;
+      title = "Interrupts on Battery";
+      description = "Interrupts per second. Each one wakes a CPU, so a rise at rest costs battery.";
+      unit = "short";
+      softMax = 5000;
+      decimals = 0;
+      expression = withHost ''rate(node_intr_total{job="fleet-node"}[${meanWindow}]) and on(instance) ${discharging}'';
+    })
+    (mkBarGauge {
+      id = 93;
+      title = "Busiest Interrupt Sources";
+      description = "Mean interrupts per second of each source on devices with a battery, in the selected time range. A source far above the others at rest is an interrupt storm.";
+      expression = "sort_desc(${withHost ''topk(12, sum by (instance, type, info, devices) (rate(node_interrupts_total{job="fleet-node"}[$__range])) and on(instance) ${knownBatteries})''})";
+      legend = "{{host}}  {{info}} {{devices}}";
+      x = 0;
+      y = 0;
+      w = 8;
+      unit = "short";
+      decimals = 0;
+      min = 0;
+      thresholds = neutralThresholds;
+      displayMode = "basic";
+    })
+  ];
+
   mkElementReference = panel: {
     kind = "ElementReference";
     name = "panel-${toString panel.id}";
@@ -2418,6 +2872,30 @@ let
         ];
       }
     ])
+    (mkLinesTab "Battery" [
+      {
+        panels = [ batteries ];
+        height = 150;
+        minWidth = 300;
+        fit = true;
+      }
+      {
+        panels = [ discharges ];
+        height = 150;
+        minWidth = 300;
+        fit = true;
+      }
+      {
+        panels = batteryGraphs;
+        height = 314;
+        minWidth = 200;
+      }
+      {
+        panels = batteryLoadGraphs;
+        height = 314;
+        minWidth = 200;
+      }
+    ])
     (mkGridTab "Deploy" [
       (mkTable {
         id = 26;
@@ -3133,7 +3611,7 @@ let
       spec = {
         annotations = [ ];
         cursorSync = "Tooltip";
-        description = "Host states, warnings, load, storage, disk health, and deployment state for the managed fleet.";
+        description = "Host states, warnings, load, storage, disk health, batteries, and deployment state for the managed fleet.";
         editable = false;
         elements = lib.listToAttrs (
           map (panel: lib.nameValuePair (mkElementReference panel).name (mkElement panel)) (
