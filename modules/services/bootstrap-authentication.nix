@@ -138,6 +138,13 @@ in
       users.deps = lib.mkAfter [ "bootstrapPassword" ];
     };
 
+    security.sudo = lib.mkIf (!passwordIsOwner) {
+      wheelNeedsPassword = true;
+      extraConfig = ''
+        Defaults:%wheel rootpw
+      '';
+    };
+
     system.impermanence.persistentDirs = [ "/var/lib/sops-nix" ];
   };
 }

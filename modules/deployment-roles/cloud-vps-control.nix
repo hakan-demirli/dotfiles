@@ -167,11 +167,4 @@ in
   };
 
   users.users.${owner.username}.linger = true;
-
-  security.sudo = {
-    wheelNeedsPassword = true;
-    extraConfig = ''
-      Defaults:%wheel rootpw
-    '';
-  };
 }

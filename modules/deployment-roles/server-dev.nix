@@ -8,13 +8,6 @@
 
   programs.nix-ld.enable = true;
 
-  security.sudo = {
-    wheelNeedsPassword = true;
-    extraConfig = ''
-      Defaults:%wheel rootpw
-    '';
-  };
-
   users.users.${owner.username}.linger = true;
 
   boot.binfmt.emulatedSystems = [

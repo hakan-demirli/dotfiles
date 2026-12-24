@@ -57,7 +57,6 @@ let
     {
       hostId,
       passwordAccount,
-      rootPasswordSudo,
       guests ? { },
     }:
     { lib, ... }:
@@ -109,13 +108,6 @@ let
       }
       // guests;
 
-      security.sudo = {
-        wheelNeedsPassword = true;
-        extraConfig = lib.optionalString rootPasswordSudo ''
-          Defaults:%wheel rootpw
-        '';
-      };
-
       networking = {
         firewall.enable = false;
         networkmanager.enable = false;
@@ -142,17 +134,14 @@ pkgs.testers.runNixOSTest {
     laptop = mkNode {
       hostId = "laptop-test";
       passwordAccount = "owner";
-      rootPasswordSudo = false;
     };
     server = mkNode {
       hostId = "server-test";
       passwordAccount = "root";
-      rootPasswordSudo = true;
     };
     shared = mkNode {
       hostId = "shared-test";
       passwordAccount = "owner";
-      rootPasswordSudo = false;
       guests."guest-user" = {
         isNormalUser = true;
         uid = 1001;
