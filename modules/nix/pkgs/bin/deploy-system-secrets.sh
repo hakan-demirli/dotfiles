@@ -85,11 +85,11 @@ envelopes=("$password_envelope" "$tailscale_envelope")
 public_files=("$password_pub" "$tailscale_pub")
 
 if [[ $scope == fleet ]]; then
-  if [[ $host == vps-oracle-0 ]]; then
-    system_name="vps-oracle-0"
-    system_purpose="VPS host system SOPS identity"
-    system_envelope="$repo/secrets/identities/vps-oracle-0.age.key.enc"
-    system_pub="$repo/secrets/identities/vps-oracle-0.age.pub"
+  if [[ -e $repo/secrets/identities/$host.age.key.enc ]]; then
+    system_name="$host"
+    system_purpose="system SOPS identity of $host"
+    system_envelope="$repo/secrets/identities/$host.age.key.enc"
+    system_pub="$repo/secrets/identities/$host.age.pub"
   else
     system_name="system-admin"
     system_purpose="system services and Munge SOPS identity"
