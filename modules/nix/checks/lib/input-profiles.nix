@@ -98,10 +98,7 @@ pkgs.testers.runNixOSTest {
 
   nodes.machine = {
     imports = [ (self + /modules/services/input-profiles.nix) ];
-    _module.args = {
-      host.ownership.owner = "user-0";
-      cluster.users.user-0.system_account.username = "alice";
-    };
+    _module.args.owner.username = "alice";
 
     users.users = {
       alice = {

@@ -4,10 +4,10 @@
   inputs,
   cluster,
   lib,
+  owner,
   ...
 }:
 let
-  ownerUsername = cluster.users.${host.ownership.owner}.system_account.username;
   inherit (config.services.tailnet-sites) sites;
   # A service of this host on the home page, with the site that serves its port.
   service = port: path: {
@@ -166,7 +166,7 @@ in
     };
   };
 
-  users.users.${ownerUsername}.linger = true;
+  users.users.${owner.username}.linger = true;
 
   security.sudo = {
     wheelNeedsPassword = true;

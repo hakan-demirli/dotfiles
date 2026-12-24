@@ -1,7 +1,4 @@
-{ host, cluster, ... }:
-let
-  ownerUsername = cluster.users.${host.ownership.owner}.system_account.username;
-in
+{ owner, ... }:
 {
   services = {
     sops.bootstrap.passwordAccount = "root";
@@ -19,7 +16,7 @@ in
     '';
   };
 
-  users.users.${ownerUsername}.linger = true;
+  users.users.${owner.username}.linger = true;
 
   boot.binfmt.emulatedSystems = [
     "aarch64-linux"

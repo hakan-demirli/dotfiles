@@ -4,12 +4,11 @@
   pkgs,
   inputs,
   host,
-  cluster,
+  owner,
   ...
 }:
 let
   cfg = config.services.wifiProfiles;
-  owner = cluster.users.${host.ownership.owner}.system_account.username;
   metricsDirectory = "/var/lib/prometheus-node-exporter-textfiles";
   exportMetrics = config.services.prometheus.exporters.node.enable;
   sopsFile = builtins.path {
@@ -93,8 +92,8 @@ in
 
     keyFile = lib.mkOption {
       type = lib.types.str;
-      default = "/home/${owner}/.config/sops/age/wifi.key";
-      defaultText = lib.literalExpression ''"/home/''${owner}/.config/sops/age/wifi.key"'';
+      default = "/home/${owner.username}/.config/sops/age/wifi.key";
+      defaultText = lib.literalExpression ''"/home/''${owner.username}/.config/sops/age/wifi.key"'';
       description = "age identity able to decrypt sopsFile. It defaults to the key of the host owner.";
     };
 

@@ -1,14 +1,13 @@
 {
   config,
-  cluster,
   host,
   inputs,
   lib,
+  owner,
   ...
 }:
 let
   inherit (inputs.self.lib) transmission;
-  owner = cluster.users.${host.ownership.owner}.system_account.username;
   inherit (config.services.transmission.settings) rpc-port;
   # Downloads are personal data. infra:services/transmission has no enable option, so the import decides.
   enabled = lib.elem host.id transmission.hosts;
@@ -57,6 +56,6 @@ in
     cluster.firewall.tailnetOnlyTCPPorts = [ transmission.port ];
 
     # The owner of the host reads the downloads.
-    users.users.${owner}.extraGroups = [ "transmission" ];
+    users.users.${owner.username}.extraGroups = [ "transmission" ];
   };
 }

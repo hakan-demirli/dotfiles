@@ -1,13 +1,10 @@
 {
   lib,
   pkgs,
-  host,
-  cluster,
+  owner,
   ...
 }:
 let
-  ownerUsername = cluster.users.${host.ownership.owner}.system_account.username;
-
   armsx2 = pkgs.appimageTools.wrapType2 rec {
     pname = "armsx2";
     version = "3.0.4";
@@ -45,7 +42,7 @@ in
       defaultSession = "hyprland";
       autoLogin = {
         enable = true;
-        user = ownerUsername;
+        user = owner.username;
       };
     };
 
@@ -69,7 +66,7 @@ in
   # polkit agent.
   systemd.user.services.polkit-gnome-authentication-agent-1.enable = false;
 
-  users.users.${ownerUsername}.extraGroups = [ "video" ];
+  users.users.${owner.username}.extraGroups = [ "video" ];
 
   environment.systemPackages = [
     armsx2

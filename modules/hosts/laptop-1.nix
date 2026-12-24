@@ -2,13 +2,11 @@
   pkgs,
   lib,
   inputs,
-  host,
-  cluster,
+  owner,
   ...
 }:
 let
-  owner = cluster.users.${host.ownership.owner}.system_account.username;
-  transferInbox = "/persist/home/${owner}/paths/Downloads/Inbox";
+  transferInbox = "/persist/home/${owner.username}/paths/Downloads/Inbox";
   transferSources = map inputs.self.lib.tailnet.fqdn [
     "vps-oracle-0"
     "server-dev-1"
@@ -33,7 +31,7 @@ in
       socketActivated = true;
       settings = {
         globalSection = {
-          uid = owner;
+          uid = owner.username;
           gid = "users";
           "use chroot" = true;
           "max connections" = 4;
@@ -77,7 +75,7 @@ in
     };
 
     tmpfiles.rules = [
-      "d ${transferInbox} 0700 ${owner} users -"
+      "d ${transferInbox} 0700 ${owner.username} users -"
     ];
 
   };

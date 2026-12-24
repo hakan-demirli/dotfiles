@@ -2,13 +2,10 @@
   config,
   lib,
   pkgs,
-  host,
-  cluster,
+  owner,
   ...
 }:
 let
-  ownerUsername = cluster.users.${host.ownership.owner}.system_account.username;
-
   button = name: { gamepad.button = name; };
   key = name: { keyboard = name; };
   mouseButton = name: { mouse.button = name; };
@@ -199,7 +196,7 @@ in
       if ((action.id == "org.shadowblip.Input.CompositeDevice.LoadProfilePath" ||
            action.id == "org.shadowblip.Input.CompositeDevice.SendButtonChord" ||
            action.id == "org.shadowblip.InputPlumber.SetLowLatency") &&
-          subject.user == "${ownerUsername}") {
+          subject.user == "${owner.username}") {
         return polkit.Result.YES;
       }
     });

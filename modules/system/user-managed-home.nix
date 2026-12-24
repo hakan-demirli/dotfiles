@@ -3,11 +3,10 @@
   lib,
   pkgs,
   host,
-  cluster,
+  owner,
   ...
 }:
 let
-  owner = cluster.users.${host.ownership.owner}.system_account;
   userManagedHome =
     (host.impermanence.enable or false)
     && (host.impermanence.home_mode or "persist-all") == "user-managed";

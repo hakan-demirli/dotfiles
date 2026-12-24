@@ -1,7 +1,4 @@
-{ cluster, host, ... }:
-let
-  ownerUsername = cluster.users.${host.ownership.owner}.system_account.username;
-in
+{ owner, ... }:
 {
   services = {
     sops.bootstrap.passwordAccount = "owner";
@@ -9,7 +6,7 @@ in
     speechd.enable = false;
   };
 
-  users.users.${ownerUsername}.extraGroups = [
+  users.users.${owner.username}.extraGroups = [
     "input"
     "uinput"
   ];

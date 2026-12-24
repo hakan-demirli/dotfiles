@@ -1,13 +1,9 @@
 {
   lib,
   pkgs,
-  host,
-  cluster,
+  owner,
   ...
 }:
-let
-  ownerUsername = cluster.users.${host.ownership.owner}.system_account.username;
-in
 {
   services = {
     pipewire.wireplumber.extraConfig."10-bluetooth-policy" = {
@@ -34,12 +30,12 @@ in
       ];
     };
 
-    yubikey.pamOrigin = "pam://emre-sudo";
+    yubikey.pamOrigin = "pam://${owner.username}-sudo";
 
     displayManager.sddm.theme = "sddm-astronaut-theme";
   };
 
-  users.users.${ownerUsername}.linger = true;
+  users.users.${owner.username}.linger = true;
 
   environment.systemPackages = [
     (pkgs.callPackage ../pkgs/sddm-astronaut.nix { })
