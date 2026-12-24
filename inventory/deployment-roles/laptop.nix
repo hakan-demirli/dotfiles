@@ -12,8 +12,6 @@
     "infra:system/polkit"
     "infra:system/battery"
     "infra:system/hibernation"
-    "infra:system/impermanence"
-    "infra:system/ephemeral-root"
     "infra:system/gnupg"
     "infra:system/virtualisation"
     "infra:system/automount"

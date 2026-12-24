@@ -5,8 +5,6 @@
   modules = [
     "infra:system/base"
     "infra:system/server-base"
-    "infra:system/impermanence"
-    "infra:system/ephemeral-root"
     "infra:services/victoriametrics"
     "infra:services/victorialogs"
     "self:services/flow-collector"

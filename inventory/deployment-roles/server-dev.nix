@@ -10,8 +10,6 @@
     "self:services/journal-labels"
     "self:system/fleet-deploy"
     "self:system/fleet-member"
-    "infra:system/impermanence"
-    "infra:system/ephemeral-root"
     "infra:system/virtualisation"
     "infra:services/tailscale"
     "infra:services/apptainer"
