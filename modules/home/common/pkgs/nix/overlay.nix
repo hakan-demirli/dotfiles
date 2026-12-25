@@ -86,6 +86,14 @@ in
       ./patches/hyprlock-unlock-without-fade-out.patch
     ];
   });
+  mangohud = prev.mangohud.overrideAttrs (oldAttrs: {
+    patches = (oldAttrs.patches or [ ]) ++ [
+      # The GPU of a Qualcomm SoC on the mainline msm driver shows its load.
+      ./patches/mangohud-msm-dpu-fdinfo.patch
+      # A battery with a name without BAT, such as qcom-battmgr-bat, shows its power.
+      ./patches/mangohud-find-batteries-by-type.patch
+    ];
+  });
   # opencode = prev.opencode.overrideAttrs (
   #   finalAttrs: oldAttrs: {
   #     version = "43b51f09-cache-fixes";

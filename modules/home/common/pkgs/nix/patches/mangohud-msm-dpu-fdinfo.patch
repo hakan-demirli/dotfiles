@@ -1,0 +1,53 @@
+diff --git a/src/gpu_fdinfo.h b/src/gpu_fdinfo.h
+index 97e62e5..c19887d 100644
+--- a/src/gpu_fdinfo.h
++++ b/src/gpu_fdinfo.h
+@@ -46,6 +46,9 @@ private:
+     const std::string module;
+     const std::string pci_dev;
+     const std::string drm_node;
++    // The name of the driver in the fdinfo of a client. The msm driver binds
++    // its node as msm_dpu, but its clients report the driver as msm.
++    const std::string fdinfo_driver;
+ 
+     std::thread thread;
+     std::condition_variable cond_var;
+@@ -128,6 +131,7 @@ public:
+         : module(module)
+         , pci_dev(pci_dev)
+         , drm_node(drm_node)
++        , fdinfo_driver(module == "msm_dpu" ? "msm" : module)
+     {
+         SPDLOG_DEBUG("GPU driver is \"{}\"", module);
+ 
+diff --git a/src/gpu_fdinfo.cpp b/src/gpu_fdinfo.cpp
+index 0fdd99e..4d60bb2 100644
+--- a/src/gpu_fdinfo.cpp
++++ b/src/gpu_fdinfo.cpp
+@@ -55,7 +55,7 @@ void GPU_fdinfo::find_fd()
+                 client_id = val;
+         }
+ 
+-        if (!driver.empty() && driver == module) {
++        if (!driver.empty() && driver == fdinfo_driver) {
+             total++;
+             SPDLOG_TRACE(
+                 "driver = \"{}\", pdev = \"{}\", "
+@@ -67,7 +67,7 @@ void GPU_fdinfo::find_fd()
+ 
+         if (
+             driver.empty() || client_id.empty() ||
+-            driver != module || pdev != pci_dev ||
++            driver != fdinfo_driver || pdev != pci_dev ||
+             client_ids.find(client_id) != client_ids.end()
+         )
+             continue;
+@@ -175,7 +175,7 @@ void GPU_fdinfo::find_hwmon_sensors()
+ {
+     std::string hwmon;
+ 
+-    if (module == "msm")
++    if (module == "msm" || module == "msm_dpu")
+         hwmon = find_hwmon_sensor_dir("gpu");
+     else if (module == "panfrost" || module == "panthor")
+         hwmon = find_hwmon_sensor_dir("gpu_thermal");

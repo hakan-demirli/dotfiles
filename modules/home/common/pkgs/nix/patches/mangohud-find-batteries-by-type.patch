@@ -1,0 +1,43 @@
+diff --git a/src/battery.cpp b/src/battery.cpp
+index 1612bff..b83144b 100644
+--- a/src/battery.cpp
++++ b/src/battery.cpp
+@@ -5,17 +5,30 @@
+ namespace fs = ghc::filesystem;
+ using namespace std;
+ 
++// A battery of the system has the type Battery, whatever its name. A battery
++// with the scope Device is in a peripheral, such as a gamepad or a mouse.
++static bool isSystemBattery(const fs::path& supply) {
++    std::ifstream typeFile(supply / "type");
++    std::string type;
++    if (!std::getline(typeFile, type) || type != "Battery")
++        return false;
++
++    std::ifstream scopeFile(supply / "scope");
++    std::string scope;
++    return !std::getline(scopeFile, scope) || scope != "Device";
++}
++
+ void BatteryStats::numBattery() {
+     int batteryCount = 0;
+-    if (!fs::exists("/sys/class/power_supply/")) {
+-         batteryCount = 0;
+-    }
+     fs::path path("/sys/class/power_supply/");
+-    for (auto& p : fs::directory_iterator(path)) {
+-        string fileName = p.path().filename();
+-        if (fileName.find("BAT") != std::string::npos) {
+-            battPath[batteryCount] = p.path();
+-            batteryCount += 1;
++    if (fs::exists(path)) {
++        for (auto& p : fs::directory_iterator(path)) {
++            if (batteryCount == static_cast<int>(std::size(battPath)))
++                break;
++            if (isSystemBattery(p.path())) {
++                battPath[batteryCount] = p.path();
++                batteryCount += 1;
++            }
+         }
+     }
+     batt_count = batteryCount;
