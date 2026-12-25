@@ -102,6 +102,8 @@ in
       ".config/Moonlight Game Streaming Project" = "persistent";
       ".config/Vita3K" = "persistent";
       ".config/eden" = "persistent";
+      ".config/etr" = "persistent";
+      ".config/unity3d" = "persistent";
       ".local/share/Vita3K" = "persistent";
       ".local/share/eden" = "persistent";
       ".local/share/game-library" = "persistent";
