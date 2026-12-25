@@ -103,10 +103,16 @@ let
       hosts = lib.filter (id: allowsPersonalData inventory.hosts.${id}) service.hosts;
     };
 
-  # The hosts of the client clusters send their logs to the syslog collector.
-  syslog.senders = lib.concatMap (
-    id: inventory.hostsByCluster.${id}
-  ) inventory.services.syslog.clients;
+  syslog =
+    let
+      service = inventory.services.syslog;
+    in
+    {
+      inherit (service) port;
+      address = tailnet.addresses.${lib.head service.hosts};
+      # The hosts of the client clusters send their logs to the syslog collector.
+      senders = lib.concatMap (id: inventory.hostsByCluster.${id}) service.clients;
+    };
 
   transmission = {
     # infra:services/transmission serves its web interface on this port and path.

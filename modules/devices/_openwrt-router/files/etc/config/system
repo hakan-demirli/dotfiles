@@ -9,8 +9,8 @@ config system
 	# and we lost the root cause of a stuck-scan incident because of it).
 	option log_size '1024'
 	option log_remote '1'
-	option log_ip '100.64.0.1'
-	option log_port '5514'
+	option log_ip '__LOG_IP__'
+	option log_port '__LOG_PORT__'
 	option log_proto 'tcp'
 	option urandom_seed '0'
 

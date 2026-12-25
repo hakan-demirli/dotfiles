@@ -17,7 +17,7 @@
 
         sources.router-syslog = {
           type = "syslog";
-          address = "0.0.0.0:5514";
+          address = "0.0.0.0:${toString inputs.self.lib.syslog.port}";
           mode = "tcp";
           max_length = 131072;
         };

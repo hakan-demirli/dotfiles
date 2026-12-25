@@ -11,6 +11,7 @@
   subnetRoutes ? [ ],
   touchscreenUi ? null,
   tailscaleLoginServer ? null,
+  syslog,
   bootstrap ? false,
 }:
 let
@@ -81,7 +82,9 @@ pkgs.runCommand "${id}-config-overlay"
     ''}
 
     substituteInPlace $out/root/etc/config/system \
-      --replace-fail __HOSTNAME__ ${lib.escapeShellArg hostname}
+      --replace-fail __HOSTNAME__ ${lib.escapeShellArg hostname} \
+      --replace-fail __LOG_IP__ ${lib.escapeShellArg syslog.address} \
+      --replace-fail __LOG_PORT__ ${toString syslog.port}
     substituteInPlace $out/root/usr/libexec/router-hardware-status \
       --replace-fail __ROUTER_WIFI_BANDS__ ${lib.escapeShellArg wifiBands}
     substituteInPlace $out/root/www/luci-static/resources/view/router/panel.js \

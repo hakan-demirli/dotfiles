@@ -62,6 +62,7 @@ let
         model = hardware;
         lan = network;
         tailscaleLoginServer = facts.labels.tailscale_login_server;
+        inherit (self.lib) syslog;
       }
       // args
     );
