@@ -1,0 +1,406 @@
+From a786e19d34a244b13f0784fa67555cf742b6bc97 Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Fri, 25 Dec 2026 05:39:27 +0100
+Subject: [PATCH] Input: edt-ft5x06 - support being a panel follower
+
+A touchscreen that is part of a panel stays powered while the panel is
+off, and reports touches. A touch on the dark screen then reaches
+userspace, where it can wake the screen.
+
+When the device has a "panel" property, power the controller with the
+panel, as i2c-hid does. The controller goes to sleep before the panel
+powers off. It wakes after the panel powers on, from a work item,
+because it takes more than 300 ms to start. The panel then also
+controls the power across system suspend, so the PM callbacks do
+nothing for a panel follower.
+
+A sleeping controller does not report the release of a contact, so
+release the contacts that it holds when it goes to sleep.
+---
+ drivers/input/touchscreen/Kconfig      |   2 +
+ drivers/input/touchscreen/edt-ft5x06.c | 305 ++++++++++++++++++-------
+ 2 files changed, 220 insertions(+), 87 deletions(-)
+
+diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
+index 9b9ae8ac3..d1f295aaf 100644
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -794,6 +794,8 @@ config TOUCHSCREEN_PENMOUNT
+ config TOUCHSCREEN_EDT_FT5X06
+ 	tristate "EDT FocalTech FT5x06 I2C Touchscreen support"
+ 	depends on I2C
++	# We need to call into panel code so if DRM=m, this can't be 'y'
++	depends on DRM || !DRM
+ 	select REGMAP_I2C
+ 	help
+ 	  Say Y here if you have an EDT "Polytouch" touchscreen based
+diff --git a/drivers/input/touchscreen/edt-ft5x06.c b/drivers/input/touchscreen/edt-ft5x06.c
+index 32eed64e2..de1f6d8e0 100644
+--- a/drivers/input/touchscreen/edt-ft5x06.c
++++ b/drivers/input/touchscreen/edt-ft5x06.c
+@@ -16,6 +16,7 @@
+ 
+ #include <linux/debugfs.h>
+ #include <linux/delay.h>
++#include <linux/devm-helpers.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/i2c.h>
+ #include <linux/interrupt.h>
+@@ -34,6 +35,8 @@
+ 
+ #include <linux/unaligned.h>
+ 
++#include <drm/drm_panel.h>
++
+ #define WORK_REGISTER_THRESHOLD		0x00
+ #define WORK_REGISTER_REPORT_RATE	0x08
+ #define WORK_REGISTER_GAIN		0x30
+@@ -127,6 +130,11 @@ struct edt_ft5x06_ts_data {
+ 	struct mutex mutex;
+ 	bool factory_mode;
+ 	enum edt_pmode suspend_mode;
++	bool asleep;
++
++	bool is_panel_follower;
++	struct drm_panel_follower panel_follower;
++	struct work_struct panel_follower_work;
+ 	int threshold;
+ 	int gain;
+ 	int offset;
+@@ -1109,10 +1117,208 @@ static void edt_ft5x06_disable_regulators(void *arg)
+ {
+ 	struct edt_ft5x06_ts_data *data = arg;
+ 
++	/* Asleep in power off mode, the regulators are off already. */
++	if (data->asleep && data->suspend_mode == EDT_PMODE_POWEROFF)
++		return;
++
+ 	regulator_disable(data->vcc);
+ 	regulator_disable(data->iovcc);
+ }
+ 
++/* A sleeping controller reports no release, so lift the contacts it holds. */
++static void edt_ft5x06_ts_release_contacts(struct edt_ft5x06_ts_data *tsdata)
++{
++	int i;
++
++	for (i = 0; i < tsdata->max_support_points; i++) {
++		input_mt_slot(tsdata->input, i);
++		input_mt_report_slot_inactive(tsdata->input);
++	}
++
++	input_mt_report_pointer_emulation(tsdata->input, true);
++	input_sync(tsdata->input);
++}
++
++static int edt_ft5x06_ts_sleep(struct edt_ft5x06_ts_data *tsdata)
++{
++	struct device *dev = &tsdata->client->dev;
++	struct gpio_desc *reset_gpio = tsdata->reset_gpio;
++	int ret;
++
++	if (tsdata->suspend_mode == EDT_PMODE_NOT_SUPPORTED)
++		return 0;
++
++	/* Enter hibernate mode. */
++	ret = regmap_write(tsdata->regmap, PMOD_REGISTER_OPMODE,
++			   PMOD_REGISTER_HIBERNATE);
++	if (ret)
++		dev_warn(dev, "Failed to set hibernate mode\n");
++
++	if (tsdata->suspend_mode == EDT_PMODE_HIBERNATE) {
++		synchronize_irq(tsdata->client->irq);
++		edt_ft5x06_ts_release_contacts(tsdata);
++		tsdata->asleep = true;
++		return 0;
++	}
++
++	/*
++	 * Power-off according the datasheet. Cut the power may leaf the irq
++	 * line in an undefined state depending on the host pull resistor
++	 * settings. Disable the irq to avoid adjusting each host till the
++	 * device is back in a full functional state.
++	 */
++	disable_irq(tsdata->client->irq);
++	edt_ft5x06_ts_release_contacts(tsdata);
++
++	gpiod_set_value_cansleep(reset_gpio, 1);
++	usleep_range(1000, 2000);
++
++	ret = regulator_disable(tsdata->vcc);
++	if (ret)
++		dev_warn(dev, "Failed to disable vcc\n");
++	ret = regulator_disable(tsdata->iovcc);
++	if (ret)
++		dev_warn(dev, "Failed to disable iovcc\n");
++
++	tsdata->asleep = true;
++
++	return 0;
++}
++
++static int edt_ft5x06_ts_wake(struct edt_ft5x06_ts_data *tsdata)
++{
++	struct device *dev = &tsdata->client->dev;
++	int ret = 0;
++
++	if (tsdata->suspend_mode == EDT_PMODE_NOT_SUPPORTED)
++		return 0;
++
++	if (tsdata->suspend_mode == EDT_PMODE_POWEROFF) {
++		struct gpio_desc *reset_gpio = tsdata->reset_gpio;
++
++		/*
++		 * We can't check if the regulator is a dummy or a real
++		 * regulator. So we need to specify the 5ms reset time (T_rst)
++		 * here instead of the 100us T_rtp time. We also need to wait
++		 * 300ms in case it was a real supply and the power was cutted
++		 * of. Toggle the reset pin is also a way to exit the hibernate
++		 * mode.
++		 */
++		gpiod_set_value_cansleep(reset_gpio, 1);
++		usleep_range(5000, 6000);
++
++		ret = regulator_enable(tsdata->iovcc);
++		if (ret) {
++			dev_err(dev, "Failed to enable iovcc\n");
++			return ret;
++		}
++
++		/* Delay enabling VCC for > 10us (T_ivd) after IOVCC */
++		usleep_range(10, 100);
++
++		ret = regulator_enable(tsdata->vcc);
++		if (ret) {
++			dev_err(dev, "Failed to enable vcc\n");
++			regulator_disable(tsdata->iovcc);
++			return ret;
++		}
++
++		usleep_range(1000, 2000);
++		gpiod_set_value_cansleep(reset_gpio, 0);
++		msleep(300);
++
++		edt_ft5x06_restore_reg_parameters(tsdata);
++		enable_irq(tsdata->client->irq);
++		tsdata->asleep = false;
++
++		if (tsdata->factory_mode)
++			ret = edt_ft5x06_factory_mode(tsdata);
++	} else {
++		struct gpio_desc *wake_gpio = tsdata->wake_gpio;
++
++		gpiod_set_value_cansleep(wake_gpio, 0);
++		usleep_range(5000, 6000);
++		gpiod_set_value_cansleep(wake_gpio, 1);
++		tsdata->asleep = false;
++	}
++
++	return ret;
++}
++
++static void edt_ft5x06_ts_panel_follower_work(struct work_struct *work)
++{
++	struct edt_ft5x06_ts_data *tsdata =
++		container_of(work, struct edt_ft5x06_ts_data, panel_follower_work);
++	int ret;
++
++	ret = edt_ft5x06_ts_wake(tsdata);
++	if (ret)
++		dev_warn(&tsdata->client->dev, "Power on failed: %d\n", ret);
++
++	/* Match with edt_ft5x06_ts_panel_unpreparing(). */
++	smp_wmb();
++}
++
++static int edt_ft5x06_ts_panel_prepared(struct drm_panel_follower *follower)
++{
++	struct edt_ft5x06_ts_data *tsdata =
++		container_of(follower, struct edt_ft5x06_ts_data, panel_follower);
++
++	/* The controller takes over 300ms to power on: do not hold the panel. */
++	schedule_work(&tsdata->panel_follower_work);
++
++	return 0;
++}
++
++static int edt_ft5x06_ts_panel_unpreparing(struct drm_panel_follower *follower)
++{
++	struct edt_ft5x06_ts_data *tsdata =
++		container_of(follower, struct edt_ft5x06_ts_data, panel_follower);
++
++	cancel_work_sync(&tsdata->panel_follower_work);
++
++	/* Match with edt_ft5x06_ts_panel_follower_work(). */
++	smp_rmb();
++	if (tsdata->asleep)
++		return 0;
++
++	return edt_ft5x06_ts_sleep(tsdata);
++}
++
++static const struct drm_panel_follower_funcs edt_ft5x06_ts_panel_follower_funcs = {
++	.panel_prepared = edt_ft5x06_ts_panel_prepared,
++	.panel_unpreparing = edt_ft5x06_ts_panel_unpreparing,
++};
++
++static int edt_ft5x06_ts_follow_panel(struct edt_ft5x06_ts_data *tsdata)
++{
++	struct device *dev = &tsdata->client->dev;
++	int error;
++
++	/*
++	 * The panel powers the controller on and off, so the controller
++	 * cannot wake the system.
++	 */
++	if (device_can_wakeup(dev)) {
++		dev_warn(dev, "Can't wakeup if following panel\n");
++		device_set_wakeup_capable(dev, false);
++	}
++
++	error = devm_work_autocancel(dev, &tsdata->panel_follower_work,
++				     edt_ft5x06_ts_panel_follower_work);
++	if (error)
++		return error;
++
++	/* The controller sleeps until the panel is prepared. */
++	error = edt_ft5x06_ts_sleep(tsdata);
++	if (error)
++		return error;
++
++	tsdata->panel_follower.funcs = &edt_ft5x06_ts_panel_follower_funcs;
++
++	return devm_drm_panel_add_follower(dev, &tsdata->panel_follower);
++}
++
+ static int edt_ft5x06_ts_probe(struct i2c_client *client)
+ {
+ 	const struct i2c_device_id *id = i2c_client_get_device_id(client);
+@@ -1324,6 +1530,14 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
+ 	if (error)
+ 		return error;
+ 
++	tsdata->is_panel_follower = drm_is_panel_follower(&client->dev);
++	if (tsdata->is_panel_follower) {
++		error = edt_ft5x06_ts_follow_panel(tsdata);
++		if (error)
++			return dev_err_probe(&client->dev, error,
++					     "failed to follow the panel\n");
++	}
++
+ 	edt_ft5x06_ts_prepare_debugfs(tsdata);
+ 
+ 	dev_dbg(&client->dev,
+@@ -1346,105 +1560,22 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
+ {
+ 	struct i2c_client *client = to_i2c_client(dev);
+ 	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
+-	struct gpio_desc *reset_gpio = tsdata->reset_gpio;
+-	int ret;
+-
+-	if (device_may_wakeup(dev))
+-		return 0;
+ 
+-	if (tsdata->suspend_mode == EDT_PMODE_NOT_SUPPORTED)
++	if (tsdata->is_panel_follower || device_may_wakeup(dev))
+ 		return 0;
+ 
+-	/* Enter hibernate mode. */
+-	ret = regmap_write(tsdata->regmap, PMOD_REGISTER_OPMODE,
+-			   PMOD_REGISTER_HIBERNATE);
+-	if (ret)
+-		dev_warn(dev, "Failed to set hibernate mode\n");
+-
+-	if (tsdata->suspend_mode == EDT_PMODE_HIBERNATE)
+-		return 0;
+-
+-	/*
+-	 * Power-off according the datasheet. Cut the power may leaf the irq
+-	 * line in an undefined state depending on the host pull resistor
+-	 * settings. Disable the irq to avoid adjusting each host till the
+-	 * device is back in a full functional state.
+-	 */
+-	disable_irq(tsdata->client->irq);
+-
+-	gpiod_set_value_cansleep(reset_gpio, 1);
+-	usleep_range(1000, 2000);
+-
+-	ret = regulator_disable(tsdata->vcc);
+-	if (ret)
+-		dev_warn(dev, "Failed to disable vcc\n");
+-	ret = regulator_disable(tsdata->iovcc);
+-	if (ret)
+-		dev_warn(dev, "Failed to disable iovcc\n");
+-
+-	return 0;
++	return edt_ft5x06_ts_sleep(tsdata);
+ }
+ 
+ static int edt_ft5x06_ts_resume(struct device *dev)
+ {
+ 	struct i2c_client *client = to_i2c_client(dev);
+ 	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
+-	int ret = 0;
+ 
+-	if (device_may_wakeup(dev))
++	if (tsdata->is_panel_follower || device_may_wakeup(dev))
+ 		return 0;
+ 
+-	if (tsdata->suspend_mode == EDT_PMODE_NOT_SUPPORTED)
+-		return 0;
+-
+-	if (tsdata->suspend_mode == EDT_PMODE_POWEROFF) {
+-		struct gpio_desc *reset_gpio = tsdata->reset_gpio;
+-
+-		/*
+-		 * We can't check if the regulator is a dummy or a real
+-		 * regulator. So we need to specify the 5ms reset time (T_rst)
+-		 * here instead of the 100us T_rtp time. We also need to wait
+-		 * 300ms in case it was a real supply and the power was cutted
+-		 * of. Toggle the reset pin is also a way to exit the hibernate
+-		 * mode.
+-		 */
+-		gpiod_set_value_cansleep(reset_gpio, 1);
+-		usleep_range(5000, 6000);
+-
+-		ret = regulator_enable(tsdata->iovcc);
+-		if (ret) {
+-			dev_err(dev, "Failed to enable iovcc\n");
+-			return ret;
+-		}
+-
+-		/* Delay enabling VCC for > 10us (T_ivd) after IOVCC */
+-		usleep_range(10, 100);
+-
+-		ret = regulator_enable(tsdata->vcc);
+-		if (ret) {
+-			dev_err(dev, "Failed to enable vcc\n");
+-			regulator_disable(tsdata->iovcc);
+-			return ret;
+-		}
+-
+-		usleep_range(1000, 2000);
+-		gpiod_set_value_cansleep(reset_gpio, 0);
+-		msleep(300);
+-
+-		edt_ft5x06_restore_reg_parameters(tsdata);
+-		enable_irq(tsdata->client->irq);
+-
+-		if (tsdata->factory_mode)
+-			ret = edt_ft5x06_factory_mode(tsdata);
+-	} else {
+-		struct gpio_desc *wake_gpio = tsdata->wake_gpio;
+-
+-		gpiod_set_value_cansleep(wake_gpio, 0);
+-		usleep_range(5000, 6000);
+-		gpiod_set_value_cansleep(wake_gpio, 1);
+-	}
+-
+-	return ret;
++	return edt_ft5x06_ts_wake(tsdata);
+ }
+ 
+ static DEFINE_SIMPLE_DEV_PM_OPS(edt_ft5x06_ts_pm_ops,
+-- 
+2.56.1
+
