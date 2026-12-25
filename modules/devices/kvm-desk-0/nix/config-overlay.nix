@@ -132,6 +132,7 @@ pkgs.runCommand "kvm-desk-0-config-overlay"
         $out/root/kvmapp/kvm/height
     ''}
 
-    tar -C $out/root -czf $out/config-overlay.tar.gz .
+    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+      -C $out/root -czf $out/config-overlay.tar.gz .
     (cd $out && sha256sum config-overlay.tar.gz > config-overlay.tar.gz.sha256)
   ''
