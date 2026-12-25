@@ -176,8 +176,10 @@ Item {
                 title: "Device"
                 subtitle: {
                     const profile = SystemActions.powerProfileAvailable ? SystemActions.powerProfile.charAt(0).toUpperCase() + SystemActions.powerProfile.slice(1) : "";
+                    const limit = Launcher.game.length > 0 && Launcher.item?.mangohud ? HudService.limitOf(Launcher.game) : 0;
+                    // The tile has room for two parts, so a frame limit takes the place of the temperature.
                     const temperature = SystemActions.temperature > 0 ? `${SystemActions.temperature} °C` : "";
-                    return [profile, temperature].filter(part => part.length > 0).join(" - ") || "Controls";
+                    return [profile, limit > 0 ? `${limit} FPS` : temperature].filter(part => part.length > 0).join(" - ") || "Controls";
                 }
                 onActivated: root.requestMenu("device")
             }

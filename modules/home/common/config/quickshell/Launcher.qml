@@ -76,6 +76,8 @@ Singleton {
         growthAnimation.restart();
         root.serial += 1;
         root.unit = `console-${Date.now()}-${root.serial}.service`;
+        if (item.mangohud)
+            HudService.prepare(item.id);
         root.process = processComponent.createObject(root, {
             unit: root.unit,
             entry: item
@@ -374,7 +376,7 @@ Singleton {
             // The unit lives as long as one process of the game does. The
             // release command of the game runs when the unit ended, however it ended.
             // The words of the command are file names, which systemd must not expand.
-            command: ["systemd-run", "--user", "--wait", "--pipe", "--collect", "--quiet", "--expand-environment=no", "--slice=app.slice", "--service-type=exec", "--property=ExitType=cgroup", "--property=TimeoutStopSec=5", `--unit=${process.unit}`, `--description=${process.entry.title}`, ...(process.entry.directory ? [`--working-directory=${process.entry.directory}`] : []), ...(process.entry.release ? [`--property=ExecStopPost=${process.entry.release.map(root.unitWord).join(" ")}`] : []), "--", ...process.entry.command]
+            command: ["systemd-run", "--user", "--wait", "--pipe", "--collect", "--quiet", "--expand-environment=no", "--slice=app.slice", "--service-type=exec", "--property=ExitType=cgroup", "--property=TimeoutStopSec=5", `--unit=${process.unit}`, `--description=${process.entry.title}`, ...(process.entry.directory ? [`--working-directory=${process.entry.directory}`] : []), ...(process.entry.release ? [`--property=ExecStopPost=${process.entry.release.map(root.unitWord).join(" ")}`] : []), ...(process.entry.mangohud ? [`--setenv=MANGOHUD_CONFIGFILE=${HudService.configPath}`] : []), "--", ...(process.entry.mangohud ? ["mangohud"] : []), ...process.entry.command]
             stdout: SplitParser {
                 onRead: line => {
                     if (process.entry.reports && line.startsWith("status: ") && process === root.process)

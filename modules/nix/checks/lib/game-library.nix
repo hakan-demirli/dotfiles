@@ -633,11 +633,12 @@ pkgs.runCommand "game-library"
       ["switch", "system"], ["ps2", "system"], ["programs", "programs"]
     ]'
 
-    expect 'column("games").items | map({id, title, command, directory}) == [
-      {id: "games/pong", title: "pong", command: ["${shell}", "\($ENV.root)/games/pong/start.sh"], directory: "\($ENV.root)/games/pong"},
-      {id: "games/Tux Racer", title: "Tux Racer", command: ["${shell}", "\($ENV.root)/games/Tux Racer/start.sh"], directory: "\($ENV.root)/games/Tux Racer"},
-      {id: "games/悪魔城 🦇", title: "悪魔城 🦇", command: ["${shell}", "\($ENV.root)/games/悪魔城 🦇/start.sh"], directory: "\($ENV.root)/games/悪魔城 🦇"}
+    expect 'column("games").items | map({id, title, command, directory, mangohud}) == [
+      {id: "games/pong", title: "pong", command: ["${shell}", "\($ENV.root)/games/pong/start.sh"], directory: "\($ENV.root)/games/pong", mangohud: true},
+      {id: "games/Tux Racer", title: "Tux Racer", command: ["${shell}", "\($ENV.root)/games/Tux Racer/start.sh"], directory: "\($ENV.root)/games/Tux Racer", mangohud: true},
+      {id: "games/悪魔城 🦇", title: "悪魔城 🦇", command: ["${shell}", "\($ENV.root)/games/悪魔城 🦇/start.sh"], directory: "\($ENV.root)/games/悪魔城 🦇", mangohud: true}
     ]'
+    expect '[.columns[] | select(.id != "games") | .items[] | select(has("mangohud"))] == []'
 
     expect 'column("switch").items | map({title, command}) == [
       {title: "Mario Kart", command: ["/bin/eden", "-f", "-g", "\($ENV.root)/roms/switch/Mario Kart.xci"]},

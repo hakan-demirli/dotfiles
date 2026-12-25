@@ -17,6 +17,9 @@ Singleton {
 
     readonly property string quantity: "ENERGY_NOW" in supply ? "ENERGY" : "CHARGE"
     readonly property int rate: Math.abs(readInteger(quantity === "ENERGY" ? "POWER_NOW" : "CURRENT_NOW"))
+    // The power that the device takes from its battery. A charging battery
+    // does not tell what the device takes, so the power is 0 then.
+    readonly property real watts: status !== "Discharging" ? 0 : quantity === "ENERGY" ? rate / 1e6 : rate * readInteger("VOLTAGE_NOW") / 1e12
     readonly property int amount: readInteger(`${quantity}_NOW`)
     readonly property int amountFull: readInteger(`${quantity}_FULL`)
     readonly property int amountFullDesign: readInteger(`${quantity}_FULL_DESIGN`)

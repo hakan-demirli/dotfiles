@@ -6,8 +6,19 @@ import QtQuick.Layouts
 Item {
     id: root
 
-    // The clock limits take the place of the other controls, so the menu fits on the screen.
+    // The performance page takes the place of the other controls, so the menu fits on the screen.
     property bool tuning: false
+    // The PC game in front, which takes a frame limit. An emulator limits its frames itself.
+    readonly property bool frameLimitable: Launcher.game.length > 0 && (Launcher.item?.mangohud ?? false)
+    // The limits that divide the refresh rate, so each frame stays on the screen for the same time.
+    readonly property var frameLimits: {
+        const rate = SystemActions.refreshRate;
+        const limits = [60, 40, 30].filter(limit => rate <= 0 || limit < rate && rate % limit === 0);
+        const current = root.frameLimitable ? HudService.limitOf(Launcher.game) : 0;
+        if (current > 0 && !limits.includes(current))
+            limits.push(current);
+        return [0, ...limits.sort((a, b) => b - a)];
+    }
 
     signal requestClose
 
@@ -39,9 +50,17 @@ Item {
 
         MenuHeader {
             Layout.fillWidth: true
-            title: root.tuning ? "Clock limits" : "Device"
-            subtitle: root.tuning ? SystemActions.clockLimitsCustom ? "Custom" : "From the profile" : ""
+            title: root.tuning ? "Performance" : "Device"
             showBack: root.tuning
+            actions: [
+                Text {
+                    visible: root.tuning && BatteryService.watts > 0
+                    text: `${BatteryService.watts.toFixed(1)} W`
+                    color: ShellPalette.foregroundMuted
+                    font.family: Theme.font.mono
+                    font.pixelSize: Theme.font.bodyMediumSize
+                }
+            ]
             onBack: root.tuning = false
             onClose: root.requestClose()
         }
@@ -66,7 +85,7 @@ Item {
             }
 
             MenuIconButton {
-                visible: SystemActions.clockLimits.length > 0
+                visible: SystemActions.clockLimits.length > 0 || SystemActions.consoleShell
                 icon: "\ue8b8"
                 onActivated: root.tuning = true
             }
@@ -88,6 +107,98 @@ Item {
                     checked: SystemActions.powerProfile === modelData
                     onActivated: SystemActions.setPowerProfile(modelData)
                 }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: root.tuning && SystemActions.consoleShell
+
+            SectionTitle {
+                text: "Frame limit"
+            }
+
+            Text {
+                text: root.frameLimitable ? Launcher.item.title : "Start a PC game to set its limit"
+                color: ShellPalette.foregroundMuted
+                elide: Text.ElideRight
+                font.family: Theme.font.plain
+                font.pixelSize: Theme.font.bodySmallSize
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: root.tuning && SystemActions.consoleShell
+            spacing: Theme.space.small
+
+            Repeater {
+                model: root.tuning ? root.frameLimits : []
+
+                ChoiceButton {
+                    required property int modelData
+
+                    Layout.fillWidth: true
+                    enabled: root.frameLimitable
+                    text: modelData > 0 ? `${modelData} FPS` : "Off"
+                    checked: root.frameLimitable && HudService.limitOf(Launcher.game) === modelData
+                    onActivated: HudService.setLimit(Launcher.game, modelData)
+                }
+            }
+        }
+
+        SectionTitle {
+            visible: root.tuning && SystemActions.consoleShell
+            text: "Overlay"
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: root.tuning && SystemActions.consoleShell
+            spacing: Theme.space.small
+
+            Repeater {
+                model: root.tuning ? [
+                    {
+                        name: "Off",
+                        overlay: "off"
+                    },
+                    {
+                        name: "FPS",
+                        overlay: "fps"
+                    },
+                    {
+                        name: "Full",
+                        overlay: "full"
+                    }
+                ] : []
+
+                ChoiceButton {
+                    required property var modelData
+
+                    Layout.fillWidth: true
+                    text: modelData.name
+                    checked: HudService.overlay === modelData.overlay
+                    onActivated: HudService.setOverlay(modelData.overlay)
+                }
+            }
+        }
+
+        // The default button sits in the title row, so the page fits on the screen.
+        // It is as wide as one frame limit button.
+        RowLayout {
+            Layout.fillWidth: true
+            visible: root.tuning && SystemActions.clockLimits.length > 0
+
+            SectionTitle {
+                text: "Clock limits"
+            }
+
+            ChoiceButton {
+                Layout.preferredWidth: (content.width - Theme.space.small * 3) / 4
+                text: "Default"
+                checked: !SystemActions.clockLimitsCustom
+                onActivated: SystemActions.resetClockLimits()
             }
         }
 
@@ -153,14 +264,6 @@ Item {
                     font.pixelSize: Theme.font.bodyMediumSize
                 }
             }
-        }
-
-        ChoiceButton {
-            Layout.fillWidth: true
-            visible: root.tuning
-            text: "Default"
-            checked: !SystemActions.clockLimitsCustom
-            onActivated: SystemActions.resetClockLimits()
         }
 
         SectionTitle {

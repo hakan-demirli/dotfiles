@@ -565,6 +565,9 @@ def local_games(config: Config) -> list[Game]:
                 "detail": "On this device",
                 "command": [config.shell, str(directory / START)],
                 "directory": str(directory),
+                # A PC game starts through MangoHud, which limits its frames
+                # and draws its overlay. An emulator does both itself.
+                "mangohud": True,
             },
             own=game_pictures(directory),
         )
