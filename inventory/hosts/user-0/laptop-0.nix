@@ -58,10 +58,6 @@
   hibernation = true;
   remote_desktop = "desktop";
 
-  labels = {
-    tailscale_authority = "true";
-  };
-
   monitoring = {
     enabled = true;
     always_on = false;

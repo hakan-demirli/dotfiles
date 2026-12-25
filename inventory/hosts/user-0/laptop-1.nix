@@ -51,7 +51,6 @@
   hibernation = true;
 
   labels = {
-    tailscale_authority = "true";
     vendor = "hp";
   };
 

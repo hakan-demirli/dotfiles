@@ -9,10 +9,10 @@
 let
   cfg = config.nix.custom;
 
-  inherit (inputs.self.lib) nixCache;
+  inherit (inputs.self.lib) intent nixCache;
   inherit (inputs.infra-lib.lib) ports;
 
-  deployPlan = inputs.self.lib.intent.deployPlan;
+  inherit (intent) deployPlan;
   deployController = deployPlan.controller;
   deployCacheKey = cluster.hosts.${deployController}.deploy.cache_public_key;
   useDeployCache =
@@ -21,7 +21,8 @@ let
     && (deployPlan.hosts.${host.id}.cache or false);
 
   hasNvidia = inputs.infra-lib.lib.hardware.hasNvidia host.hardware;
-  hasTailscaleAuthority = (host.labels.tailscale_authority or "false") == "true";
+  readsFleetCache =
+    lib.elem intent.tags.nixCache intent.hostPolicyTags.${host.id} && host.id != nixCache.host;
 in
 {
   options.nix.custom.farmCache = lib.mkOption {
@@ -77,7 +78,7 @@ in
               "https://cache.nixos-cuda.org"
               "https://numtide.cachix.org"
             ];
-            tailnet = lib.optionals (hasTailscaleAuthority && cfg.farmCache == null) [
+            tailnet = lib.optionals (readsFleetCache && cfg.farmCache == null) [
               "http://${nixCache.address}?priority=60"
             ];
             farm = lib.optional (cfg.farmCache != null) "${cfg.farmCache}?priority=5";
@@ -99,7 +100,7 @@ in
               "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M="
               "numtide.cachix.org-1:2ps1kLBUWjxIneOy1Ik6cQjb41X0iXVXeHigGmycPPE="
             ];
-            tailnet = lib.optionals (hasTailscaleAuthority || cfg.farmCache != null) [
+            tailnet = lib.optionals (readsFleetCache || cfg.farmCache != null) [
               nixCache.publicKey
             ];
             deploy = lib.optional useDeployCache deployCacheKey;

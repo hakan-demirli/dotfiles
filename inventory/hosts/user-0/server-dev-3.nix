@@ -74,7 +74,6 @@
   remote_desktop = "headless";
 
   labels = {
-    tailscale_authority = "true";
     ssh_host_ed25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN4qFJ/vk+RG3CoCjSzvQLARdYKs+W4Ax3sU71HqdTTZ";
   };
 

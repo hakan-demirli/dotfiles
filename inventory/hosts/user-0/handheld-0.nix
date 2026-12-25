@@ -46,10 +46,6 @@
 
   boot.efi_registration = "fallback";
 
-  labels = {
-    tailscale_authority = "true";
-  };
-
   monitoring = {
     enabled = true;
     always_on = false;
