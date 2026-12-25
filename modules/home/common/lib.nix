@@ -108,11 +108,7 @@ let
                 else
                   "headless";
               system = host.hardware.arch;
-              hasNvidia = lib.elem host.hardware.gpu [
-                "nvidia"
-                "amd+nvidia"
-                "intel+nvidia"
-              ];
+              hasNvidia = inputs.infra-lib.lib.hardware.hasNvidia host.hardware;
             })
             (
               lib.filterAttrs (

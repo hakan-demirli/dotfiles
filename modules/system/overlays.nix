@@ -1,11 +1,11 @@
 {
   lib,
-  host ? null,
+  host,
+  inputs,
   ...
 }:
 let
-  hwGpu = if host == null then null else (host.hardware.gpu or null);
-  hasNvidia = hwGpu != null && (builtins.match ".*nvidia.*" hwGpu) != null;
+  hasNvidia = inputs.infra-lib.lib.hardware.hasNvidia host.hardware;
 
   pythonTritonOverlay = _final: prev: {
     python312 =
