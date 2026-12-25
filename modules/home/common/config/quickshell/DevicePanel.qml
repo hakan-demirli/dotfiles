@@ -6,6 +6,9 @@ import QtQuick.Layouts
 Item {
     id: root
 
+    // The clock limits take the place of the other controls, so the menu fits on the screen.
+    property bool tuning: false
+
     signal requestClose
 
     component SectionTitle: Text {
@@ -20,7 +23,12 @@ Item {
     implicitHeight: content.implicitHeight + Theme.space.large * 2
     focus: true
 
-    Keys.onEscapePressed: requestClose()
+    Keys.onEscapePressed: {
+        if (tuning)
+            tuning = false;
+        else
+            requestClose();
+    }
 
     ColumnLayout {
         id: content
@@ -31,13 +39,16 @@ Item {
 
         MenuHeader {
             Layout.fillWidth: true
-            title: "Device"
+            title: root.tuning ? "Clock limits" : "Device"
+            subtitle: root.tuning ? SystemActions.clockLimitsCustom ? "Custom" : "From the profile" : ""
+            showBack: root.tuning
+            onBack: root.tuning = false
             onClose: root.requestClose()
         }
 
         RowLayout {
             Layout.fillWidth: true
-            visible: SystemActions.powerProfileAvailable
+            visible: SystemActions.powerProfileAvailable && !root.tuning
 
             SectionTitle {
                 text: "Performance"
@@ -53,11 +64,17 @@ Item {
                 font.family: Theme.font.mono
                 font.pixelSize: Theme.font.bodySmallSize
             }
+
+            MenuIconButton {
+                visible: SystemActions.clockLimits.length > 0
+                icon: "\ue8b8"
+                onActivated: root.tuning = true
+            }
         }
 
         RowLayout {
             Layout.fillWidth: true
-            visible: SystemActions.powerProfileAvailable
+            visible: SystemActions.powerProfileAvailable && !root.tuning
             spacing: Theme.space.small
 
             Repeater {
@@ -71,22 +88,6 @@ Item {
                     checked: SystemActions.powerProfile === modelData
                     onActivated: SystemActions.setPowerProfile(modelData)
                 }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            visible: SystemActions.clockLimits.length > 0
-
-            SectionTitle {
-                text: "Clock limits"
-            }
-
-            Text {
-                text: SystemActions.clockLimitsCustom ? "Custom" : "From the profile"
-                color: ShellPalette.foregroundMuted
-                font.family: Theme.font.plain
-                font.pixelSize: Theme.font.bodySmallSize
             }
         }
 
@@ -108,20 +109,28 @@ Item {
         }
 
         Repeater {
-            model: SystemActions.clockLimits
+            // A new list of the caps keeps the rows, so a slider keeps its focus while it moves.
+            model: root.tuning ? SystemActions.clockLimits.length : 0
 
             RowLayout {
                 id: clock
 
-                required property var modelData
-                readonly property int lastStep: modelData.frequencies.length - 1
+                required property int index
+                readonly property var info: SystemActions.clockLimits[index] ?? {
+                    name: "",
+                    label: "",
+                    frequencies: [],
+                    limit: 0,
+                    default: 0
+                }
+                readonly property int lastStep: info.frequencies.length - 1
 
                 Layout.fillWidth: true
                 spacing: Theme.space.medium
 
                 Text {
                     Layout.preferredWidth: clockLabelWidth.advanceWidth
-                    text: clock.modelData.label
+                    text: clock.info.label
                     color: ShellPalette.foreground
                     font.family: Theme.font.plain
                     font.pixelSize: Theme.font.bodyMediumSize
@@ -131,14 +140,14 @@ Item {
                     Layout.fillWidth: true
                     enabled: clock.lastStep > 0
                     step: clock.lastStep > 0 ? 1 / clock.lastStep : 1
-                    value: clock.lastStep > 0 ? SystemActions.clockStep(clock.modelData) / clock.lastStep : 1
-                    onMoved: value => SystemActions.setClockLimit(clock.modelData.name, clock.modelData.frequencies[Math.round(value * clock.lastStep)])
+                    value: clock.lastStep > 0 ? SystemActions.clockStep(clock.info) / clock.lastStep : 1
+                    onMoved: value => SystemActions.setClockLimit(clock.info.name, clock.info.frequencies[Math.round(value * clock.lastStep)])
                 }
 
                 Text {
                     Layout.preferredWidth: clockValueWidth.advanceWidth
-                    text: SystemActions.formatFrequency(clock.modelData.limit)
-                    color: clock.modelData.limit === clock.modelData.default ? ShellPalette.foregroundMuted : ShellPalette.foreground
+                    text: SystemActions.formatFrequency(clock.info.limit)
+                    color: clock.info.limit === clock.info.default ? ShellPalette.foregroundMuted : ShellPalette.foreground
                     horizontalAlignment: Text.AlignRight
                     font.family: Theme.font.mono
                     font.pixelSize: Theme.font.bodyMediumSize
@@ -148,20 +157,20 @@ Item {
 
         ChoiceButton {
             Layout.fillWidth: true
-            visible: SystemActions.clockLimits.length > 0
+            visible: root.tuning
             text: "Default"
             checked: !SystemActions.clockLimitsCustom
             onActivated: SystemActions.resetClockLimits()
         }
 
         SectionTitle {
-            visible: SystemActions.inputProfiles.length > 0
+            visible: SystemActions.inputProfiles.length > 0 && !root.tuning
             text: "Controls"
         }
 
         RowLayout {
             Layout.fillWidth: true
-            visible: SystemActions.inputProfiles.length > 0
+            visible: SystemActions.inputProfiles.length > 0 && !root.tuning
             spacing: Theme.space.small
 
             Repeater {
@@ -180,7 +189,7 @@ Item {
 
         Rectangle {
             Layout.fillWidth: true
-            visible: SystemActions.lowLatencyAvailable
+            visible: SystemActions.lowLatencyAvailable && !root.tuning
             implicitHeight: Theme.metrics.controlRowHeight
             radius: Theme.shape.large
             color: ShellPalette.surface
@@ -228,13 +237,13 @@ Item {
         }
 
         SectionTitle {
-            visible: SystemActions.boardCommands.includes("leds")
+            visible: SystemActions.boardCommands.includes("leds") && !root.tuning
             text: "Joystick lights"
         }
 
         RowLayout {
             Layout.fillWidth: true
-            visible: SystemActions.boardCommands.includes("leds")
+            visible: SystemActions.boardCommands.includes("leds") && !root.tuning
             spacing: Theme.space.small
 
             Repeater {
@@ -274,7 +283,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: SystemActions.boardCommands.includes("leds")
+            visible: SystemActions.boardCommands.includes("leds") && !root.tuning
             spacing: Theme.space.medium
 
             LevelSlider {
