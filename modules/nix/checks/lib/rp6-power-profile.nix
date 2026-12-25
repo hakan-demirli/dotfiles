@@ -48,6 +48,7 @@ let
     policy=/sys/devices/system/cpu/cpufreq/policy0
     mkdir -p "$policy"
     echo 300000 600000 1200000 2400000 > "$policy/scaling_available_frequencies"
+    echo 0 1 2 > "$policy/related_cpus"
     echo 2400000 > "$policy/scaling_max_freq"
     echo 2400000 > "$policy/cpuinfo_max_freq"
 
@@ -110,6 +111,12 @@ pkgs.testers.runNixOSTest {
     def board():
         return json.loads(machine.succeed("power-profile json"))["board"]
 
+    def leds():
+        return board()["leds"]
+
+    def clocks():
+        return {clock["name"]: clock for clock in board()["clocks"]}
+
     machine.wait_for_unit("multi-user.target")
     machine.succeed("${fakeSysfs}")
     cpu_stock, gpu_stock = stock()
@@ -166,15 +173,60 @@ pkgs.testers.runNixOSTest {
         machine.succeed(as_alice("power-profile leds bd93f9 40"))
         assert read(f"{led}/multi_intensity") == "189 147 249"
         assert read(f"{led}/brightness") == "102"
-        assert board() == {"leds": {"color": "bd93f9", "brightness": 40}}, board()
+        assert leds() == {"color": "bd93f9", "brightness": 40}, leds()
         machine.succeed(as_alice("power-profile leds off"))
-        assert board() == {"leds": {"color": "bd93f9", "brightness": 0}}, board()
+        assert leds() == {"color": "bd93f9", "brightness": 0}, leds()
         machine.succeed(as_alice("power-profile leds ff0000"))
-        assert board() == {"leds": {"color": "ff0000", "brightness": 100}}, board()
+        assert leds() == {"color": "ff0000", "brightness": 100}, leds()
+
+    with subtest("each clock takes a cap at one of its frequencies, without a password"):
+        cpu = "/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq"
+        gpu = "/sys/class/devfreq/3d00000.gpu/max_freq"
+        assert clocks() == {
+            "policy0": {
+                "name": "policy0",
+                "label": "CPU 0-2",
+                "frequencies": [300000, 600000, 1200000, 2400000],
+                "limit": 2400000,
+                "default": 2400000,
+            },
+            "gpu": {
+                "name": "gpu",
+                "label": "GPU",
+                "frequencies": [220000, 680000, 900000],
+                "limit": 900000,
+                "default": 900000,
+            },
+        }, clocks()
+        machine.succeed(as_alice("power-profile clocks policy0 600000"))
+        machine.succeed(as_alice("power-profile clocks gpu 220000"))
+        assert read(cpu) == "600000"
+        assert read(gpu) == "220000000"
+        assert clocks()["policy0"]["limit"] == 600000, clocks()
+        assert clocks()["gpu"]["limit"] == 220000, clocks()
+        for arguments in ["policy0 700000", "policy9 600000", "gpu", "policy0", "policy0 600000 600000", "../policy0 600000", "default 1", "policy0 -1", ""]:
+            machine.fail(as_alice(f"power-profile clocks {arguments}"))
+        assert read(cpu) == "600000"
+        assert read(gpu) == "220000000"
+
+    with subtest("the default cap of a clock is the cap of the last profile"):
+        machine.succeed(as_alice("power-profile balanced"))
+        assert read(cpu) == "1200000"
+        assert clocks()["policy0"]["default"] == 1200000, clocks()
+        machine.succeed(as_alice("power-profile clocks policy0 2400000"))
+        assert clocks()["policy0"]["limit"] == 2400000, clocks()
+        machine.succeed(as_alice("power-profile clocks default"))
+        assert read(cpu) == "1200000"
+        assert read(gpu) == "220000000"
+        machine.succeed(as_alice("power-profile turbo"))
+        machine.succeed(as_alice("power-profile clocks policy0 300000"))
+        machine.succeed(as_alice("power-profile clocks default"))
+        assert read(cpu) == "2400000"
+        assert read(gpu) == "900000000"
 
     with subtest("the charge limit accepts 55 to 100 and off, without a password"):
         commands = json.loads(machine.succeed("power-profile json"))["commands"]
-        assert commands == ["leds", "charge-limit"], commands
+        assert commands == ["leds", "clocks", "charge-limit"], commands
         machine.succeed(as_alice("power-profile charge-limit 80"))
         assert read(battery) == "80"
         for value in ["54", "101", "8O", ""]:
@@ -189,7 +241,7 @@ pkgs.testers.runNixOSTest {
         threshold = "/sys/class/power_supply/qcom-battmgr-bat/charge_control_end_threshold"
         machine.succeed(f"mv {threshold} /tmp/threshold")
         commands = json.loads(machine.succeed("power-profile json"))["commands"]
-        assert commands == ["leds"], commands
+        assert commands == ["leds", "clocks"], commands
         machine.fail(as_alice("power-profile charge-limit 80"))
         machine.succeed(f"mv /tmp/threshold {threshold}")
         assert "Charge limit         : 55% (qcom-battmgr-bat)" in machine.succeed("power-profile status")
@@ -197,7 +249,7 @@ pkgs.testers.runNixOSTest {
     with subtest("board commands reject extra arguments"):
         for arguments in ["ffffff 000000", "ffffff 101", "ffffff 50 50", "off 50"]:
             machine.fail(as_alice(f"power-profile leds {arguments}"))
-        assert board() == {"leds": {"color": "ff0000", "brightness": 100}}, board()
+        assert leds() == {"color": "ff0000", "brightness": 100}, leds()
         machine.fail(as_alice("power-profile charge-limit 80 90"))
         assert read(battery) == "55"
   '';

@@ -4,14 +4,16 @@ Item {
     id: root
 
     property real value: 0
+    // The change of one key press. A slider over a few values moves one value a press.
+    property real step: 0.05
 
     signal moved(real value)
 
     readonly property real boundedValue: Math.max(0, Math.min(1, value))
 
     activeFocusOnTab: root.enabled
-    Keys.onLeftPressed: root.moved(Math.max(0, root.boundedValue - 0.05))
-    Keys.onRightPressed: root.moved(Math.min(1, root.boundedValue + 0.05))
+    Keys.onLeftPressed: root.moved(Math.max(0, root.boundedValue - root.step))
+    Keys.onRightPressed: root.moved(Math.min(1, root.boundedValue + root.step))
 
     implicitHeight: Theme.metrics.sliderHeight
 

@@ -61,7 +61,8 @@ in
         `status`, `rpm`, `commands`, `run COMMAND...` and `help`, and may
         implement `state`, which prints the board state as one JSON object.
         power-profile holds the lock and runs it as root, except for state,
-        rpm, commands and help.
+        rpm, commands and help. For state and run, POWER_PROFILE_MODE holds
+        the last applied profile: turbo, balanced, silent, stock or unknown.
         power-profile itself sets the charge limit of any battery with
         charge_control_end_threshold.
       '';

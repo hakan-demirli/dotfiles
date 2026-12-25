@@ -17,6 +17,10 @@ Singleton {
     property int fanRpm: 0
     property int temperature: 0
     property var boardCommands: []
+    // The clocks that the board caps: each with its frequencies in kHz, its cap and the cap of the profile.
+    property var clockLimits: []
+    property var queuedClockLimits: []
+    readonly property bool clockLimitsCustom: clockLimits.some(clock => clock.limit !== clock.default)
     property string joystickLedColor: ""
     property int joystickLedBrightness: 0
     property var queuedJoystickLeds: []
@@ -90,6 +94,55 @@ Singleton {
 
     function setPowerProfile(profile) {
         run(["power-profile", profile]);
+    }
+
+    // A cap between two frequencies shows as the lower one.
+    function clockStep(clock) {
+        let step = 0;
+        clock.frequencies.forEach((frequency, index) => {
+            if (frequency <= clock.limit)
+                step = index;
+        });
+        return step;
+    }
+
+    function formatFrequency(kilohertz) {
+        return kilohertz >= 1000000 ? `${(kilohertz / 1000000).toFixed(2)} GHz` : `${Math.round(kilohertz / 1000)} MHz`;
+    }
+
+    function setClockLimit(name, kilohertz) {
+        const current = clockLimits.find(clock => clock.name === name);
+        if (!current || current.limit === kilohertz)
+            return;
+        clockLimits = clockLimits.map(clock => clock.name === name ? Object.assign({}, clock, {
+                limit: kilohertz
+            }) : clock);
+        queueClockLimits([name, String(kilohertz)]);
+    }
+
+    function resetClockLimits() {
+        clockLimits = clockLimits.map(clock => Object.assign({}, clock, {
+                limit: clock.default
+            }));
+        queueClockLimits(["default"]);
+    }
+
+    // A new cap of a clock replaces its queued cap, and the default replaces all queued caps.
+    function queueClockLimits(args) {
+        queuedClockLimits = [...queuedClockLimits.filter(queued => args[0] !== "default" && queued[0] !== args[0]), args];
+        if (!clockLimitsProcess.running)
+            runQueuedClockLimits();
+    }
+
+    function runQueuedClockLimits() {
+        const next = queuedClockLimits[0];
+        if (!next) {
+            powerStatus.refresh();
+            return;
+        }
+        queuedClockLimits = queuedClockLimits.slice(1);
+        clockLimitsProcess.command = ["power-profile", "clocks", ...next];
+        clockLimitsProcess.running = true;
     }
 
     function setJoystickLeds(color) {
@@ -189,6 +242,12 @@ Singleton {
     }
 
     Process {
+        id: clockLimitsProcess
+
+        onExited: root.runQueuedClockLimits()
+    }
+
+    Process {
         id: joystickLedsProcess
 
         onExited: {
@@ -224,6 +283,8 @@ Singleton {
             root.fanRpm = status.rpm || 0;
             root.temperature = status.temperature || 0;
             root.boardCommands = status.commands || [];
+            if (!clockLimitsProcess.running && root.queuedClockLimits.length === 0)
+                root.clockLimits = (status.board || {}).clocks || [];
             const leds = (status.board || {}).leds;
             if (leds && !joystickLedsProcess.running) {
                 root.joystickLedColor = leds.color;

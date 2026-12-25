@@ -128,7 +128,8 @@ read_board_commands() {
 
 read_board_state() {
   local state
-  if state=$("$BACKEND" state 2> /dev/null) && [[ $state == \{*\} && $state != *$'\n'* ]]; then
+  if state=$(POWER_PROFILE_MODE=$(read_applied_mode) "$BACKEND" state 2> /dev/null) \
+    && [[ $state == \{*\} && $state != *$'\n'* ]]; then
     printf '%s' "$state"
   else
     printf '{}'
@@ -216,11 +217,11 @@ cmd_charge_limit() {
 }
 
 is_board_command() {
-  local name
+  local name found=1
   while IFS= read -r name; do
-    [ "$name" = "$1" ] && return 0
+    [ "$name" = "$1" ] && found=0
   done < <("$BACKEND" commands)
-  return 1
+  return "$found"
 }
 
 cmd_board() {
@@ -231,7 +232,7 @@ cmd_board() {
   fi
   need_root "$@"
   acquire_lock
-  exec "$BACKEND" run "$@"
+  POWER_PROFILE_MODE=$(read_applied_mode) exec "$BACKEND" run "$@"
 }
 
 cmd_help() {

@@ -187,16 +187,131 @@ apply() {
   return "$fail"
 }
 
-cmd_apply() {
-  case "${1:-}" in
-    turbo) apply turbo 100 max ;;
-    balanced) apply balanced 75 auto ;;
-    silent) apply silent 50 off ;;
-    *)
-      echo "unknown mode: ${1:-}" >&2
-      return 2
-      ;;
+mode_settings() {
+  case "$1" in
+    turbo) printf '%s\n' "100 max" ;;
+    balanced) printf '%s\n' "75 auto" ;;
+    silent) printf '%s\n' "50 off" ;;
+    *) return 1 ;;
   esac
+}
+
+cmd_apply() {
+  local percent fan
+  if ! read -r percent fan < <(mode_settings "${1:-}"); then
+    echo "unknown mode: ${1:-}" >&2
+    return 2
+  fi
+  apply "$1" "$percent" "$fan"
+}
+
+profile_percent() {
+  local percent fan
+  if read -r percent fan < <(mode_settings "${POWER_PROFILE_MODE:-}"); then
+    printf '%s\n' "$percent"
+  else
+    printf '%s\n' 100
+  fi
+}
+
+clock_domains() {
+  local policy
+  for policy in "$CPUFREQ"/policy*; do
+    [ -d "$policy" ] && printf '%s\n' "${policy##*/}"
+  done
+  gpu_devfreq > /dev/null && printf '%s\n' gpu
+  return 0
+}
+
+clock_files() {
+  local gpu
+  if [[ $1 =~ ^policy[0-9]+$ ]] && [ -d "$CPUFREQ/$1" ]; then
+    printf '%s %s %s\n' "$CPUFREQ/$1/scaling_max_freq" "$CPUFREQ/$1/scaling_available_frequencies" 1
+  elif [ "$1" = gpu ] && gpu=$(gpu_devfreq); then
+    printf '%s %s %s\n' "$gpu/max_freq" "$gpu/available_frequencies" 1000
+  else
+    return 1
+  fi
+}
+
+clock_label() {
+  local cpus=()
+  if [ "$1" = gpu ]; then
+    printf '%s' GPU
+  elif read -r -a cpus 2> /dev/null < "$CPUFREQ/$1/related_cpus" && ((${#cpus[@]} > 1)); then
+    printf 'CPU %s-%s' "${cpus[0]}" "${cpus[-1]}"
+  elif ((${#cpus[@]} == 1)); then
+    printf 'CPU %s' "${cpus[0]}"
+  else
+    printf 'CPU %s' "${1#policy}"
+  fi
+}
+
+clock_frequencies() {
+  local freqs=() freq
+  read -r -a freqs 2> /dev/null < "$1" || true
+  for freq in "${freqs[@]}"; do
+    [[ $freq =~ ^[0-9]+$ ]] && printf '%s\n' "$freq"
+  done | sort -n -u | tr '\n' ' '
+}
+
+clocks_state() {
+  local name cap_file list_file scale list cap default freq values entries=() percent
+  percent=$(profile_percent)
+  while IFS= read -r name; do
+    read -r cap_file list_file scale < <(clock_files "$name") || continue
+    list=$(clock_frequencies "$list_file")
+    [ -n "$list" ] || continue
+    IFS= read -r cap 2> /dev/null < "$cap_file" || continue
+    [[ $cap =~ ^[0-9]+$ ]] || continue
+    default=$(pick_frequency "$percent" "$list") || continue
+    values=
+    for freq in $list; do
+      values+="${values:+,}$((freq / scale))"
+    done
+    entries+=("$(printf '{"name":"%s","label":"%s","frequencies":[%s],"limit":%d,"default":%d}' \
+      "$name" "$(clock_label "$name")" "$values" "$((cap / scale))" "$((default / scale))")")
+  done < <(clock_domains)
+  ((${#entries[@]} > 0)) || return 1
+  local IFS=,
+  printf '"clocks":[%s]' "${entries[*]}"
+}
+
+clocks_usage() {
+  echo "usage: clocks {default|NAME KHZ}, NAME one of: $(clock_domains | paste -s -d ' ')" >&2
+  return 2
+}
+
+cmd_clocks() {
+  local name=${1:-} khz=${2:-} cap_file list_file scale percent freq fail=0
+  case "$#:$name" in
+    1:default)
+      percent=$(profile_percent)
+      while IFS= read -r name; do
+        read -r cap_file list_file scale < <(clock_files "$name") || continue
+        if freq=$(pick_frequency "$percent" "$(clock_frequencies "$list_file")"); then
+          write_to "$cap_file" "$freq" || fail=1
+        else
+          echo "  FAIL $name: no available frequencies"
+          fail=1
+        fi
+      done < <(clock_domains)
+      return "$fail"
+      ;;
+    2:*) ;;
+    *) clocks_usage || return ;;
+  esac
+  if ! [[ $khz =~ ^[0-9]{1,9}$ ]] || ! read -r cap_file list_file scale < <(clock_files "$name"); then
+    clocks_usage || return
+  fi
+  for freq in $(clock_frequencies "$list_file"); do
+    if [ "$freq" = "$((khz * scale))" ]; then
+      write_to "$cap_file" "$freq"
+      return
+    fi
+  done
+  echo "$name has no frequency of $khz kHz" >&2
+  return 2
 }
 
 read_fan_rpm() {
@@ -293,16 +408,25 @@ cmd_leds() {
   return "$fail"
 }
 
-cmd_state() {
+leds_state() {
   local led max brightness red green blue
   IFS= read -r led < <(joystick_leds) || return 1
   IFS= read -r max < "$led/max_brightness" || return 1
   IFS= read -r brightness < "$led/brightness" || return 1
   read -r red green blue < "$led/multi_intensity" || return 1
   ((max > 0)) || return 1
-  printf '{"leds":{"color":"%02x%02x%02x","brightness":%d}}\n' \
+  printf '"leds":{"color":"%02x%02x%02x","brightness":%d}' \
     "$(((red * 255 + max / 2) / max))" "$(((green * 255 + max / 2) / max))" \
     "$(((blue * 255 + max / 2) / max))" "$(((brightness * 100 + max / 2) / max))"
+}
+
+cmd_state() {
+  local part parts=()
+  part=$(leds_state) && parts+=("$part")
+  part=$(clocks_state) && parts+=("$part")
+  ((${#parts[@]} > 0)) || return 1
+  local IFS=,
+  printf '{%s}\n' "${parts[*]}"
 }
 
 cmd_run() {
@@ -310,6 +434,7 @@ cmd_run() {
   shift || true
   case "$command" in
     leds) cmd_leds "$@" ;;
+    clocks) cmd_clocks "$@" ;;
     *)
       echo "unknown command: $command" >&2
       return 2
@@ -332,6 +457,11 @@ The kernel drives the fan from its thermal trips. A profile moves the trips.
   leds RRGGBB [PERCENT]
                [sudo]   light the joystick LEDs in one colour, at PERCENT
                         (0..100, default 100) of their full brightness
+  clocks NAME KHZ
+               [sudo]   cap one clock (policyN of a CPU cluster, or gpu) at
+                        one of its available frequencies, in kHz
+  clocks default
+               [sudo]   cap each clock where the last profile capped it
 EOF
 }
 
@@ -340,7 +470,7 @@ case "${1:-}" in
   status) cmd_status ;;
   state) cmd_state ;;
   rpm) read_fan_rpm ;;
-  commands) printf '%s\n' leds ;;
+  commands) printf '%s\n' leds clocks ;;
   run)
     shift
     cmd_run "$@"

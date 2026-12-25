@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 
@@ -70,6 +72,86 @@ Item {
                     onActivated: SystemActions.setPowerProfile(modelData)
                 }
             }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: SystemActions.clockLimits.length > 0
+
+            SectionTitle {
+                text: "Clock limits"
+            }
+
+            Text {
+                text: SystemActions.clockLimitsCustom ? "Custom" : "From the profile"
+                color: ShellPalette.foregroundMuted
+                font.family: Theme.font.plain
+                font.pixelSize: Theme.font.bodySmallSize
+            }
+        }
+
+        // The label and the frequency of each clock take the width of the widest one, so the sliders line up.
+        TextMetrics {
+            id: clockLabelWidth
+
+            font.family: Theme.font.plain
+            font.pixelSize: Theme.font.bodyMediumSize
+            text: SystemActions.clockLimits.reduce((widest, clock) => clock.label.length > widest.length ? clock.label : widest, "")
+        }
+
+        TextMetrics {
+            id: clockValueWidth
+
+            font.family: Theme.font.mono
+            font.pixelSize: Theme.font.bodyMediumSize
+            text: "0.00 GHz"
+        }
+
+        Repeater {
+            model: SystemActions.clockLimits
+
+            RowLayout {
+                id: clock
+
+                required property var modelData
+                readonly property int lastStep: modelData.frequencies.length - 1
+
+                Layout.fillWidth: true
+                spacing: Theme.space.medium
+
+                Text {
+                    Layout.preferredWidth: clockLabelWidth.advanceWidth
+                    text: clock.modelData.label
+                    color: ShellPalette.foreground
+                    font.family: Theme.font.plain
+                    font.pixelSize: Theme.font.bodyMediumSize
+                }
+
+                LevelSlider {
+                    Layout.fillWidth: true
+                    enabled: clock.lastStep > 0
+                    step: clock.lastStep > 0 ? 1 / clock.lastStep : 1
+                    value: clock.lastStep > 0 ? SystemActions.clockStep(clock.modelData) / clock.lastStep : 1
+                    onMoved: value => SystemActions.setClockLimit(clock.modelData.name, clock.modelData.frequencies[Math.round(value * clock.lastStep)])
+                }
+
+                Text {
+                    Layout.preferredWidth: clockValueWidth.advanceWidth
+                    text: SystemActions.formatFrequency(clock.modelData.limit)
+                    color: clock.modelData.limit === clock.modelData.default ? ShellPalette.foregroundMuted : ShellPalette.foreground
+                    horizontalAlignment: Text.AlignRight
+                    font.family: Theme.font.mono
+                    font.pixelSize: Theme.font.bodyMediumSize
+                }
+            }
+        }
+
+        ChoiceButton {
+            Layout.fillWidth: true
+            visible: SystemActions.clockLimits.length > 0
+            text: "Default"
+            checked: !SystemActions.clockLimitsCustom
+            onActivated: SystemActions.resetClockLimits()
         }
 
         SectionTitle {
