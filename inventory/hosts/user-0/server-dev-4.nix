@@ -59,10 +59,7 @@
   };
 
   keys.age = [ "age1n363hv8cp5qs6yzfexweymht863a5acp0aeyuv7jxy2wunqvs53qqc373p" ];
-
-  labels = {
-    ssh_host_ed25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF1xVeN9lusxogc2Wcrtb5rNqPcxUgwNWWZpzJ0EVcb0";
-  };
+  keys.ssh = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF1xVeN9lusxogc2Wcrtb5rNqPcxUgwNWWZpzJ0EVcb0" ];
 
   monitoring = {
     enabled = true;

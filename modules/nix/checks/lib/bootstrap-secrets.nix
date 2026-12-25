@@ -99,7 +99,7 @@ let
     map (hostId: {
       host = hostId;
       inherit (inventory.hosts.${hostId}.keys) age;
-      ssh = inventory.hosts.${hostId}.labels.ssh_host_ed25519 or "";
+      ssh = lib.findFirst (lib.hasPrefix "ssh-ed25519 ") "" inventory.hosts.${hostId}.keys.ssh;
     }) hostScopedHostIds
   );
   sharedServerHostIds = lib.filter (
@@ -343,7 +343,7 @@ pkgs.runCommand "bootstrap-secrets-contract"
 
     while IFS=$'\t' read -r host age ssh; do
       derived="$(ssh-to-age <<< "$ssh")" || {
-        echo "$host: labels.ssh_host_ed25519 is not an ed25519 SSH key" >&2
+        echo "$host: keys.ssh has no ed25519 SSH host key" >&2
         exit 1
       }
       if [[ "$age" != "$derived" ]]; then

@@ -73,9 +73,7 @@
 
   remote_desktop = "headless";
 
-  labels = {
-    ssh_host_ed25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN4qFJ/vk+RG3CoCjSzvQLARdYKs+W4Ax3sU71HqdTTZ";
-  };
+  keys.ssh = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN4qFJ/vk+RG3CoCjSzvQLARdYKs+W4Ax3sU71HqdTTZ" ];
 
   deploy = {
     controller = true;
