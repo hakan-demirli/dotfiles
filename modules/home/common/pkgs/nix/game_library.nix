@@ -16,7 +16,7 @@ let
       (id: host: {
         inherit id;
         address = tailnet.fqdn id;
-        desktop = (host.labels.sunshine or "false") == "true";
+        desktop = host.remote_desktop == "desktop";
       })
       (
         lib.filterAttrs (
@@ -24,10 +24,7 @@ let
           id != facts.id
           && host.state != "retired"
           && (inventory.hostToCluster.${id} or null) == facts.cluster
-          && lib.elem (host.labels.sunshine or "false") [
-            "true"
-            "headless"
-          ]
+          && host.remote_desktop != null
         ) inventory.hosts
       );
 

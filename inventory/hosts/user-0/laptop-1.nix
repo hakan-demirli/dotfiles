@@ -22,6 +22,9 @@
     ram_mib = 32768;
     arch = "x86_64-linux";
     mainboard = "hp-omnibook-ultra-flip-14";
+    fingerprint_reader = true;
+    tablet_mode = true;
+    backlight = "intel_backlight";
   };
 
   disko = {
@@ -45,13 +48,11 @@
     ];
   };
 
+  hibernation = true;
+
   labels = {
-    vendor = "hp";
-    backlight = "intel_backlight";
-    hibernation = "true";
-    fingerprint = "true";
-    tablet = "true";
     tailscale_authority = "true";
+    vendor = "hp";
   };
 
   monitoring = {

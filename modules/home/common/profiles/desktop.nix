@@ -219,8 +219,8 @@ in
         "swaync/style.css".source = ../config/swaync/style.css;
         "swaync/config.json".text = builtins.toJSON (
           lib.recursiveUpdate (lib.importJSON ../config/swaync/config.json) (
-            lib.optionalAttrs (facts.labels.backlight or null != null) {
-              widget-config.backlight.device = facts.labels.backlight;
+            lib.optionalAttrs (facts.backlight != null) {
+              widget-config.backlight.device = facts.backlight;
             }
           )
         );

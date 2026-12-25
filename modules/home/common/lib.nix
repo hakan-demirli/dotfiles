@@ -33,6 +33,8 @@ let
             site = null;
           };
           labels = { };
+          remoteDesktop = null;
+          backlight = null;
         };
 
       mkHome =

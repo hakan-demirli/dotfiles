@@ -14,11 +14,7 @@ let
 
   deployPlan = inputs.self.lib.intent.deployPlan;
   deployController = deployPlan.controller;
-  deployCacheKey =
-    if deployController == null then
-      null
-    else
-      cluster.hosts.${deployController}.labels.nix_cache_public_key or null;
+  deployCacheKey = cluster.hosts.${deployController}.deploy.cache_public_key;
   useDeployCache =
     deployController != null
     && host.id != deployController
@@ -40,13 +36,6 @@ in
   };
 
   config = {
-    assertions = [
-      {
-        assertion = deployController == null || deployCacheKey != null;
-        message = "deploy controller '${toString deployController}' requires labels.nix_cache_public_key.";
-      }
-    ];
-
     nixpkgs.config = {
       allowUnfree = true;
 

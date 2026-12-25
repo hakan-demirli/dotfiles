@@ -30,6 +30,11 @@
     arch = "x86_64-linux";
     gpu = "amd+nvidia";
     mainboard = "asus-tuf-a15";
+    gpu_bus_ids = {
+      amd = "PCI:6:0:0";
+      nvidia = "PCI:1:0:0";
+    };
+    backlight = "amdgpu_bl1";
   };
 
   disko = {
@@ -50,12 +55,10 @@
     ];
   };
 
+  hibernation = true;
+  remote_desktop = "desktop";
+
   labels = {
-    sunshine = "true";
-    backlight = "amdgpu_bl1";
-    gpu_amd_bus_id = "PCI:6:0:0";
-    gpu_nvidia_bus_id = "PCI:1:0:0";
-    hibernation = "true";
     tailscale_authority = "true";
   };
 

@@ -22,6 +22,7 @@
     ram_mib = 8192;
     arch = "aarch64-linux";
     mainboard = "retroid-pocket-6";
+    backlight = "ae94000.dsi.0";
   };
 
   disko = {
@@ -29,6 +30,7 @@
     layout = "btrfs-single";
     managed = true;
     swap_size = "8G";
+    image = true;
   };
 
   impermanence = {
@@ -45,8 +47,6 @@
   boot.efi_registration = "fallback";
 
   labels = {
-    backlight = "ae94000.dsi.0";
-    disk_image = "true";
     tailscale_authority = "true";
   };
 

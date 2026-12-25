@@ -58,7 +58,7 @@
       xserver.enable = lib.mkForce false;
 
       remotedesktop = {
-        modeOverride = "headless";
+        mode = "headless";
         connector = "HDMI-A-1";
         resolution = "2880x1800@60";
         drmDevice = "/dev/dri/card1";

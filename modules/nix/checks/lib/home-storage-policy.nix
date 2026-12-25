@@ -42,17 +42,11 @@ let
   expectedPathsOf =
     id:
     expectedPaths
-    //
-      lib.optionalAttrs
-        (lib.elem (self.lib.inventory.hosts.${id}.labels.sunshine or "false") [
-          "true"
-          "headless"
-        ])
-        {
-          ".config/sunshine" = "persistent";
-          ".local/share/umu" = "persistent";
-          Games = "persistent";
-        };
+    // lib.optionalAttrs (self.lib.inventory.hosts.${id}.remote_desktop != null) {
+      ".config/sunshine" = "persistent";
+      ".local/share/umu" = "persistent";
+      Games = "persistent";
+    };
   actual = homes.desktop.config;
   publication = actual.home.activation.publishHomeStorageGeneration;
   storageEntries = [

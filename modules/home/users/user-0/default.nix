@@ -10,10 +10,7 @@
 let
   personal = (import ../../common/lib.nix).allowsPersonalData facts;
   handheld = lib.elem "handheld" (facts.deploymentRoles or [ ]);
-  sunshine = lib.elem (facts.labels.sunshine or "false") [
-    "true"
-    "headless"
-  ];
+  sunshine = facts.remoteDesktop != null;
   inherit (inputs.self.lib) forge inventory;
   stateRemote = forge.remote "state";
 in

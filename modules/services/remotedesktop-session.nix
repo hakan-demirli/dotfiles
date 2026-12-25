@@ -2,22 +2,16 @@
   config,
   lib,
   pkgs,
-  host ? null,
-  cluster ? null,
+  owner,
   ...
 }:
 let
   cfg = config.services.remotedesktop;
-  sunshineLabel = if host == null then "false" else (host.labels.sunshine or "false");
-  effectiveMode = if cfg.modeOverride != null then cfg.modeOverride else sunshineLabel;
-  enabled = effectiveMode == "true" || effectiveMode == "headless";
-  headless = effectiveMode == "headless";
+  enabled = cfg.mode != "off";
+  headless = cfg.mode == "headless";
 
-  owner = if host == null then null else (host.ownership.owner or null);
-  ownerUser = if owner == null || cluster == null then null else (cluster.users.${owner} or null);
-  primaryAccount = if ownerUser == null then null else ownerUser.system_account;
-  user = if primaryAccount == null then "REMOTEDESKTOP_USER_UNSET" else primaryAccount.username;
-  uid = toString (if primaryAccount == null then 1000 else primaryAccount.uid);
+  user = owner.username;
+  uid = toString owner.uid;
 
   virtualOutput = cfg.connector == null;
   hyprlandConfPath =

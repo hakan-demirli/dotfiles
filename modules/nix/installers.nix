@@ -39,9 +39,9 @@
         hostId: host:
         lib.hasSuffix "-linux" system
         && host.hardware.os == "linux"
-        && (host.labels.disk_image or null) == "true"
         && host.disko != null
         && host.disko.managed
+        && host.disko.image
         && builtins.hasAttr hostId inputs.self.nixosConfigurations
       ) inventory.hosts;
 

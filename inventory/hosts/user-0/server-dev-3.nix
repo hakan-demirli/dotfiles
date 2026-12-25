@@ -41,6 +41,7 @@
     ram_mib = 131072;
     arch = "x86_64-linux";
     gpu = "amd";
+    nixos_hardware = "framework/desktop/amd-ai-max-300-series";
   };
 
   disko = {
@@ -70,15 +71,17 @@
     ];
   };
 
+  remote_desktop = "headless";
+
   labels = {
     tailscale_authority = "true";
-    sunshine = "headless";
     ssh_host_ed25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN4qFJ/vk+RG3CoCjSzvQLARdYKs+W4Ax3sU71HqdTTZ";
-    nixos_hardware = "framework/desktop/amd-ai-max-300-series";
-    nix_cache_public_key = "fleet-deploy-cache-1:AUwjF2bmOUGf3avvHUkJ6mKafc6O76ir5tCSWAxrIP4=";
   };
 
-  deploy.controller = true;
+  deploy = {
+    controller = true;
+    cache_public_key = "fleet-deploy-cache-1:AUwjF2bmOUGf3avvHUkJ6mKafc6O76ir5tCSWAxrIP4=";
+  };
 
   monitoring = {
     enabled = true;
