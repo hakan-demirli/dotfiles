@@ -32,7 +32,6 @@ let
             kind = "laptop";
             site = null;
           };
-          labels = { };
           remoteDesktop = null;
           backlight = null;
         };
