@@ -33,7 +33,6 @@
   };
 
   labels = {
-    device_type = "coredevices-pebble-round-2";
     device_role = "wearable-smartwatch";
     board = "getafix";
     board_revision = "dvt2";

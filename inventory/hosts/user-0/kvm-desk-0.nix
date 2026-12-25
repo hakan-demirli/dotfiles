@@ -32,7 +32,6 @@
   };
 
   labels = {
-    device_type = "sipeed-nanokvm-pro-desk";
     device_role = "kvm-oob";
     firmware_version = "1.2.15";
     controls_host = "server-dev-3";

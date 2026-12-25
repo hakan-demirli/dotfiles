@@ -61,11 +61,6 @@
     age = [ "age1lrl3rcvqg4y8nmj32arjgagycwghxrnfmw69v43jjep78evv9pmqugdkxj" ];
   };
 
-  labels = {
-    services = "headscale,reverse-ssh,slurm-master,ntfy,homepage,jellyfin,transmission,nix-cache,victoriametrics,grafana";
-    nix_cache_public_key = "binary-cache-key:YUqGpOpjoO0zIREJVH0PAdjy9L3DWi917Z8/eFqQqy8=";
-  };
-
   oci = {
     region = "eu-zurich-1";
     security_list = "ocid1.securitylist.oc1.eu-zurich-1.aaaaaaaaa3b4i7iatvp7ftiot5il2jakvzjo6sopyjhc26bpxijry2bgq3ya";

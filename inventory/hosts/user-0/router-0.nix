@@ -33,9 +33,7 @@
   };
 
   labels = {
-    device_type = "openwrt-be10000";
     tailscale_tag = "tag:router";
     tailscale_login_server = "sshr.polarbearvuzi.com";
-    wifi_wan = "true";
   };
 }

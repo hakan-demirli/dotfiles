@@ -33,9 +33,7 @@
   };
 
   labels = {
-    device_type = "openwrt-mt3600be";
     tailscale_tag = "tag:router";
     tailscale_login_server = "sshr.polarbearvuzi.com";
-    wifi_wan = "true";
   };
 }
