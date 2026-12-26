@@ -3,7 +3,7 @@
   hostname = "router-1";
   deployment_roles = [ ];
   topology_roles = [ "external" ];
-  state = "planned";
+  state = "provisioned";
 
   location.kind = "network-equipment";
 
