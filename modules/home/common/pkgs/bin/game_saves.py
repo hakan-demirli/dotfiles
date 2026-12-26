@@ -99,6 +99,10 @@ def log(message: str) -> None:
     print(f"{PROGRAM}: {message}", file=sys.stderr, flush=True)
 
 
+def folder_entry(tree: str) -> str:
+    return f"040000 tree {tree}"
+
+
 def literal(path: str) -> str:
     # The name of a game can have the signs of a pattern.
     return f":(literal){path}"
@@ -137,7 +141,9 @@ class Repository:
                 ("EMAIL", f"{self.config.device}@{PROGRAM}"),
             )
         }
-        environment = os.environ | identity | {"GIT_TERMINAL_PROMPT": "0"}
+        # The program that starts this one can work on another repository.
+        inherited = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        environment = inherited | identity | {"GIT_TERMINAL_PROMPT": "0"}
         if words[0] != "init":
             environment |= {
                 "GIT_DIR": str(self.checkout / ".git"),
@@ -259,6 +265,28 @@ class Repository:
             return self.empty
         return self.commit_of(f"{commit}:{unit}") or self.empty
 
+    def entry(self, unit: str, commit: str) -> str:
+        # The mode, the type and the object that a commit has under a name.
+        if not commit:
+            return ""
+        listing = self.git("ls-tree", "-z", commit, "--", literal(unit))
+        return listing.partition("\t")[0]
+
+    def replaced(self, tree: str, path: str, entry: str) -> str:
+        # The tree with another entry at a path, or with none.
+        name, _, rest = path.partition("/")
+        lines = self.git("ls-tree", "-z", tree).split("\0")[:-1]
+        entries = {key: value for value, _, key in (x.partition("\t") for x in lines)}
+        old = entries.pop(name, "")
+        if rest:
+            below = old.split()[-1] if old.startswith("040000") else self.empty
+            changed = self.replaced(below, rest, entry)
+            entry = "" if changed == self.empty else folder_entry(changed)
+        if entry:
+            entries[name] = entry
+        listing = "".join(f"{value}\t{key}\0" for key, value in entries.items())
+        return self.git("mktree", "-z", content=listing).strip()
+
     def content(self, stored: str) -> str:
         entries = self.git("ls-tree", "-z", stored).split("\0")[:-1]
         saves = [entry for entry in entries if entry.split("\t", 1)[1] not in EXTRAS]
@@ -303,25 +331,13 @@ class Repository:
         except (ValueError, TypeError, AttributeError) as e:
             raise SavesError(f"cannot read the times of {stored}: {e}") from e
 
-    def commit(self, parent: str, units: dict[str, str], message: str) -> str:
-        with self.index() as index:
-            if parent:
-                self.git("read-tree", parent, index=index)
-            for unit, tree in units.items():
-                self.git(
-                    "rm",
-                    "-r",
-                    "--force",
-                    "--quiet",
-                    "--cached",
-                    "--ignore-unmatch",
-                    "--",
-                    literal(unit),
-                    index=index,
-                )
-                self.git("read-tree", f"--prefix={unit}/", tree, index=index)
-            tree = self.git("write-tree", index=index).strip()
-        parents = ("-p", parent) if parent else ()
+    def commit(
+        self, parent: str, units: dict[str, str], message: str, merged: str = ""
+    ) -> str:
+        tree = self.commit_of(f"{parent}^{{tree}}") if parent else self.empty
+        for unit, entry in units.items():
+            tree = self.replaced(tree, unit, entry)
+        parents = [word for name in (parent, merged) if name for word in ("-p", name)]
         return self.git("commit-tree", tree, *parents, "-m", message).strip()
 
     # The exchange with the other devices
@@ -347,16 +363,37 @@ class Repository:
                 "commit", "--quiet", "-m", f"Changed by hand on {self.config.device}"
             )
         head, remote = self.commit_of("HEAD"), self.commit_of(REMOTE)
-        if not head or (
-            remote and self.succeeds("merge-base", "--is-ancestor", head, remote)
-        ):
+        if not head or (remote and self.follows(remote, head)):
             return True
-        if remote and not self.succeeds("rebase", "--quiet", "-X", "theirs", remote):
-            self.succeeds("rebase", "--abort")
-            raise SavesError(
-                f"{self.checkout} has changes that do not fit to the changes of another device"
-            )
-        return self.push(self.commit_of("HEAD"))
+        if remote and not self.follows(head, remote):
+            head = self.merge(head, remote)
+        return self.push(head)
+
+    def follows(self, commit: str, older: str) -> bool:
+        return self.succeeds("merge-base", "--is-ancestor", older, commit)
+
+    def merge(self, head: str, remote: str) -> str:
+        # Another device changed the repository since the user saw it. The files
+        # of a game stay together, so this has no conflicts. What the user chose
+        # stays, and a save that the user did not see stays next to it.
+        base = self.run("merge-base", head, remote).stdout.strip()
+        listing = self.git(
+            "diff", "--name-only", "--no-renames", "-z", base or self.empty, head
+        )
+        units = frozenset(
+            "/".join(name.split("/")[:2]) for name in listing.split("\0")[:-1]
+        )
+        changes: dict[str, str] = {}
+        for unit in sorted(units):
+            old, chosen, new = (self.entry(unit, c) for c in (base, head, remote))
+            if new in (old, chosen):
+                changes[unit] = chosen
+            elif chosen:
+                changes[unit] = chosen
+                if new:
+                    changes[self.name_of_other(unit, remote, units)] = new
+        message = f"Changed by hand on {self.config.device}"
+        return self.commit(remote, changes, message, merged=head)
 
     def follow(self) -> None:
         if not self.commit_of(REMOTE):
@@ -376,12 +413,25 @@ class Repository:
             if OTHER.fullmatch(name)
         }
 
-    def name_of_other(self, unit: str, commit: str) -> str:
+    def others_of(self, game: Game, commit: str) -> dict[str, str]:
+        # The saves of other devices next to the one of a game, by their folders.
+        platform = game.unit.partition("/")[0]
+        return {
+            f"{platform}/{name}": self.content(
+                self.stored(f"{platform}/{name}", commit)
+            )
+            for name in self.names(self.stored(platform, commit))
+            if (match := OTHER.fullmatch(name)) and match["title"] == game.title
+        }
+
+    def name_of_other(
+        self, unit: str, commit: str, taken: frozenset[str] = frozenset()
+    ) -> str:
         last = self.git("log", "-1", "--format=%an%x00%ct", commit, "--", literal(unit))
         device, time = last.strip().split("\0")
         when = datetime.fromtimestamp(int(time)).strftime("%d %b %H.%M")
         name, number = f"{unit} ({device}, {when})", 2
-        while self.stored(name, commit) != self.empty:
+        while name in taken or self.stored(name, commit) != self.empty:
             name, number = f"{unit} ({device}, {when}, {number})", number + 1
         return name
 
@@ -440,17 +490,26 @@ class Repository:
             if local not in (base, self.empty):
                 marker.write_text(f"{local}\n")
             return None
+        others = self.others_of(game, head)
+        if others and local != self.empty and local in (base, *others.values()):
+            # Two devices have different progress. Every device keeps the save
+            # that it shows until the user chooses.
+            log(f"{game.title} has two saves, and keeps the one of this device")
+            return None
         if remote != self.empty and local in (base, self.empty):
             self.write(live, local, stored)
             marker.write_text(f"{remote}\n")
             log(f"{game.title} has the newer save of another device now")
             return None
-        units = {game.unit: self.with_extras(local, live, game.number)}
+        saves = self.with_extras(local, live, game.number)
+        units = {game.unit: folder_entry(saves)}
+        # An older save of this device is not one of two any more.
+        units |= {name: "" for name, content in others.items() if content == base}
         if remote in (base, self.empty):
             log(f"saved {game.title}")
         else:
             other = self.name_of_other(game.unit, head)
-            units[other] = stored
+            units[other] = folder_entry(stored)
             log(f"{game.title} has two saves, the other one is in {other}")
         message = f"{game.title} from {self.config.device}"
         return Saved(marker, local, self.commit(head, units, message))
@@ -578,8 +637,8 @@ def tell(repository: Repository, unit: str) -> None:
     match = OTHER.fullmatch(folder.name)
     title = match["title"] if match else folder.name
     message = (
-        f"Two devices have a new save. The other one is in {folder}. "
-        f"To use it, delete the folder {title} there and give this one its name."
+        f"Each device keeps its own until you choose. In {folder.parent}, delete "
+        f"{title} or {folder.name}, and give the one that stays the name {title}."
     )
     with suppress(OSError, subprocess.TimeoutExpired):
         subprocess.run(

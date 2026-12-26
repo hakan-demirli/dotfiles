@@ -26,8 +26,8 @@ def execute(*words, **options):
     return result.stdout
 
 
-def executable(path, body):
-    path.write_text(f"#!{sys.executable}\n{body}")
+def executable(path, body, interpreter=sys.executable):
+    path.write_text(f"#!{interpreter}\n{body}")
     path.chmod(0o755)
 
 
@@ -76,15 +76,19 @@ class Device:
         self.broken = self.home / "broken"
         executable(
             commands / "git",
-            "import os, subprocess, sys\n"
-            f"if 'push' in sys.argv and os.path.exists({str(self.broken)!r}):\n"
-            "    sys.exit('fatal: the connection is gone')\n"
-            f"meanwhile = {str(self.meanwhile)!r}\n"
-            "if 'push' in sys.argv and os.path.exists(meanwhile):\n"
-            "    command = open(meanwhile).read()\n"
-            "    os.remove(meanwhile)\n"
-            "    subprocess.run(command, shell=True, check=True)\n"
-            f"os.execv({git!r}, ['git', *sys.argv[1:]])\n",
+            "push=\n"
+            'for word; do [ "$word" != push ] || push=1; done\n'
+            f"if [ -n \"$push\" ] && [ -e '{self.broken}' ]; then\n"
+            "    echo 'fatal: the connection is gone' >&2\n"
+            "    exit 1\n"
+            "fi\n"
+            f"if [ -n \"$push\" ] && [ -e '{self.meanwhile}' ]; then\n"
+            f"    command=$(cat '{self.meanwhile}')\n"
+            f"    rm '{self.meanwhile}'\n"
+            '    sh -c "$command" || exit 1\n'
+            "fi\n"
+            f"exec '{git}' \"$@\"\n",
+            interpreter="/bin/sh",
         )
         self.eden = self.home / ".local/share/eden"
         self.cards = self.home / ".config/ARMSX2/memcards"
@@ -278,7 +282,7 @@ with subject("without a connection the saves stay on the device"):
     assert forge.commits() == before
     assert handheld.get("Hades", HADES) == "played on the train"
 
-with subject("when two devices played, each save is there and both devices tell it"):
+with subject("when two devices played, each keeps its save and both tell it"):
     laptop.put("Hades", HADES, "played at home")
     laptop.sync()
     assert not laptop.notices()
@@ -291,19 +295,44 @@ with subject("when two devices played, each save is there and both devices tell 
     ).read_text() == "played at home"
     assert handheld.notices() == ["Two saves of Hades"]
     laptop.sync()
-    assert laptop.get("Hades", HADES) == "played on the train"
+    assert laptop.get("Hades", HADES) == "played at home"
     assert laptop.others("Hades") == [other]
     assert laptop.notices() == ["Two saves of Hades"]
     laptop.sync()
     assert not laptop.notices()
+
+with subject("both devices can play on before the user chooses"):
+    laptop.put("Hades", HADES, "played at home again")
+    laptop.sync()
+    handheld.sync()
+    assert laptop.get("Hades", HADES) == "played at home again"
+    assert handheld.get("Hades", HADES) == "played on the train"
+    [other] = laptop.others("Hades")
+    assert other.startswith("Hades (handheld-0, ")
+    handheld.put("Hades", HADES, "played on the train again")
+    handheld.sync()
+    laptop.sync()
+    assert laptop.get("Hades", HADES) == "played at home again"
+    assert handheld.get("Hades", HADES) == "played on the train again"
+    [other] = laptop.others("Hades")
+    assert other.startswith("Hades (laptop-1, ")
+    for device in (laptop, handheld):
+        assert set(device.notices()) == {"Two saves of Hades"}
+
+with subject("a device that is behind waits for the choice too"):
+    third.sync()
+    assert third.get("Hades", HADES) == "second run"
+    assert third.others("Hades") == laptop.others("Hades")
 
 with subject("the user chooses the other save with the names of the folders"):
     shutil.rmtree(laptop.saves / "pc/Hades")
     (laptop.saves / "pc" / other).rename(laptop.saves / "pc/Hades")
     laptop.sync()
     handheld.sync()
-    for device in (laptop, handheld):
-        assert device.get("Hades", HADES) == "played at home", device.name
+    third.notices()
+    third.sync()
+    for device in (laptop, handheld, third):
+        assert device.get("Hades", HADES) == "played at home again", device.name
         assert device.others("Hades") == [], device.name
         assert not device.notices(), device.name
 
@@ -331,12 +360,67 @@ with subject("a change by hand and a session on another device at the same time"
     assert laptop.get("Hades", HADES) == "third run"
     assert forge.show("pc/Tux Racer/notes.txt") == "mine"
 
+with subject("a choice by hand and a session of the same game at the same time"):
+    laptop.put("Hades", HADES, "laptop 1")
+    laptop.sync()
+    handheld.put("Hades", HADES, "handheld 1")
+    handheld.sync()
+    laptop.sync()
+    [other] = laptop.others("Hades")
+    shutil.rmtree(laptop.saves / "pc/Hades")
+    (laptop.saves / "pc" / other).rename(laptop.saves / "pc/Hades")
+    executable(laptop.saves / "mine.py", "")
+    handheld.put("Hades", HADES, "handheld 2")
+    handheld.sync()
+    laptop.sync()
+    handheld.sync()
+    assert forge.show(f"pc/Hades/steamuser/{HADES}") == "laptop 1"
+    assert forge.git("ls-tree", "main", "mine.py").startswith("100755 ")
+    assert laptop.get("Hades", HADES) == "laptop 1"
+    assert handheld.get("Hades", HADES) == "handheld 2"
+    [other] = handheld.others("Hades")
+    assert (
+        handheld.saves / "pc" / other / "steamuser" / HADES
+    ).read_text() == "handheld 2"
+    shutil.rmtree(handheld.saves / "pc" / other)
+    handheld.sync()
+    laptop.sync()
+    for device in (laptop, handheld):
+        assert device.get("Hades", HADES) == "laptop 1", device.name
+        assert device.others("Hades") == [], device.name
+        device.notices()
+
+with subject("a save that the user did not see gets a name of its own"):
+    third.sync()
+    laptop.put("Hades", HADES, "laptop 3")
+    laptop.sync()
+    handheld.put("Hades", HADES, "handheld 3")
+    handheld.sync()
+    third.sync()
+    [other] = third.others("Hades")
+    shutil.rmtree(handheld.saves / "pc" / other)
+    handheld.sync()
+    laptop.sync()
+    laptop.put("Hades", HADES, "laptop 4")
+    laptop.sync()
+    shutil.rmtree(third.saves / "pc/Hades")
+    (third.saves / "pc" / other).rename(third.saves / "pc/Hades")
+    third.sync()
+    assert forge.show(f"pc/Hades/steamuser/{HADES}") == "laptop 3"
+    [other] = third.others("Hades")
+    assert (third.saves / "pc" / other / "steamuser" / HADES).read_text() == "laptop 4"
+    shutil.rmtree(third.saves / "pc" / other)
+    for device in (third, laptop, handheld):
+        device.sync()
+        assert device.get("Hades", HADES) == "laptop 3", device.name
+        device.notices()
+
 with subject("the saves of a game that runs come after it"):
     lock = os.open(handheld.folder("Hades"), os.O_RDONLY)
     fcntl.flock(lock, fcntl.LOCK_SH)
     handheld.put("Hades", HADES, "half written")
     assert "Hades runs" in handheld.sync()
-    assert forge.show(f"pc/Hades/steamuser/{HADES}") == "third run"
+    assert forge.show(f"pc/Hades/steamuser/{HADES}") == "laptop 3"
     os.close(lock)
     handheld.put("Hades", HADES, "fourth run")
     handheld.sync()
