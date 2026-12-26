@@ -20,11 +20,13 @@ vkd3d-proton/
 [Cc]rash[Rr]eport*/
 .sentry-native/
 Analytics/
+metrics.anl
 *.dmp
 *.lock
 *.log
 *.pid
 *.tmp
+/config/etr/messages
 
 # Programs that are not the game
 **/AppData/*/Microsoft/
