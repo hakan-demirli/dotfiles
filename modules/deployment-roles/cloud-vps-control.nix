@@ -161,6 +161,7 @@ in
         NURP.private = true;
         state.private = true;
         code_templates.private = true;
+        game-saves.private = true;
       };
       sshKeys = inputs.self.lib.kexecRootKeys;
     };
