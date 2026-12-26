@@ -36,12 +36,13 @@ let
   thumbnails = "libretro-thumbnails";
   urlJson = value: lib.escapeURL (builtins.toJSON value);
 
-  # Every emulated system has a folder of games in ~/Games.
+  # The PC games have a folder here, and each emulated system has one next to it.
+  games = "${home}/Desktop/Games";
   systems = map (
     system:
     system
     // {
-      directory = "${home}/Games/${system.id}";
+      directory = "${games}/${system.id}";
       emulator = [ (program (lib.head system.emulator)) ] ++ lib.tail system.emulator;
     }
   ) (import ./game_systems.nix);
@@ -157,7 +158,7 @@ let
             # The game of each store for a title: the ones that the user
             # chose, and the ones that the searches found.
             matches = "${data}/matches.json";
-            games = "${home}/Desktop/Games";
+            games = "${games}/pc";
             shell = lib.getExe pkgs.bash;
             stream = lib.getExe streamGame;
             # A store gets one request in this number of seconds, and a sync
