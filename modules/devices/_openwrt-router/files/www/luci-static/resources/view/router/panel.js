@@ -2,6 +2,7 @@
 "require view";
 "require dom";
 "require fs";
+"require rpc";
 "require uci";
 "require poll";
 "require ui";
@@ -10,6 +11,13 @@ const HARDWARE_STATUS = "/usr/libexec/router-hardware-status";
 const CAPTIVE_STATUS = "/usr/libexec/router-captive-status";
 const ETHERNET_STATUS = "/usr/libexec/router-ethernet-status";
 const ETHERNET_APPLY = "/usr/libexec/router-ethernet-apply";
+
+const commitConfig = rpc.declare({
+  object: "uci",
+  method: "commit",
+  params: ["config"],
+  reject: true,
+});
 
 const WIFI_BANDS = {
   "2g": "WiFi 2.4 GHz",
@@ -112,7 +120,7 @@ function tempClass(milliC) {
 function emptyHardware(error) {
   const sensors = {};
   for (const sensor of SENSORS)
-    sensors[sensor.key] = { temp: null, throttle: null, crit: null };
+    sensors[sensor.key] = { temp: null, throttle: null };
   return {
     sensors,
     fan: { rpm: null, pwm: null, enable: null, override: false },
@@ -131,7 +139,6 @@ function normalizeHardware(raw) {
       status.sensors[sensor.key] = {
         temp: numberOrNull(value.temp),
         throttle: numberOrNull(value.throttle),
-        crit: numberOrNull(value.crit),
       };
     }
   }
@@ -519,12 +526,6 @@ return view.extend({
         inner.push(
           E("div", { class: "router-pill-sub" }, ["sensor read failed"]),
         );
-      if (Number.isFinite(reading.crit) && reading.crit > 0)
-        inner.push(
-          E("div", { class: "router-pill-sub" }, [
-            "critical: " + fmtTemp(reading.crit),
-          ]),
-        );
       if (Number.isFinite(reading.throttle) && reading.throttle > 0)
         inner.push(
           E("div", { class: "router-pill-throttle" }, ["⚠ throttled"]),
@@ -641,7 +642,7 @@ return view.extend({
     return uci
       .save()
       .then(function () {
-        return uci.apply();
+        return commitConfig("router");
       })
       .then(
         L.bind(function () {

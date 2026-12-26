@@ -36,9 +36,9 @@ fan="$(find_hwmon pwmfan || true)"
 
 printf '{"sensors":{"cpu":{"temp":'
 read_number "${cpu:+$cpu/temp1_input}"
-printf ',"throttle":null,"crit":null},"phy":{"temp":'
+printf ',"throttle":null},"phy":{"temp":'
 read_number "${phy:+$phy/temp1_input}"
-printf ',"throttle":null,"crit":null}'
+printf ',"throttle":null}'
 
 bands="__ROUTER_WIFI_BANDS__"
 radio=0
@@ -48,8 +48,6 @@ for band in $bands; do
 	read_number "${wifi:+$wifi/temp1_input}"
 	printf ',"throttle":'
 	read_number "${wifi:+$wifi/throttle1}"
-	printf ',"crit":'
-	read_number "${wifi:+$wifi/temp1_crit}"
 	printf '}'
 	radio=$((radio + 1))
 done
