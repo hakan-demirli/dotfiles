@@ -87,7 +87,7 @@ def resolve(networks: dict) -> list[dict]:
     return resolved
 
 
-def emit_wireless(entry: dict, radio: str, section: str) -> list[str]:
+def emit_wireless(entry: dict, radio: str, section: str, enabled: bool) -> list[str]:
     network = entry["network"]
     auth = entry["auth"]
     out = [
@@ -117,7 +117,7 @@ def emit_wireless(entry: dict, radio: str, section: str) -> list[str]:
     elif auth == "open":
         out.append("\toption encryption 'none'")
 
-    out.append(f"\toption disabled {quote(0 if entry['autostart'] else 1)}")
+    out.append(f"\toption disabled {quote(0 if enabled else 1)}")
     return out
 
 
@@ -131,41 +131,60 @@ def emit_uplink(entry: dict, radio: str) -> list[str]:
     ]
 
 
-TRAVELMATE_GLOBAL = [
-    "config travelmate 'global'",
-    "\toption trm_enabled '1'",
-    f"\toption trm_iface {quote(NETIFD_IFACE)}",
-    "\toption trm_captive '1'",
-    "\toption trm_proactive '0'",
-    "\toption trm_autoadd '0'",
-    "\toption trm_maxretry '5'",
-    "\toption trm_maxwait '30'",
-    "\toption trm_minquality '35'",
-    "\toption trm_radio ''",
-    "\toption trm_debug '0'",
-    "",
-]
+def travelmate_global(radios: list[str]) -> list[str]:
+    return [
+        "config travelmate 'global'",
+        "\toption trm_enabled '1'",
+        f"\toption trm_iface {quote(NETIFD_IFACE)}",
+        "\toption trm_captive '1'",
+        "\toption trm_proactive '0'",
+        "\toption trm_autoadd '0'",
+        "\toption trm_maxretry '5'",
+        "\toption trm_maxwait '30'",
+        "\toption trm_minquality '35'",
+        f"\toption trm_radio {quote(' '.join(radios))}",
+        "\toption trm_debug '0'",
+        "",
+    ]
 
 
-def render(networks: dict) -> tuple[str, str]:
+def station(entry: dict, radio: str) -> str:
+    return f"sta_{slug(entry['ssid'])}_{radio[-1]}"
+
+
+def render(networks: dict, active: str | None) -> tuple[str, str]:
     entries = resolve(networks)
     if not entries:
         raise SystemExit("wifi-to-uci: no network declares an uplink_radio")
+
+    sections = {station(entry, radio) for entry in entries for radio in entry["radios"]}
+    if active not in sections:
+        active = next(
+            station(entry, entry["radios"][0])
+            for entry in entries
+            if entry["autostart"]
+        )
 
     wireless_lines: list[str] = []
     trm_uplinks: list[str] = []
 
     for entry in entries:
         for radio in entry["radios"]:
-            section = f"sta_{slug(entry['ssid'])}_{radio[-1]}"
-            wireless_lines.extend(emit_wireless(entry, radio, section))
+            section = station(entry, radio)
+            wireless_lines.extend(
+                emit_wireless(entry, radio, section, section == active)
+            )
             wireless_lines.append("")
             trm_uplinks.extend(emit_uplink(entry, radio))
             trm_uplinks.append("")
 
     wireless = MARKER + "\n" + "\n".join(wireless_lines).rstrip() + "\n"
+    radios = sorted({radio for entry in entries for radio in entry["radios"]})
     travelmate = (
-        "\n".join(TRAVELMATE_GLOBAL) + "\n" + "\n".join(trm_uplinks).rstrip() + "\n"
+        "\n".join(travelmate_global(radios))
+        + "\n"
+        + "\n".join(trm_uplinks).rstrip()
+        + "\n"
     )
     return wireless, travelmate
 
@@ -175,11 +194,12 @@ def main() -> int:
     p.add_argument("--networks", type=pathlib.Path, required=True)
     p.add_argument("--wireless-out", type=pathlib.Path, required=True)
     p.add_argument("--travelmate-out", type=pathlib.Path, required=True)
+    p.add_argument("--active", help="station section to enable, if it still exists")
     args = p.parse_args()
 
     networks = json.loads(args.networks.read_text()).get("networks", {})
 
-    wireless, travelmate = render(networks)
+    wireless, travelmate = render(networks, args.active)
     args.wireless_out.write_text(wireless)
     args.travelmate_out.write_text(travelmate)
     print(f"wifi-to-uci: rendered {len(resolve(networks))} uplinks", file=sys.stderr)

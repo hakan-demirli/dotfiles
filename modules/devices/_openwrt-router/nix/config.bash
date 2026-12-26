@@ -119,11 +119,22 @@ sys.stdout.write(marked[0]["psk"])
 ' "$stage/networks.json" "$secrets"
   )" || die "could not resolve the LAN AP password"
 
+  uplink_args=()
+  if ((! check_only)); then
+    active_uplink="$(on_router 'uci show wireless' 2> /dev/null \
+      | sed -n "s/^wireless\.\(sta_[a-z0-9_]*\)\.disabled='0'\$/\1/p" | head -1)" || true
+    if [[ -n $active_uplink ]]; then
+      log "keeping the active uplink $active_uplink"
+      uplink_args=(--active "$active_uplink")
+    fi
+  fi
+
   log "rendering wireless uplinks"
   python3 "$ROUTER_WIFI_TO_UCI" \
     --networks "$stage/networks.json" \
     --wireless-out "$stage/wireless.sta" \
-    --travelmate-out "$stage/root/etc/config/travelmate"
+    --travelmate-out "$stage/root/etc/config/travelmate" \
+    "${uplink_args[@]}"
 
   python3 -c '
 import json, pathlib, sys
