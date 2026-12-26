@@ -108,6 +108,7 @@ pkgs.runCommand "remote-desktop-cli"
     SYSTEMCTL=systemctl SUDO=sudo rd.sh stop > "$TMPDIR/stop-headless"
     test ! -e "$MOCK_STATE/headless"
     grep -qx 'Stopping headless remote desktop...' "$TMPDIR/stop-headless"
+    test "$(tail -n 1 "$MOCK_STATE/calls")" = "--user start --no-block game-saves.service"
 
     SSH_CONNECTION="100.64.0.9 50000 100.64.0.1 22" rd.sh pair 1234 handheld-0
     grep -q '"pairing_id":"fedcba9876543210fedcba9876543210"' "$MOCK_STATE/curl"

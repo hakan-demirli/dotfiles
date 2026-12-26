@@ -111,6 +111,8 @@ stop() {
   fi
 
   if [[ $stopped == true ]]; then
+    # A game that ended with the session could not give its saves away.
+    "$SYSTEMCTL" --user start --no-block game-saves.service 2> /dev/null || true
     echo "Remote desktop stopped."
   else
     echo "Remote desktop is not running."
