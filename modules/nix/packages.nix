@@ -341,6 +341,9 @@
               meta.description = "Self-extracting kexec bundle: bash <bundle> on a foreign distro to take over the box.";
             };
 
+        }
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          umu-launcher = pkgs.callPackage ../pkgs/umu-launcher.nix { };
         };
 
       checks = lib.optionalAttrs (lib.hasSuffix "-linux" system) {

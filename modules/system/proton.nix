@@ -40,7 +40,7 @@ let
 in
 {
   environment = {
-    systemPackages = [ umu-launcher ];
+    systemPackages = [ (pkgs.callPackage ../pkgs/umu-launcher.nix { inherit umu-launcher; }) ];
     sessionVariables = {
       PROTONPATH = "${pkgs.proton-ge-bin.steamcompattool}";
       # Wine's Wayland driver. Through XWayland, a game sees the native modes of a

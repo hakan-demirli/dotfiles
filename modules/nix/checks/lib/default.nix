@@ -66,4 +66,5 @@
   rp6-power-profile = import ./rp6-power-profile.nix { inherit pkgs self; };
   sleep-report = import ./sleep-report.nix { inherit pkgs self; };
   ssh-targets = import ./ssh-targets.nix { inherit pkgs; };
+  umu-run = import ./umu-run.nix { inherit pkgs; };
 }

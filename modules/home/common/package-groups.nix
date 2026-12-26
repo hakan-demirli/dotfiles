@@ -126,7 +126,7 @@ rec {
       (pickNur "gtk-applet")
     ]
     ++ lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
-      umu-launcher
+      inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.umu-launcher
       wineWow64Packages.wayland
       (pickNur "umu-fzf")
     ];
