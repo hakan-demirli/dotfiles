@@ -176,17 +176,31 @@ run_capture() {
   IFS= read -r capture < "$CAPTURE_FILE"
   audio_source="$(default_audio_source || true)"
 
-  args=(
-    --filename "$capture"
-    --codec avc
-    --bitrate "500 KB"
-    --audio
-    --audio-codec aac
-    --audio-bitrate "16 KB"
-  )
-  if [[ -n $audio_source ]]; then
-    args+=(--audio-device "$audio_source")
-  fi
+  case "$SCREEN_RECORDER" in
+    wl-screenrec)
+      args=(
+        --filename "$capture"
+        --codec avc
+        --bitrate "500 KB"
+        --audio
+        --audio-codec aac
+        --audio-bitrate "16 KB"
+      )
+      if [[ -n $audio_source ]]; then
+        args+=(--audio-device "$audio_source")
+      fi
+      ;;
+    v4l2-screenrec)
+      args=(--file "$capture")
+      if [[ -n $audio_source ]]; then
+        args+=(--audio-device "$audio_source")
+      fi
+      ;;
+    *)
+      printf 'Unknown screen recorder: %s\n' "$SCREEN_RECORDER" >&2
+      return 1
+      ;;
+  esac
 
   case "$mode" in
     output)
@@ -203,7 +217,7 @@ run_capture() {
 
   date +%s > "$STARTED_FILE"
   set_status "recording"
-  exec wl-screenrec "${args[@]}"
+  exec "$SCREEN_RECORDER" "${args[@]}"
 }
 
 copy_output_uri() {

@@ -110,9 +110,12 @@ in
       ".config/unity3d" = "persistent";
       ".local/share/Vita3K" = "persistent";
       ".local/share/eden" = "persistent";
+      # The permission to record the screen, which the portal keeps here.
+      ".local/share/flatpak/db" = "persistent";
       ".local/share/game-library" = "persistent";
       ".local/share/umu" = "persistent";
       ".local/state/input-profile" = "persistent";
+      ".local/state/screen-record" = "persistent";
       Games = "persistent";
     }
     // lib.optionalAttrs sunshine {
