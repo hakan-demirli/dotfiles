@@ -64,8 +64,6 @@
 
   keys.ssh = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMfqZxQGb87zyV1Oie/HLTa43MCU5BIe7oGfLqE7dXss" ];
 
-  deploy.hold.reason = "local storage moves /tmp at the next reboot";
-
   monitoring = {
     enabled = true;
     exporters = [
