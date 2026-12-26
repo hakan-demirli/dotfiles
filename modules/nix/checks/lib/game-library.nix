@@ -665,6 +665,7 @@ pkgs.runCommand "game-library"
     expect '[.columns[] | select(.kind == "host") | .id as $host | .items[]
       | .command == ["${stream}", "start", $host, .title]
         and .release == ["${stream}", "stop", $host]
+        and .hud == (if .title == "Desktop" then null else ["${stream}", "hud", $host] end)
         and (.window | type == "string" and length > 0)
     ] | length == 7 and all'
 

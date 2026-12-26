@@ -87,8 +87,8 @@ Singleton {
         growthAnimation.restart();
         root.serial += 1;
         root.unit = `console-${Date.now()}-${root.serial}.service`;
-        if (item.mangohud)
-            HudService.prepare(item.id);
+        if (HudService.covers(item))
+            HudService.prepare(item);
         root.process = processComponent.createObject(root, {
             unit: root.unit,
             entry: item

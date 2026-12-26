@@ -7,6 +7,7 @@ import Quickshell.Io
 // The frame limit of each PC game and the overlay of all of them. A PC game
 // starts through MangoHud, which reads both from one file. This service writes
 // the file for the game in front, and MangoHud reads it again when it changes.
+// The MangoHud of a stream is on the host, which gets the file too.
 Singleton {
     id: root
 
@@ -18,15 +19,33 @@ Singleton {
     property var limits: ({})
     // The game that MangoHud draws in.
     property string game: ""
+    // The command that gives the file to the host of the game.
+    property var share: []
+
+    function covers(item) {
+        return !!(item?.mangohud || item?.hud);
+    }
 
     function limitOf(id) {
         return root.limits[id] ?? 0;
     }
 
-    // A game that starts gets its own limit.
-    function prepare(id) {
-        root.game = id;
+    // A game that starts gets its own limit. The start of a stream gives the
+    // file to the host itself.
+    function prepare(item) {
+        root.game = item.id;
+        root.share = item.hud ?? [];
         root.writeConfig();
+    }
+
+    function shareConfig() {
+        if (root.share.length === 0)
+            return;
+        shareProcess.again = shareProcess.running;
+        if (shareProcess.running)
+            return;
+        shareProcess.command = root.share;
+        shareProcess.running = true;
     }
 
     function setLimit(id, frames) {
@@ -37,14 +56,17 @@ Singleton {
             delete limits[id];
         root.limits = limits;
         root.save();
-        if (id === root.game)
+        if (id === root.game) {
             root.writeConfig();
+            root.shareConfig();
+        }
     }
 
     function setOverlay(overlay) {
         root.overlay = overlay;
         root.save();
         root.writeConfig();
+        root.shareConfig();
     }
 
     function config() {
@@ -102,5 +124,17 @@ Singleton {
 
         path: root.configPath
         printErrors: false
+        blockWrites: true
+    }
+
+    Process {
+        id: shareProcess
+
+        property bool again: false
+
+        onExited: {
+            if (again)
+                root.shareConfig();
+        }
     }
 }

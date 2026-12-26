@@ -9,6 +9,7 @@ SYSTEMCTL="${SYSTEMCTL:-/run/current-system/sw/bin/systemctl}"
 SUDO="${SUDO:-/run/wrappers/bin/sudo}"
 GAMES_DIR="${GAMES_DIR:-$HOME/Desktop/Games/pc}"
 SUNSHINE_CONFIG_DIR="${SUNSHINE_CONFIG_DIR:-$HOME/.config/sunshine}"
+HUD_CONFIG="$SUNSHINE_CONFIG_DIR/mangohud.conf"
 
 # A host that has not moved its games into pc yet has them in the folder above.
 if [[ ! -d $GAMES_DIR ]]; then
@@ -138,12 +139,15 @@ games() {
 
 # Writes the Sunshine apps: every game, and the desktop when the session has one.
 # Sunshine splits the command line of an app, so the games run through links
-# without spaces.
+# without spaces. They start through MangoHud, which draws nothing until the
+# client gives its settings.
 apps() {
-  local with_desktop=$1 links title index=0 list
+  local with_desktop=$1 links title index=0 list mangohud
+  mangohud=$(command -v mangohud)
   links="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/remotedesktop-games"
   rm -rf "$links"
   mkdir -p "$links" "$SUNSHINE_CONFIG_DIR"
+  echo no_display > "$HUD_CONFIG"
   if [[ $with_desktop == desktop ]]; then
     list='[{"name": "Desktop", "image-path": "desktop.png"}]'
   else
@@ -152,10 +156,20 @@ apps() {
   while IFS= read -r title; do
     index=$((index + 1))
     ln -s "$GAMES_DIR/$title/start.sh" "$links/$index.sh"
-    list=$(jq -c --arg name "$title" --arg cmd "$BASH $links/$index.sh" --arg dir "$GAMES_DIR/$title" \
+    list=$(jq -c --arg name "$title" --arg cmd "$mangohud $BASH $links/$index.sh" --arg dir "$GAMES_DIR/$title" \
       '. + [{name: $name, cmd: $cmd, "working-dir": $dir}]' <<< "$list")
   done < <(game_titles)
-  jq -n --argjson apps "$list" '{env: {}, apps: $apps}' > "$SUNSHINE_CONFIG_DIR/apps.json"
+  jq -n --argjson apps "$list" --arg hud "$HUD_CONFIG" '{env: {MANGOHUD_CONFIGFILE: $hud}, apps: $apps}' \
+    > "$SUNSHINE_CONFIG_DIR/apps.json"
+}
+
+# Takes the settings of MangoHud from the client. A game that runs reads the
+# file again when it changes, so the file stays the same one.
+hud() {
+  local settings
+  settings=$(cat)
+  mkdir -p "$SUNSHINE_CONFIG_DIR"
+  printf '%s\n' "$settings" > "$HUD_CONFIG"
 }
 
 # Accepts the pairing request of the Moonlight client that connected over SSH
@@ -187,6 +201,7 @@ case "${1:-status}" in
   stop) stop ;;
   status) status ;;
   games) games ;;
+  hud) hud ;;
   apps)
     if (($# > 2)) || [[ ${2:-} != "" && ${2:-} != desktop ]]; then
       echo "Usage: ${0##*/} apps [desktop]" >&2
@@ -202,7 +217,7 @@ case "${1:-status}" in
     pair "$2" "$3"
     ;;
   *)
-    echo "Usage: ${0##*/} [start|stop|status|games|apps [desktop]|pair PIN NAME]" >&2
+    echo "Usage: ${0##*/} [start|stop|status|games|hud|apps [desktop]|pair PIN NAME]" >&2
     exit 2
     ;;
 esac

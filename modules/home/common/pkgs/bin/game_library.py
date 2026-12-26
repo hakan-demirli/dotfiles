@@ -1736,7 +1736,7 @@ def announce(store: Store, title: str, art: Art, kinds: frozenset[str]) -> None:
 
 
 def stream(config: Config, host: Host, title: str) -> dict[str, Any]:
-    return {
+    fields = {
         "detail": f"Streams from {host.id}",
         "command": [config.stream, "start", host.id, title],
         # The host stops when the stream ended, however it ended.
@@ -1744,6 +1744,11 @@ def stream(config: Config, host: Host, title: str) -> dict[str, Any]:
         "window": STREAM_WINDOW,
         "reports": True,
     }
+    if title != DESKTOP:
+        # The game runs on the host, so MangoHud limits its frames and draws
+        # its overlay there. This command gives the host the settings.
+        fields["hud"] = [config.stream, "hud", host.id]
+    return fields
 
 
 def titled(config: Config, title: str) -> Pictures | None:

@@ -57,6 +57,9 @@ let
       *) printf '%s\n' ${pkgs.lib.escapeShellArg pending} ;;
     esac
   '';
+  mockMangohud = pkgs.writeShellScriptBin "mangohud" ''
+    exec "$@"
+  '';
 in
 pkgs.runCommand "remote-desktop-cli"
   {
@@ -66,6 +69,7 @@ pkgs.runCommand "remote-desktop-cli"
       pkgs.jq
       pkgs.python3
       mockCurl
+      mockMangohud
       mockSleep
       mockSudo
       mockSystemctl
@@ -129,11 +133,20 @@ pkgs.runCommand "remote-desktop-cli"
     rd.sh apps desktop
     test "$(jq -c '[.apps[].name]' "$SUNSHINE_CONFIG_DIR/apps.json")" = '["Desktop","Pong","Tux Racer","悪魔城 🦇"]'
     command=$(jq -r '.apps[] | select(.name == "Tux Racer") | .cmd' "$SUNSHINE_CONFIG_DIR/apps.json")
-    case $command in *" "*" "*) echo "the command of a game must split into two words: $command" >&2; exit 1 ;; esac
-    test "$(readlink "''${command#* }")" = "$GAMES_DIR/Tux Racer/start.sh"
+    read -r -a words <<< "$command"
+    test "''${#words[@]}" = 3
+    test "''${words[0]}" = "$(command -v mangohud)"
+    test "$(readlink "''${words[2]}")" = "$GAMES_DIR/Tux Racer/start.sh"
     test "$(jq -r '.apps[] | select(.name == "Tux Racer") | ."working-dir"' "$SUNSHINE_CONFIG_DIR/apps.json")" = "$GAMES_DIR/Tux Racer"
 
+    # The overlay of a game shows what the client asked for, and nothing before that.
+    hud=$(jq -r '.env.MANGOHUD_CONFIGFILE' "$SUNSHINE_CONFIG_DIR/apps.json")
+    test "$(cat "$hud")" = no_display
+    printf 'fps_limit=40\nfps_only\n' | rd.sh hud
+    test "$(cat "$hud")" = "$(printf 'fps_limit=40\nfps_only')"
+
     rd.sh apps
+    test "$(cat "$hud")" = no_display
     test "$(jq -c '[.apps[].name]' "$SUNSHINE_CONFIG_DIR/apps.json")" = '["Pong","Tux Racer","悪魔城 🦇"]'
     if rd.sh apps laptop; then exit 1; fi
 

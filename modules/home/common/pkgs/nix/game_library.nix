@@ -71,7 +71,7 @@ let
     ];
     text = ''
       usage() {
-        echo "Usage: stream-game start HOST TITLE | stop HOST" >&2
+        echo "Usage: stream-game start HOST TITLE | stop HOST | hud HOST" >&2
         exit 2
       }
       (($# >= 2)) || usage
@@ -89,6 +89,8 @@ let
       remote() {
         ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$host" "$@"
       }
+      # The game draws on the host, so its MangoHud takes the settings of this device.
+      settings() { cat ${data}/mangohud.conf 2> /dev/null || echo no_display; }
       # The home screen shows the status lines on the card of the game, and the
       # last error line when the stream does not start or the connection is lost.
       status() { echo "status: $1"; }
@@ -113,6 +115,11 @@ let
           exec systemd-run --user --collect --quiet --unit="$stop" \
             ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" rd-stop.sh
           ;;
+        hud)
+          (($# == 2)) || usage
+          settings | remote rd-hud.sh
+          exit
+          ;;
         start)
           (($# == 3)) || usage
           title=$3
@@ -125,8 +132,11 @@ let
         sleep 0.2
       done
 
+      # A host without these settings draws no overlay.
+      wake() { settings | remote "rd-start.sh > /dev/null && { rd-hud.sh || true; }"; }
+
       status "Waking $id"
-      remote rd-start.sh > /dev/null || fail "$id did not answer." "$lost"
+      wake || fail "$id did not answer." "$lost"
 
       # Moonlight streams from paired hosts only. It asks the host to pair and
       # ends when the host has accepted the PIN.
@@ -190,7 +200,7 @@ let
       # The network of this device needs some time after its sleep.
       reach() {
         local deadline=$((SECONDS + 120))
-        until remote rd-start.sh > /dev/null 2>&1; do
+        until wake 2> /dev/null; do
           ((SECONDS < deadline)) || return 1
           sleep 1
         done

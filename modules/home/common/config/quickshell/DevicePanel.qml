@@ -9,7 +9,7 @@ Item {
     // The performance page takes the place of the other controls, so the menu fits on the screen.
     property bool tuning: false
     // The PC game in front, which takes a frame limit. An emulator limits its frames itself.
-    readonly property bool frameLimitable: Launcher.game.length > 0 && (Launcher.item?.mangohud ?? false)
+    readonly property bool frameLimitable: Launcher.game.length > 0 && HudService.covers(Launcher.item)
     // The limits that divide the refresh rate, so each frame stays on the screen for the same time.
     readonly property var frameLimits: {
         const rate = SystemActions.refreshRate;

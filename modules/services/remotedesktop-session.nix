@@ -99,6 +99,7 @@ let
       curl
       gawk
       jq
+      mangohud
       tailscale
     ];
     text = builtins.readFile ./remotedesktop-cli.sh;
@@ -121,6 +122,7 @@ in
         (mkRdCommand "rd-status.sh" "status")
         (mkRdCommand "rd-pair.sh" "pair")
         (mkRdCommand "rd-games.sh" "games")
+        (mkRdCommand "rd-hud.sh" "hud")
       ];
 
       # Sunshine makes the keyboard, the mouse and the gamepads of the client
