@@ -74,7 +74,7 @@ Item {
         if (pendingAction)
             pendingAction = "";
         else
-            requestClose();
+            MenuTrail.back();
     }
 
     ColumnLayout {

@@ -6,6 +6,7 @@ Item {
 
     property string title: ""
     property string subtitle: ""
+    // A page of a menu goes back to the menu itself.
     property bool showBack: false
     property alias actions: actionRow.data
 
@@ -19,9 +20,9 @@ Item {
         spacing: Theme.space.small
 
         HeaderButton {
-            visible: root.showBack
+            visible: root.showBack || MenuTrail.hasUp
             icon: "\ue5c4"
-            onActivated: root.back()
+            onActivated: root.showBack ? root.back() : MenuTrail.up()
         }
 
         Text {

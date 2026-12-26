@@ -38,7 +38,7 @@ Item {
         if (tuning)
             tuning = false;
         else
-            requestClose();
+            MenuTrail.back();
     }
 
     ColumnLayout {

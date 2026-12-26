@@ -20,7 +20,7 @@ Item {
         applyTimer.restart();
     }
 
-    Keys.onEscapePressed: requestClose()
+    Keys.onEscapePressed: MenuTrail.back()
 
     Connections {
         target: BrightnessService

@@ -31,7 +31,7 @@ Item {
     implicitHeight: Theme.metrics.panelTallHeight
     focus: true
 
-    Keys.onEscapePressed: requestClose()
+    Keys.onEscapePressed: MenuTrail.back()
 
     function updateDiscovery() {
         if (adapter)

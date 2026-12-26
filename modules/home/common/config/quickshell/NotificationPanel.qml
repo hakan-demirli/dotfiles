@@ -24,7 +24,7 @@ Item {
     implicitHeight: Theme.metrics.panelExtraTallHeight
     focus: true
 
-    Keys.onEscapePressed: requestClose()
+    Keys.onEscapePressed: MenuTrail.back()
 
     Component.onCompleted: NotificationService.clearOverflow()
     Component.onDestruction: NotificationService.markSeen(NotificationService.stored)

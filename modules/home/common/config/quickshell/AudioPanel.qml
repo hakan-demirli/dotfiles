@@ -57,7 +57,7 @@ Item {
         return "\ue050";
     }
 
-    Keys.onEscapePressed: requestClose()
+    Keys.onEscapePressed: MenuTrail.back()
 
     PwObjectTracker {
         objects: root.sinks

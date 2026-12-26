@@ -84,7 +84,7 @@ Item {
 
     Keys.onEscapePressed: {
         if (page === NetworkPanel.Page.List)
-            requestClose();
+            MenuTrail.back();
         else
             back();
     }

@@ -10,7 +10,7 @@ Item {
     implicitHeight: content.implicitHeight + Theme.space.large * 2
     focus: true
 
-    Keys.onEscapePressed: requestClose()
+    Keys.onEscapePressed: MenuTrail.back()
 
     ColumnLayout {
         id: content

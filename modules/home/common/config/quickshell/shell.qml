@@ -6,24 +6,24 @@ import Quickshell.Wayland
 ShellRoot {
     id: shell
 
-    property string activeMenu: ""
+    readonly property string activeMenu: MenuTrail.menu
     property bool barVisible: true
     property bool navigating: false
     property int menuInput: MenuFocus.Input.Pointer
 
     function toggleMenu(menu) {
         menuInput = MenuFocus.Input.Pointer;
-        activeMenu = activeMenu === menu ? "" : menu;
+        MenuTrail.open(activeMenu === menu ? "" : menu);
     }
 
     function navigate(menu, input) {
         if (activeMenu.length > 0) {
-            activeMenu = "";
+            MenuTrail.close();
             return;
         }
         navigating = true;
         menuInput = input;
-        activeMenu = menu;
+        MenuTrail.open(menu);
     }
 
     onActiveMenuChanged: {
@@ -113,7 +113,7 @@ ShellRoot {
 
         onVisibleChanged: {
             if (!visible)
-                shell.activeMenu = "";
+                MenuTrail.close();
         }
 
         onBackingWindowVisibleChanged: {
@@ -130,8 +130,8 @@ ShellRoot {
             height: Math.min(implicitHeight, parent.height)
             menu: shell.activeMenu
             input: shell.menuInput
-            onRequestClose: shell.activeMenu = ""
-            onRequestMenu: menu => shell.activeMenu = menu
+            onRequestClose: MenuTrail.close()
+            onRequestMenu: menu => MenuTrail.follow(menu)
             onRequestInput: input => shell.menuInput = input
         }
     }
@@ -179,7 +179,7 @@ ShellRoot {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
-            onPressed: shell.activeMenu = ""
+            onPressed: MenuTrail.close()
         }
     }
 
@@ -289,7 +289,7 @@ ShellRoot {
             anchors.right: parent.right
             width: implicitWidth
             height: implicitHeight
-            onRequestPanel: shell.activeMenu = "notifications"
+            onRequestPanel: MenuTrail.open("notifications")
         }
     }
 
@@ -346,13 +346,13 @@ ShellRoot {
         }
 
         function close(): void {
-            shell.activeMenu = "";
+            MenuTrail.close();
         }
 
         function toggleBarVisibility(): void {
             shell.barVisible = !shell.barVisible;
             if (!shell.barVisible)
-                shell.activeMenu = "";
+                MenuTrail.close();
         }
     }
 
