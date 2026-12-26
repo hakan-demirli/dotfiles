@@ -420,11 +420,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797883828,
-        "narHash": "sha256-ZQwK3sg6pZIDzuwO/+2fEKz3f1XwUpK2zs52/7mj+n4=",
+        "lastModified": 1798269628,
+        "narHash": "sha256-mAlfQ9CjLFKhzziTprmr8iQZzJPghzp0KUmB9o9COvQ=",
         "owner": "hakan-demirli",
         "repo": "NUR",
-        "rev": "f8114df9500341dd3d8ee548ec441afc4556845c",
+        "rev": "4bbcd7cb2523b43be6530584e53122ea5c8e1a72",
         "type": "github"
       },
       "original": {
