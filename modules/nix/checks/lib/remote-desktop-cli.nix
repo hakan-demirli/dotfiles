@@ -136,5 +136,15 @@ pkgs.runCommand "remote-desktop-cli"
     test "$(jq -c '[.apps[].name]' "$SUNSHINE_CONFIG_DIR/apps.json")" = '["Pong","Tux Racer","悪魔城 🦇"]'
     if rd.sh apps laptop; then exit 1; fi
 
+    # The games are in pc. A host that has not moved them yet has them in the folder above.
+    unset GAMES_DIR
+    export HOME="$TMPDIR/home"
+    mkdir -p "$HOME/Desktop/Games/Old Place"
+    printf '#!/bin/sh\n' > "$HOME/Desktop/Games/Old Place/start.sh"
+    test "$(rd.sh games)" = '["Old Place"]'
+    mkdir -p "$HOME/Desktop/Games/pc/New Place"
+    printf '#!/bin/sh\n' > "$HOME/Desktop/Games/pc/New Place/start.sh"
+    test "$(rd.sh games)" = '["New Place"]'
+
     touch "$out"
   ''

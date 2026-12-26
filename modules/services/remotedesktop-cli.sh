@@ -7,8 +7,13 @@ SUNSHINE_PORT="${SUNSHINE_PORT:-47989}"
 SUNSHINE_API="${SUNSHINE_API:-https://localhost:47990/api}"
 SYSTEMCTL="${SYSTEMCTL:-/run/current-system/sw/bin/systemctl}"
 SUDO="${SUDO:-/run/wrappers/bin/sudo}"
-GAMES_DIR="${GAMES_DIR:-$HOME/Desktop/Games}"
+GAMES_DIR="${GAMES_DIR:-$HOME/Desktop/Games/pc}"
 SUNSHINE_CONFIG_DIR="${SUNSHINE_CONFIG_DIR:-$HOME/.config/sunshine}"
+
+# A host that has not moved its games into pc yet has them in the folder above.
+if [[ ! -d $GAMES_DIR ]]; then
+  GAMES_DIR=${GAMES_DIR%/pc}
+fi
 
 headless_active() {
   "$SUDO" -n "$SYSTEMCTL" is-active --quiet "$HEADLESS_SYSTEM_UNIT" 2> /dev/null
