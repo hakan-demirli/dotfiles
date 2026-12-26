@@ -1,18 +1,23 @@
 {
+  coreutils,
   symlinkJoin,
   umu-launcher,
+  util-linux,
   writeShellApplication,
 }:
 let
-  run = writeShellApplication {
+  game-run = writeShellApplication {
+    name = "game-run";
+    runtimeInputs = [
+      coreutils
+      util-linux
+    ];
+    text = builtins.readFile ./game-run.sh;
+  };
+  umu-run = writeShellApplication {
     name = "umu-run";
     text = ''
-      # What runs in the folder of a game uses the Windows of that game. The
-      # shell and the home screen would each give it another one.
-      if [[ $(pwd -P)/ =~ ^(.*/Games/pc/[^/]+)/ ]]; then
-        export WINEPREFIX="''${BASH_REMATCH[1]}/prefix"
-      fi
-      exec ${umu-launcher}/bin/umu-run "$@"
+      exec ${game-run}/bin/game-run --windows ${umu-launcher}/bin/umu-run "$@"
     '';
   };
 in
@@ -20,7 +25,8 @@ symlinkJoin {
   inherit (umu-launcher) name;
   # The first path that has a file gives it.
   paths = [
-    run
+    umu-run
+    game-run
     umu-launcher
   ];
   meta.mainProgram = "umu-run";
