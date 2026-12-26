@@ -1,39 +1,51 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Runs a program for the game in whose folder it is: with the newest saves of
-# the game, and with a place in that folder for what the program writes.
-# Outside the folder of a game, the program runs as it is.
+# Runs a game with its newest saves, and shares its saves when it ends.
+#
+# A PC game is the program in whose folder this runs. It gets a place in that
+# folder for what it writes. Outside such a folder, the program runs as it is.
+# An emulator has the saves of all games of its platform.
 
-windows=false
-if [[ ${1:-} == --windows ]]; then
-  windows=true
-  shift
-fi
+kind=native
+case ${1:-} in
+  --windows)
+    kind=windows
+    shift
+    ;;
+  --emulator)
+    kind=emulator
+    platform=${2:-}
+    shift $(($# > 1 ? 2 : 1))
+    ;;
+esac
 if (($# == 0)); then
-  echo "Usage: game-run [--windows] PROGRAM [ARGUMENT...]" >&2
+  echo "Usage: game-run [--windows | --emulator PLATFORM] PROGRAM [ARGUMENT...]" >&2
   exit 2
 fi
 
-if [[ ! $(pwd -P)/ =~ ^(.*/Games/pc/[^/]+)/ ]]; then
-  exec "$@"
-fi
-game=${BASH_REMATCH[1]}
-
-# The shell and the home screen would each give a game another place.
-if [[ $windows == true ]]; then
-  export WINEPREFIX="$game/prefix"
+if [[ $kind == emulator ]]; then
+  folder="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/game-saves/$platform"
+  mkdir -p "$folder"
+elif [[ $(pwd -P)/ =~ ^(.*/Games/pc/[^/]+)/ ]]; then
+  folder=${BASH_REMATCH[1]}
+  # The shell and the home screen would each give a game another place.
+  if [[ $kind == windows ]]; then
+    export WINEPREFIX="$folder/prefix"
+  else
+    export XDG_CONFIG_HOME="$folder/home/config" XDG_DATA_HOME="$folder/home/data"
+    mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+  fi
 else
-  export XDG_CONFIG_HOME="$game/home/config" XDG_DATA_HOME="$game/home/data"
-  mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+  exec "$@"
 fi
 
 # Without a network, a game starts with the saves that are on this device.
 timeout 15 systemctl --user start game-saves.service &> /dev/null || true
 
-# The service does not touch a game that has a lock on its folder. The game
+# The service does not touch the saves while this folder has a lock. The game
 # keeps the lock when this program is killed.
-exec {lock}< "$game"
+exec {lock}< "$folder"
 flock --shared --timeout 10 "$lock" || true
 
 status=0

@@ -9,7 +9,10 @@
   services.remotedesktop.resolution = "1920x1080@60";
 
   environment.systemPackages = [
-    pkgs.eden
+    (pkgs.callPackage ../pkgs/emulator.nix {
+      package = pkgs.eden;
+      platform = "switch";
+    })
     pkgs.extremetuxracer
     pkgs.heroic
   ];

@@ -16,11 +16,16 @@ let
     exit "''${SERVICE:-0}"
   '';
   umu = pkgs.callPackage ../../../pkgs/umu-launcher.nix { umu-launcher = mockUmu; };
+  emulator = pkgs.callPackage ../../../pkgs/emulator.nix {
+    package = pkgs.writeShellScriptBin "emulator" program;
+    platform = "switch";
+  };
 in
 pkgs.runCommand "umu-run"
   {
     nativeBuildInputs = [
       umu
+      emulator
       mockNative
       mockSystemctl
     ];
@@ -79,6 +84,13 @@ pkgs.runCommand "umu-run"
     expect "$root/home/Downloads" $'none\nnone\nnone' game-run native-game
     events "game"
 
+    # An emulator keeps its places, and has a lock for the saves of its platform.
+    export XDG_RUNTIME_DIR="$root/run"
+    for directory in "$root/home/Downloads" "$games/Hades"; do
+      GAME="$root/run/game-saves/switch" expect "$directory" $'none\nnone\nnone' emulator
+      events "$sync"$'\nlocked\ngame\n--user start --no-block game-saves.service'
+    done
+
     # The service does not get a game that runs, and gets it after that.
     GAME="$games/Hades" expect "$games/Hades" "$games/Hades/prefix"$'\nnone\nnone' umu-run
     grep -qx locked "$TMPDIR/events"
@@ -90,6 +102,7 @@ pkgs.runCommand "umu-run"
     (cd "$games/Hades" && STATUS=7 umu-run > /dev/null) || status=$?
     test "$status" = 7
     if game-run; then exit 1; fi
+    if game-run --emulator switch; then exit 1; fi
 
     touch "$out"
   ''

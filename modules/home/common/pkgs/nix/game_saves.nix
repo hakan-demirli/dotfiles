@@ -23,7 +23,9 @@ let
         --games ${lib.escapeShellArg "${config.home.homeDirectory}/Desktop/Games"} \
         --remote ${lib.escapeShellArg remote} \
         --device ${lib.escapeShellArg facts.id} \
-        --left-out ${./src/game_saves_left_out}
+        --left-out ${./src/game_saves_left_out} \
+        --eden ${lib.escapeShellArg "${config.xdg.dataHome}/eden"} \
+        --cards ${lib.escapeShellArg "${config.xdg.configHome}/ARMSX2/memcards"}
     '';
   };
 in

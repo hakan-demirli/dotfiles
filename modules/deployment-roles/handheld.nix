@@ -19,6 +19,7 @@ let
     };
   });
 
+  emulator = platform: package: pkgs.callPackage ../pkgs/emulator.nix { inherit package platform; };
 in
 {
   services = {
@@ -53,8 +54,8 @@ in
   users.users.${owner.username}.extraGroups = [ "video" ];
 
   environment.systemPackages = [
-    (pkgs.callPackage ../pkgs/armsx2.nix { })
-    eden
+    (emulator "ps2" (pkgs.callPackage ../pkgs/armsx2.nix { }))
+    (emulator "switch" eden)
     pkgs.extremetuxracer
     pkgs.lgogdownloader
     pkgs.vita3k

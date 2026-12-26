@@ -4,6 +4,7 @@ import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -85,8 +86,11 @@ class Device:
             "    subprocess.run(command, shell=True, check=True)\n"
             f"os.execv({git!r}, ['git', *sys.argv[1:]])\n",
         )
+        self.eden = self.home / ".local/share/eden"
+        self.cards = self.home / ".config/ARMSX2/memcards"
         self.environment = os.environ | {
             "HOME": str(self.home),
+            "XDG_RUNTIME_DIR": str(self.home / "run"),
             "PATH": f"{commands}:{os.environ['PATH']}",
         }
 
@@ -98,6 +102,8 @@ class Device:
             f"--remote={remote or self.forge.path}",
             f"--device={self.name}",
             f"--left-out={left_out}",
+            f"--eden={self.eden}",
+            f"--cards={self.cards}",
         ]
 
     def sync(self, remote=None, success=True):
@@ -138,6 +144,28 @@ class Device:
     def get(self, title, name, place="prefix/drive_c/users/steamuser"):
         file = self.folder(title) / place / name
         return file.read_text() if file.is_file() else None
+
+    def start_eden(self, low, high):
+        # Eden makes its user when it starts for the first time.
+        file = self.eden / "nand/system/save/8000000000000010/su/avators/profiles.dat"
+        file.parent.mkdir(parents=True)
+        file.write_bytes(bytes(16) + struct.pack("<QQ", low, high) + bytes(1584))
+        self.switch = (
+            self.eden / f"nand/user/save/0000000000000000/{high:016X}{low:016X}"
+        )
+
+    def rom(self, name, *files):
+        # The start of an NSP file: the list of its files.
+        names = b"".join(file.encode() + b"\0" for file in files)
+        entries, start = b"", 0
+        for file in files:
+            entries += struct.pack("<QQII", 0, 0, start, 0)
+            start += len(file) + 1
+        rom = self.games / "switch" / name
+        rom.parent.mkdir(parents=True, exist_ok=True)
+        rom.write_bytes(
+            struct.pack("<4sIII", b"PFS0", len(files), len(names), 0) + entries + names
+        )
 
     def notices(self):
         text = self.told.read_text() if self.told.is_file() else ""
@@ -394,6 +422,87 @@ with subject("a game that fails does not hold back the other games"):
     secret.chmod(0o600)
     laptop.sync()
     assert forge.show("pc/Blasphemous/steamuser/slot2") == "secret"
+
+with subject("a Switch game has the name of its file, and another user on each device"):
+    persona = "010062B01525C000"
+    handheld.start_eden(0x909459D379E6657B, 0x5D9BF7671E487C4F)
+    assert handheld.switch.name == "5D9BF7671E487C4F909459D379E6657B"
+    handheld.rom(
+        "Persona 4 Golden.nsp",
+        "aa.nca",
+        "010062b01525c8000000000000000012.tik",
+        "010062b01525c0000000000000000011.tik",
+    )
+    handheld.rom("Broken.nsp")
+    (handheld.games / "switch/Not a game.nsp").write_bytes(b"PFS0" + bytes([255] * 40))
+    slot = handheld.switch / persona / "system.bin"
+    slot.parent.mkdir(parents=True)
+    slot.write_text("day 1")
+    os.utime(slot, ns=(OLD, OLD))
+    handheld.sync()
+    assert forge.show("switch/Persona 4 Golden/system.bin") == "day 1"
+    laptop.sync()
+    assert not laptop.eden.exists()
+    laptop.start_eden(3, 7)
+    laptop.sync()
+    copy = laptop.switch / persona / "system.bin"
+    assert copy.read_text() == "day 1"
+    assert copy.stat().st_mtime_ns == OLD
+    assert sorted(file.name for file in copy.parent.iterdir()) == [
+        ".saves-base",
+        "system.bin",
+    ]
+    copy.write_text("day 2")
+    laptop.sync()
+    handheld.sync()
+    assert slot.read_text() == "day 2"
+
+with subject("the user can give a Switch game another name"):
+    folder = handheld.saves / "switch/Persona 4 Golden"
+    folder.rename(folder.with_name("P4G"))
+    handheld.sync()
+    slot.write_text("day 3")
+    handheld.sync()
+    laptop.sync()
+    assert copy.read_text() == "day 3"
+    assert {
+        file.split("/")[1] for file in forge.files() if file.startswith("switch/")
+    } == {"P4G"}
+
+with subject("a Switch game without a file has its number, and two saves of it stay"):
+    unknown = "0100000000010000"
+    for device, text in ((handheld, "here"), (laptop, "there")):
+        file = device.switch / unknown / "save"
+        file.parent.mkdir(parents=True)
+        file.write_text(text)
+        device.sync()
+    assert forge.show(f"switch/{unknown}/save") == "there"
+    [other] = [path for path in (laptop.saves / "switch").iterdir() if "(" in path.name]
+    assert (other / "save").read_text() == "here"
+    assert laptop.notices() == [f"Two saves of {unknown}"]
+
+with subject("the saves of an emulator that runs come after it"):
+    lock = os.open(handheld.home / "run/game-saves/switch", os.O_RDONLY)
+    fcntl.flock(lock, fcntl.LOCK_SH)
+    slot.write_text("half written")
+    handheld.put("Hades II", "save.dat", "II")
+    handheld.install("Hades II")
+    assert handheld.sync().count("switch runs") == 1
+    assert forge.show("switch/P4G/system.bin") == "day 3"
+    assert forge.show("pc/Hades II/steamuser/save.dat") == "II"
+    os.close(lock)
+    handheld.sync()
+    assert forge.show("switch/P4G/system.bin") == "half written"
+
+with subject("the memory cards of the PS2 games go to devices with the emulator"):
+    handheld.cards.mkdir(parents=True)
+    (handheld.cards / "Mcd001.ps2").write_text("card")
+    handheld.sync()
+    laptop.sync()
+    assert not laptop.cards.exists()
+    laptop.cards.mkdir(parents=True)
+    laptop.sync()
+    assert (laptop.cards / "Mcd001.ps2").read_text() == "card"
 
 with subject("a repository that refuses is an error"):
     laptop.sync(remote=str(root / "missing.git"), success=False)

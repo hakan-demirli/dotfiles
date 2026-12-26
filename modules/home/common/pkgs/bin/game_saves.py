@@ -6,6 +6,7 @@ import json
 import os
 import re
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -18,8 +19,11 @@ from urllib.parse import urlsplit
 
 PROGRAM = "game-saves"
 START = "start.sh"
-# Each PC game has a folder here, and a folder with that name in the repository.
-PLATFORM = "pc"
+# Each platform has a folder on a device and in the repository, with a folder
+# for each game.
+PC = "pc"
+SWITCH = "switch"
+PS2 = "ps2"
 CHECKOUT = "saves"
 BRANCH = "refs/heads/main"
 REMOTE = "refs/remotes/origin/main"
@@ -31,6 +35,18 @@ WINDOWS_USERS = frozenset({"Public", "steamuser"})
 BASE = ".saves-base"
 # Git does not keep the times of files, and some games sort their saves by them.
 TIMES = ".times"
+# Eden knows a Switch game by its number only. The name of its folder in the
+# repository is for the user, who can change it.
+NUMBER = ".number"
+EXTRAS = frozenset({TIMES, NUMBER})
+# Eden gives its user another number on each device. The number is in this
+# file, and the saves of the user are in a folder with that name.
+EDEN_USERS = Path("nand/system/save/8000000000000010/su/avators/profiles.dat")
+EDEN_SAVES = Path("nand/user/save/0000000000000000")
+# A Switch game with its updates has some tens of files.
+MOST_FILES = 4096
+# All PS2 games write to the memory cards.
+CARDS = "Memory cards"
 # The save of another device, next to the save that stays in use.
 OTHER = re.compile(r"(?P<title>.+) \([^()]+, \d\d \w{3} \d\d\.\d\d(?:, \d+)?\)")
 # The mirror on GitHub refuses a file of 100 MiB.
@@ -51,16 +67,23 @@ class Config:
     remote: str
     device: str
     left_out: Path
+    eden: Path
+    cards: Path
 
 
 @dataclass(frozen=True)
 class Game:
-    title: str
+    # Its folder in the repository.
+    unit: str
+    # It has a lock while the game runs. For a PC game, this is its folder.
     folder: Path
+    # Where the game writes. A PC game has one of two places in its folder.
+    saves: Path | None = None
+    number: str = ""
 
     @property
-    def unit(self) -> str:
-        return f"{PLATFORM}/{self.title}"
+    def title(self) -> str:
+        return self.unit.partition("/")[2]
 
 
 @dataclass(frozen=True)
@@ -238,21 +261,36 @@ class Repository:
 
     def content(self, stored: str) -> str:
         entries = self.git("ls-tree", "-z", stored).split("\0")[:-1]
-        saves = [entry for entry in entries if entry.split("\t", 1)[1] != TIMES]
+        saves = [entry for entry in entries if entry.split("\t", 1)[1] not in EXTRAS]
         if saves == entries:
             return stored
         listing = "".join(f"{entry}\0" for entry in saves)
         return self.git("mktree", "-z", content=listing).strip()
 
-    def with_times(self, tree: str, live: Path) -> str:
+    def with_extras(self, tree: str, live: Path, number: str) -> str:
         times = {
             name: (live / name).stat().st_mtime_ns for name in self.names(tree, "-r")
         }
-        text = json.dumps(times, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
-        blob = self.git("hash-object", "-w", "--stdin", content=text).strip()
+        extras = {
+            TIMES: json.dumps(times, indent=1, sort_keys=True, ensure_ascii=False)
+        }
+        if number:
+            extras[NUMBER] = number
         listing = self.git("ls-tree", "-z", tree)
-        listing += f"100644 blob {blob}\t{TIMES}\0"
+        for name, text in extras.items():
+            blob = self.git("hash-object", "-w", "--stdin", content=f"{text}\n").strip()
+            listing += f"100644 blob {blob}\t{name}\0"
         return self.git("mktree", "-z", content=listing).strip()
+
+    def switch_titles(self) -> dict[str, str]:
+        # The Switch games of the repository, by their numbers.
+        commit = self.commit_of(REMOTE)
+        titles = {}
+        for name in self.names(self.stored(SWITCH, commit)):
+            result = self.run("cat-file", "blob", f"{commit}:{SWITCH}/{name}/{NUMBER}")
+            if result.returncode == 0 and not OTHER.fullmatch(name):
+                titles[result.stdout.strip()] = name
+        return titles
 
     def times(self, stored: str) -> dict[str, int]:
         result = self.run("cat-file", "blob", f"{stored}:{TIMES}")
@@ -330,8 +368,13 @@ class Repository:
 
     def others(self) -> set[str]:
         # The saves of other devices that wait for a choice of the user.
-        tree = self.stored(PLATFORM, self.commit_of(REMOTE))
-        return {name for name in self.names(tree) if OTHER.fullmatch(name)}
+        commit = self.commit_of(REMOTE)
+        return {
+            f"{platform}/{name}"
+            for platform in (PC, SWITCH, PS2)
+            for name in self.names(self.stored(platform, commit))
+            if OTHER.fullmatch(name)
+        }
 
     def name_of_other(self, unit: str, commit: str) -> str:
         last = self.git("log", "-1", "--format=%an%x00%ct", commit, "--", literal(unit))
@@ -343,8 +386,10 @@ class Repository:
         return name
 
     def place(self, game: Game, saves: str) -> Path | None:
-        # Where the game writes on this device. When it did not start here yet,
-        # its saves tell where they belong.
+        # Where the game writes on this device. When a PC game did not start here
+        # yet, its saves tell where they belong.
+        if game.saves is not None:
+            return game.saves
         found = next((p for p in (WINDOWS, NATIVE) if (game.folder / p).is_dir()), None)
         if saves == self.empty:
             return found
@@ -400,7 +445,7 @@ class Repository:
             marker.write_text(f"{remote}\n")
             log(f"{game.title} has the newer save of another device now")
             return None
-        units = {game.unit: self.with_times(local, live)}
+        units = {game.unit: self.with_extras(local, live, game.number)}
         if remote in (base, self.empty):
             log(f"saved {game.title}")
         else:
@@ -411,14 +456,87 @@ class Repository:
         return Saved(marker, local, self.commit(head, units, message))
 
 
-def found(folder: Path) -> list[Game]:
-    if not folder.is_dir():
+def folders(directory: Path) -> list[Path]:
+    if not directory.is_dir():
         return []
+    return sorted(entry for entry in directory.iterdir() if entry.is_dir())
+
+
+def emulator(platform: str) -> Path:
+    # game-run has a lock on this folder while the emulator runs.
+    runtime = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    folder = Path(runtime, PROGRAM, platform)
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def pc_games(config: Config) -> list[Game]:
     return [
-        Game(directory.name, directory)
-        for directory in sorted(folder.iterdir())
-        if (directory / START).is_file()
+        Game(f"{PC}/{folder.name}", folder)
+        for folder in folders(config.games / PC)
+        if (folder / START).is_file()
     ]
+
+
+def eden_user(eden: Path) -> str | None:
+    # The first user. Without the file, Eden did not start on this device yet.
+    try:
+        low, high = struct.unpack_from("<QQ", (eden / EDEN_USERS).read_bytes(), 16)
+    except FileNotFoundError:
+        return None
+    except struct.error as e:
+        raise SavesError(f"cannot read the users of Eden: {e}") from e
+    return f"{high:016X}{low:016X}"
+
+
+def number_of(rom: Path) -> str | None:
+    # An NSP file starts with a list of its files. The name of a ticket starts
+    # with the number of the game, or of an update of the game.
+    with rom.open("rb") as file:
+        header = file.read(16)
+        if len(header) < 16 or not header.startswith(b"PFS0"):
+            return None
+        count, size = struct.unpack_from("<II", header, 4)
+        if count > MOST_FILES or size > MOST_FILES * 64:
+            return None
+        entries, names = file.read(count * 24), file.read(size)
+    if len(entries) < count * 24:
+        return None
+    tickets = []
+    for (start,) in struct.iter_unpack("<16xI4x", entries):
+        name = names[start:].split(b"\0", 1)[0].decode(errors="replace")
+        if match := re.fullmatch(r"([0-9a-f]{16})[0-9a-f]{16}\.tik", name):
+            tickets.append(int(match[1], 16) & ~0xFFF)
+    return f"{min(tickets):016X}" if tickets else None
+
+
+def switch_games(config: Config, known: dict[str, str]) -> list[Game]:
+    user = eden_user(config.eden)
+    if user is None:
+        return []
+    saves = config.eden / EDEN_SAVES / user
+    roms = config.games / SWITCH
+    files = {
+        number: rom.stem
+        for rom in (sorted(roms.glob("*.nsp")) if roms.is_dir() else ())
+        if (number := number_of(rom)) is not None
+    }
+    here = {folder.name for folder in folders(saves)}
+    return [
+        Game(
+            f"{SWITCH}/{known.get(number) or files.get(number) or number}",
+            emulator(SWITCH),
+            saves / number,
+            number,
+        )
+        for number in sorted(here | known.keys())
+    ]
+
+
+def ps2_games(config: Config) -> list[Game]:
+    if not config.cards.is_dir():
+        return []
+    return [Game(f"{PS2}/{CARDS}", emulator(PS2), config.cards)]
 
 
 @contextmanager
@@ -426,18 +544,18 @@ def at_rest(games: list[Game]) -> Iterator[list[Game]]:
     # A game that runs has a lock on its folder. Its saves are not complete
     # yet, and it would not see new ones.
     descriptors = []
-    resting = []
+    resting: dict[Path, bool] = {}
     try:
-        for game in games:
-            descriptor = os.open(game.folder, os.O_RDONLY)
+        for folder in dict.fromkeys(game.folder for game in games):
+            descriptor = os.open(folder, os.O_RDONLY)
             descriptors.append(descriptor)
             try:
                 fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                log(f"{game.title} runs, its saves come after it")
+                log(f"{folder.name} runs, its saves come after it")
             else:
-                resting.append(game)
-        yield resting
+                resting[folder] = True
+        yield [game for game in games if game.folder in resting]
     finally:
         for descriptor in descriptors:
             os.close(descriptor)
@@ -455,12 +573,12 @@ def reachable(remote: str) -> bool:
         return False
 
 
-def tell(repository: Repository, name: str) -> None:
-    match = OTHER.fullmatch(name)
-    title = match["title"] if match else name
-    folder = repository.checkout / PLATFORM
+def tell(repository: Repository, unit: str) -> None:
+    folder = repository.checkout / unit
+    match = OTHER.fullmatch(folder.name)
+    title = match["title"] if match else folder.name
     message = (
-        f"Two devices have a new save. The other one is in {folder / name}. "
+        f"Two devices have a new save. The other one is in {folder}. "
         f"To use it, delete the folder {title} there and give this one its name."
     )
     with suppress(OSError, subprocess.TimeoutExpired):
@@ -478,17 +596,23 @@ def sync(config: Config) -> bool:
         return True
     repository = Repository(config)
     with repository.locked():
-        games = found(config.games / PLATFORM)
         before = repository.others()
         for _ in range(ATTEMPTS):
             repository.git("fetch", "--quiet", "origin", seconds=TRANSFER_SECONDS)
-            if repository.publish_edits() and repository.exchange(games):
+            if not repository.publish_edits():
+                continue
+            games = [
+                *pc_games(config),
+                *switch_games(config, repository.switch_titles()),
+                *ps2_games(config),
+            ]
+            if repository.exchange(games):
                 break
         else:
             raise SavesError("the other devices change the saves too often")
         repository.follow()
-        for name in sorted(repository.others() - before):
-            tell(repository, name)
+        for unit in sorted(repository.others() - before):
+            tell(repository, unit)
         return not repository.failed
 
 
@@ -501,12 +625,16 @@ def parse_arguments(argv: list[str] | None) -> Config:
     parser.add_argument("--remote", required=True)
     parser.add_argument("--device", required=True)
     parser.add_argument("--left-out", type=Path, required=True)
+    parser.add_argument("--eden", type=Path, required=True)
+    parser.add_argument("--cards", type=Path, required=True)
     arguments = parser.parse_args(argv)
     return Config(
         games=arguments.games,
         remote=arguments.remote,
         device=arguments.device,
         left_out=arguments.left_out,
+        eden=arguments.eden,
+        cards=arguments.cards,
     )
 
 

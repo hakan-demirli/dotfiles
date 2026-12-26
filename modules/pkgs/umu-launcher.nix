@@ -1,19 +1,11 @@
 {
-  coreutils,
+  callPackage,
   symlinkJoin,
   umu-launcher,
-  util-linux,
   writeShellApplication,
 }:
 let
-  game-run = writeShellApplication {
-    name = "game-run";
-    runtimeInputs = [
-      coreutils
-      util-linux
-    ];
-    text = builtins.readFile ./game-run.sh;
-  };
+  game-run = callPackage ./game-run.nix { };
   umu-run = writeShellApplication {
     name = "umu-run";
     text = ''
