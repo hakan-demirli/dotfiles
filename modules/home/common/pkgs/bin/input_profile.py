@@ -133,11 +133,19 @@ def held(profiles: tuple[Profile, ...]) -> Profile | None:
     return profile if process_start(int(pid)) == start else None
 
 
-def focused_app() -> str | None:
+@dataclass(frozen=True)
+class Front:
+    # The app in front, and the profile that it has until the user selects one for it.
+    app: str | None = None
+    default: str | None = None
+
+
+def front() -> Front:
     try:
-        return FOCUS_FILE.read_text().strip() or None
+        app, _, default = FOCUS_FILE.read_text().strip().partition("\n")
     except OSError:
-        return None
+        return Front()
+    return Front(app or None, default or None)
 
 
 def app_selections() -> dict[str, str]:
@@ -150,17 +158,20 @@ def app_selections() -> dict[str, str]:
     return {str(app): str(profile) for app, profile in entries.items()}
 
 
-def app_selected(profiles: tuple[Profile, ...], app: str | None) -> Profile | None:
-    if app is None or app not in (entries := app_selections()):
+def app_selected(profiles: tuple[Profile, ...], front: Front) -> Profile | None:
+    if front.app is None:
+        return None
+    choice = app_selections().get(front.app, front.default)
+    if choice is None:
         return None
     try:
-        return find(selectable(profiles), entries[app])
+        return find(selectable(profiles), choice)
     except ProfileError:
         return None
 
 
 def effective(profiles: tuple[Profile, ...]) -> Profile:
-    return held(profiles) or app_selected(profiles, focused_app()) or selected(profiles)
+    return held(profiles) or app_selected(profiles, front()) or selected(profiles)
 
 
 def write_atomically(path: Path, text: str) -> None:
@@ -277,8 +288,8 @@ async def status() -> dict[str, Any]:
     profiles = catalog()
     choice = selected(profiles)
     hold = held(profiles)
-    app = focused_app()
-    app_choice = app_selected(profiles, app)
+    in_front = front()
+    app_choice = app_selected(profiles, in_front)
     applied = False
     low_latency = None
     try:
@@ -307,7 +318,7 @@ async def status() -> dict[str, Any]:
             plumber.disconnect()
     return {
         "selected": choice.id,
-        "app": app,
+        "app": in_front.app,
         "app_selected": app_choice.id if app_choice else None,
         "held": hold.id if hold else None,
         "applied": applied,
@@ -342,11 +353,11 @@ async def select(profile_id: str, app: str | None) -> None:
         raise ProfileError("; ".join(failures))
 
 
-async def focus(app: str | None) -> None:
+async def focus(app: str | None, default: str | None) -> None:
     if app is None:
         FOCUS_FILE.unlink(missing_ok=True)
     else:
-        write_atomically(FOCUS_FILE, f"{app}\n")
+        write_atomically(FOCUS_FILE, f"{app}\n{default or ''}\n")
     await apply()
 
 
@@ -495,11 +506,16 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         "--app",
         help="select the profile only for this app, which keeps it whenever it is in front",
     )
-    front = commands.add_parser(
+    focused = commands.add_parser(
         "focus",
         help="load the profile of the app in front, or the selection without APP",
     )
-    front.add_argument("app", nargs="?")
+    focused.add_argument("app", nargs="?")
+    focused.add_argument(
+        "--default",
+        metavar="PROFILE",
+        help="the profile of an app that has no selection of its own",
+    )
     commands.add_parser("guide", help="press the Guide button of every gamepad")
     keep = commands.add_parser(
         "hold",
@@ -525,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:
             case "set":
                 asyncio.run(select(arguments.profile, arguments.app))
             case "focus":
-                asyncio.run(focus(arguments.app))
+                asyncio.run(focus(arguments.app, arguments.default))
             case "guide":
                 asyncio.run(guide())
             case "apply":

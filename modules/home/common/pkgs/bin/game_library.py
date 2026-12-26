@@ -220,6 +220,9 @@ class System:
 class Program:
     title: str
     command: tuple[str, ...]
+    # The name of its symbol, and the profile that the gamepad has in it.
+    icon: str | None
+    controls: str | None
 
 
 @dataclass(frozen=True)
@@ -489,6 +492,8 @@ def load_config(path: str) -> Config:
                 Program(
                     title=str(program["title"]),
                     command=tuple(str(word) for word in program["command"]),
+                    icon=program.get("icon"),
+                    controls=program.get("controls"),
                 )
                 for program in raw["programs"]
             ),
@@ -1751,6 +1756,15 @@ def stream(config: Config, host: Host, title: str) -> dict[str, Any]:
     return fields
 
 
+def launched(program: Program) -> dict[str, Any]:
+    fields: dict[str, Any] = {"detail": "App", "command": list(program.command)}
+    if program.icon:
+        fields["icon"] = program.icon
+    if program.controls:
+        fields["controls"] = program.controls
+    return fields
+
+
 def titled(config: Config, title: str) -> Pictures | None:
     # The games of a host are not on this device. A folder with the title of
     # one of them, in the folder of the games, holds the pictures that the
@@ -1850,10 +1864,7 @@ async def listed(config: Config) -> list[Column]:
             "Apps",
             "programs",
             tuple(
-                Shortcut(
-                    program.title,
-                    {"detail": "App", "command": list(program.command)},
-                )
+                Shortcut(program.title, launched(program))
                 for program in config.programs
             ),
         )

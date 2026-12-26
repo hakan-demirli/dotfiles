@@ -78,7 +78,7 @@ let
     {
       id = "desktop";
       name = "Desktop";
-      description = "Mouse and keyboard: the right stick moves the pointer and the triggers click";
+      description = "Mouse and keyboard: the right stick moves the pointer, the triggers click and Start opens the keyboard";
       target_devices = gamepadTargets;
       mapping = [
         (bind "Pointer" { gamepad.axis.name = "RightStick"; } [ { mouse.motion.speed_pps = 800; } ])
@@ -99,7 +99,7 @@ let
         (bind "Escape" (button "East") [ (key "KeyEsc") ])
         (bind "Backspace" (button "West") [ (key "KeyBackspace") ])
         (bind "Space" (button "North") [ (key "KeySpace") ])
-        (bind "Menu" (button "Start") [ (key "KeyEsc") ])
+        (bind "On-screen keyboard" (button "Start") [ (key "KeyF18") ])
         (bind "Tab" (button "Select") [ (key "KeyTab") ])
         (bind "Launcher" (button "Guide") [ (key "KeyLeftMeta") ])
         (bind "Shift" (button "LeftPaddle1") [ (key "KeyLeftShift") ])

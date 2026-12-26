@@ -68,6 +68,12 @@ let
       ];
       programs = [
         {
+          title = "Browser";
+          command = [ "/bin/browser" ];
+          icon = "public";
+          controls = "desktop";
+        }
+        {
           title = "ARMSX2";
           command = [ "/bin/armsx2" ];
         }
@@ -648,9 +654,10 @@ pkgs.runCommand "game-library"
     test -d "$TMPDIR/roms/ps2"
     expect 'column("ps2").items == []'
 
-    expect 'column("programs").items | map({title, command}) == [
-      {title: "ARMSX2", command: ["/bin/armsx2"]},
-      {title: "Eden", command: ["/bin/eden", "-f"]}
+    expect 'column("programs").items | map({title, command, icon, controls}) == [
+      {title: "Browser", command: ["/bin/browser"], icon: "public", controls: "desktop"},
+      {title: "ARMSX2", command: ["/bin/armsx2"], icon: null, controls: null},
+      {title: "Eden", command: ["/bin/eden", "-f"], icon: null, controls: null}
     ]'
 
     expect 'titles("desk-0") == ["Desktop", "alpha", "Beta", "Zeta"]'
@@ -658,7 +665,7 @@ pkgs.runCommand "game-library"
     # games that the user played last, and not the other entries.
     expect 'column("desk-0").items | map(.game) == [null, true, true, true]'
     expect '[column("games", "switch").items[].game] | length == 6 and all'
-    expect 'column("programs").items | map(.game) == [null, null]'
+    expect 'column("programs").items | map(.game) == [null, null, null]'
     expect 'titles("box-0") == ["Antichamber", "Celeste"]'
     expect 'titles("off-0") == ["Desktop"]'
     expect 'titles("dark-0") == []'

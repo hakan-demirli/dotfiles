@@ -15,6 +15,7 @@ Item {
         Share
     }
 
+    readonly property bool typing: SystemActions.consoleShell && page === NetworkPanel.Page.Password
     property int page: NetworkPanel.Page.List
     property WifiNetwork selectedNetwork: null
     property string password: ""
@@ -80,7 +81,18 @@ Item {
     }
 
     Component.onCompleted: NetworkService.scanning = true
-    Component.onDestruction: NetworkService.scanning = false
+    Component.onDestruction: {
+        NetworkService.scanning = false;
+        if (root.typing)
+            KeyboardService.close();
+    }
+    // A console has no keyboard, and this page has only the password to type.
+    onTypingChanged: {
+        if (root.typing)
+            KeyboardService.open();
+        else
+            KeyboardService.close();
+    }
 
     Keys.onEscapePressed: {
         if (page === NetworkPanel.Page.List)

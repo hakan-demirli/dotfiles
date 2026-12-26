@@ -28,6 +28,12 @@ Scope {
         value: Launcher.game
     }
 
+    Binding {
+        target: SystemActions
+        property: "frontControls"
+        value: Launcher.game.length > 0 ? Launcher.item.controls ?? "" : ""
+    }
+
     // The home screen is the desktop of a console: it is always below the
     // apps, so the screen shows it the moment an app closes.
     PanelWindow {

@@ -47,8 +47,24 @@ let
     }
   ) (import ./game_systems.nix);
 
+  # An app without gamepad input starts with the controls of a mouse and a keyboard.
+  desktopApps = [
+    {
+      title = "Firefox";
+      command = [ (lib.getExe config.programs.firefox.finalPackage) ];
+      icon = "public";
+      controls = "desktop";
+    }
+    {
+      title = "Terminal";
+      command = [ (program "kitty") ];
+      icon = "terminal";
+      controls = "desktop";
+    }
+  ];
+
   # The emulators themselves, for their settings, firmware and installed games.
-  programs =
+  emulators =
     lib.mapAttrsToList
       (title: name: {
         inherit title;
@@ -316,7 +332,8 @@ let
               search = "https://catalog.gog.com/v1/catalog?query=like:{title}&limit=10&productType=in:game,pack";
               game = "https://api.gog.com/v2/games/{id}";
             };
-            inherit programs systems;
+            programs = desktopApps ++ emulators;
+            inherit systems;
             hosts = streamingHosts;
           }
         )

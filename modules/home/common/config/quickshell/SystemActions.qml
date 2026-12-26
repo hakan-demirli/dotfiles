@@ -29,6 +29,8 @@ Singleton {
     property bool inputProfilesInstalled: false
     // The game that a console started. It has the screen before its first window.
     property string frontGame: ""
+    // The profile of the game or the app in front until the user selects one for it.
+    property string frontControls: ""
     // The controls follow the game or the app in front, which keeps its own profile.
     readonly property string frontApp: frontGame.length > 0 ? frontGame : ToplevelManager.activeToplevel?.appId ?? ""
     // A console has a home screen in place of a desktop, and touch and gamepad input but no keyboard.
@@ -176,11 +178,12 @@ Singleton {
 
     function reportFrontApp() {
         if (inputProfilesInstalled)
-            run(["input-profile", "focus", ...(frontApp ? [frontApp] : [])]);
+            run(["input-profile", "focus", ...(frontApp ? [...(frontControls ? ["--default", frontControls] : []), frontApp] : [])]);
     }
 
-    onFrontAppChanged: reportFrontApp()
-    onInputProfilesInstalledChanged: reportFrontApp()
+    onFrontAppChanged: Qt.callLater(root.reportFrontApp)
+    onFrontControlsChanged: Qt.callLater(root.reportFrontApp)
+    onInputProfilesInstalledChanged: Qt.callLater(root.reportFrontApp)
 
     function toggleLowLatency() {
         lowLatency = !lowLatency;

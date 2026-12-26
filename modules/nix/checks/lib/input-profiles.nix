@@ -375,6 +375,15 @@ pkgs.testers.runNixOSTest {
             "grep -q '\"game\": \"desktop\"' /home/alice/.local/state/input-profile/apps.json"
         )
 
+    with subtest("an app has its default until the user selects a profile for it"):
+        machine.succeed(as_user("alice", "input-profile focus --default desktop browser"))
+        wait_for_profile(device, f"{directory}/desktop.yaml")
+        assert status()["app_selected"] == "desktop", status()
+        machine.succeed(as_user("alice", "input-profile set --app browser gamepad"))
+        wait_for_profile(device, f"{directory}/gamepad.yaml")
+        machine.succeed(as_user("alice", "input-profile focus --default desktop browser"))
+        assert status()["app_selected"] == "gamepad", status()
+
     with subtest("a hold wins over the profile of the app in front"):
         machine.succeed(as_user("alice", "input-profile focus game"))
         wait_for_profile(device, f"{directory}/desktop.yaml")

@@ -3,7 +3,6 @@
 }:
 let
   source = ./src/oskd.c;
-  focusSource = ./src/oskd_focus.c;
   protocols = "${pkgs.wlroots.src}/protocol";
 in
 pkgs.stdenv.mkDerivation {
@@ -21,22 +20,17 @@ pkgs.stdenv.mkDerivation {
   ];
   buildPhase = ''
     runHook preBuild
-    for protocol in virtual-keyboard-unstable-v1 input-method-unstable-v2; do
-      wayland-scanner client-header ${protocols}/$protocol.xml $protocol-client-protocol.h
-      wayland-scanner private-code ${protocols}/$protocol.xml $protocol-protocol.c
-    done
+    protocol=virtual-keyboard-unstable-v1
+    wayland-scanner client-header ${protocols}/$protocol.xml $protocol-client-protocol.h
+    wayland-scanner private-code ${protocols}/$protocol.xml $protocol-protocol.c
     $CC -O2 -Wall -Wextra -Werror -I. -o oskd \
-      ${source} virtual-keyboard-unstable-v1-protocol.c \
+      ${source} $protocol-protocol.c \
       $(pkg-config --cflags --libs wayland-client xkbcommon)
-    $CC -O2 -Wall -Wextra -Werror -I. -o oskd-focus \
-      ${focusSource} input-method-unstable-v2-protocol.c \
-      $(pkg-config --cflags --libs wayland-client)
     runHook postBuild
   '';
   installPhase = ''
     runHook preInstall
     install -Dm755 oskd $out/bin/oskd
-    install -Dm755 oskd-focus $out/bin/oskd-focus
     runHook postInstall
   '';
   meta = {

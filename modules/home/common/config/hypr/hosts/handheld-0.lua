@@ -39,8 +39,12 @@ hl.config({
 
 -- Apps fill the screen like on a console, and closing one gives the
 -- screen back to the launcher.
-hl.window_rule({ name = "fullscreen", match = { class = ".*" }, fullscreen = true })
+hl.window_rule({ name = "fullscreen", match = { class = "negative:firefox" }, fullscreen = true })
+-- Firefox hides its tabs and its address bar when it knows that it is fullscreen.
+hl.window_rule({ name = "browser", match = { class = "firefox" }, fullscreen_state = "2 0" })
 
+-- Start is this key in the controls of a mouse and a keyboard.
+hl.bind("XF86Launch9", hl.dsp.exec_cmd("qs ipc --any-display call osk toggle"))
 hl.bind("Pause", hl.dsp.exec_cmd("game_pause.py toggle"))
 -- The Home button opens the control center when tapped, and presses the
 -- Guide button of the game when held.
