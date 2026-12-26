@@ -115,6 +115,9 @@ in
     // lib.optionalAttrs sunshine {
       # The identity of the Sunshine host and its paired Moonlight clients.
       ".config/sunshine" = "persistent";
+      # The Switch games that a streaming host runs keep their saves with Eden.
+      ".config/eden" = "persistent";
+      ".local/share/eden" = "persistent";
       # The Wine prefixes with the saves of the streamed games, and their runtime.
       ".local/share/umu" = "persistent";
       Games = "persistent";

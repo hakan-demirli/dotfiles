@@ -37,13 +37,15 @@ let
     Downloads = "persistent";
     Videos = "persistent";
   };
-  # Sunshine hosts also keep their streaming identity, their paired clients and
-  # the Wine prefixes of the streamed games.
+  # Sunshine hosts also keep their streaming identity, their paired clients, and
+  # the Wine prefixes and the Switch saves of the streamed games.
   expectedPathsOf =
     id:
     expectedPaths
     // lib.optionalAttrs (self.lib.inventory.hosts.${id}.remote_desktop != null) {
+      ".config/eden" = "persistent";
       ".config/sunshine" = "persistent";
+      ".local/share/eden" = "persistent";
       ".local/share/umu" = "persistent";
       Games = "persistent";
     };
