@@ -101,6 +101,7 @@ let
       && !(home.config.systemd.user.services ? state-backup)
       && !(home.config.systemd.user.services ? notes-backup)
       && !(home.config.systemd.user.services ? forgejo-backup)
+      && !(home.config.systemd.user.services ? game-saves)
       && !(home.config.systemd.user.services ? opencode-serve)
       && !(home.config.systemd.user.services ? sops-nix)
       && home.config.sops.secrets == { }
@@ -130,6 +131,21 @@ let
       && cfg.home.notesRepository.remote == cfg.home.stateRepository.remote
       && cfg.home.file ? ".local/share/${cfg.home.notesRepository.directory}"
     ) laptopNames;
+    devices-with-games-exchange-their-saves =
+      let
+        exchanges = name: homes."emre@${name}".config.systemd.user.services ? game-saves;
+      in
+      lib.all exchanges (
+        laptopNames
+        ++ [
+          "handheld-0"
+          "server-dev-3"
+        ]
+      )
+      && !lib.any exchanges [
+        "server-dev-1"
+        "vps-oracle-0"
+      ];
     headless-hosts-have-no-notes = lib.all (
       name:
       !(homes."emre@${name}".config.systemd.user.services ? notes-backup)

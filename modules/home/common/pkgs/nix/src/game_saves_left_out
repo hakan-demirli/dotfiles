@@ -1,0 +1,37 @@
+# What games write that is not a save, in the patterns of gitignore. When a
+# pattern is missing, the save of a game is there still, with something extra.
+/.saves-base
+
+# Caches
+[Tt]emp/
+[Cc]ache/
+*[Cc]aches/
+*[Ss]hader[Cc]ache*/
+D3DSCache/
+GPUCache/
+dxvk/
+vkd3d-proton/
+*.psol
+*.upipelinecache
+
+# Reports and the state of a running program
+[Ll]ogs/
+[Cc]rashes/
+[Cc]rash[Rr]eport*/
+.sentry-native/
+Analytics/
+*.dmp
+*.lock
+*.log
+*.pid
+*.tmp
+
+# Programs that are not the game
+**/AppData/*/Microsoft/
+**/AppData/Local/NVIDIA Corporation/
+**/AppData/Local/UnrealEngine/
+
+# The settings of the screen and the graphics, which each device has for itself
+**/Saved/Config/
+/config/etr/options.txt
+renderer.ini

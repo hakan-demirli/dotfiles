@@ -29,6 +29,9 @@ in
       logBranch = "hosts/${facts.id}";
     })
   ]
+  ++ lib.optional (personal && (profile == "desktop" || sunshine)) (
+    import ../../common/pkgs/nix/game_saves.nix { remote = forge.remote "game-saves"; }
+  )
   ++ lib.optional (personal && profile == "desktop" && !handheld) ./wallpaper.nix
   ++ lib.optionals (personal && profile == "desktop") [
     (import ../../common/pkgs/nix/ntfy-listener.nix { })

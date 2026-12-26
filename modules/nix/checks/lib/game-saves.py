@@ -1,0 +1,401 @@
+import contextlib
+import fcntl
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+program = os.environ["PROGRAM"]
+left_out = os.environ["LEFT_OUT"]
+git = shutil.which("git")
+
+HADES = "Documents/Saved Games/Hades/Profile1.sav"
+SECOND = "Documents/Saved Games/Hades/Profile2.sav"
+OLD, NEW = 1_600_000_000_123_456_789, 1_700_000_000_987_654_321
+
+
+def execute(*words, **options):
+    result = subprocess.run(
+        words, capture_output=True, text=True, timeout=60, check=False, **options
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return result.stdout
+
+
+def executable(path, body):
+    path.write_text(f"#!{sys.executable}\n{body}")
+    path.chmod(0o755)
+
+
+class Forge:
+    def __init__(self, root):
+        self.path = root / "forge.git"
+        execute(
+            git, "init", "--quiet", "--bare", "--initial-branch=main", str(self.path)
+        )
+
+    def git(self, *words):
+        return execute(git, "-C", str(self.path), "-c", "core.quotePath=false", *words)
+
+    def files(self):
+        return self.git("ls-tree", "-r", "--name-only", "main").splitlines()
+
+    def show(self, path):
+        return self.git("show", f"main:{path}")
+
+    def commits(self):
+        return int(self.git("rev-list", "--count", "main"))
+
+
+class Device:
+    def __init__(self, root, forge, name):
+        self.name, self.forge = name, forge
+        self.home = root / name
+        self.games = self.home / "Desktop/Games"
+        self.saves = self.games / "saves"
+        self.told = self.home / "told"
+        commands = self.home / "bin"
+        commands.mkdir(parents=True)
+        # The settings of the user must not change what the program does.
+        (self.home / ".gitconfig").write_text(
+            "[commit]\n\tgpgSign = true\n[core]\n\tautocrlf = true\n"
+            f"\texcludesFile = {self.home}/ignore\n\thooksPath = {self.home}/hooks\n"
+            "[init]\n\tdefaultBranch = other\n[rebase]\n\tautoStash = true\n"
+        )
+        (self.home / "ignore").write_text("*.sav\n")
+        executable(
+            commands / "notify-send",
+            f"import sys\nopen({str(self.told)!r}, 'a').write(sys.argv[2] + '\\n')\n",
+        )
+        # Something can happen between the fetch and the push of a run, and the push can fail.
+        self.meanwhile = self.home / "meanwhile"
+        self.broken = self.home / "broken"
+        executable(
+            commands / "git",
+            "import os, subprocess, sys\n"
+            f"if 'push' in sys.argv and os.path.exists({str(self.broken)!r}):\n"
+            "    sys.exit('fatal: the connection is gone')\n"
+            f"meanwhile = {str(self.meanwhile)!r}\n"
+            "if 'push' in sys.argv and os.path.exists(meanwhile):\n"
+            "    command = open(meanwhile).read()\n"
+            "    os.remove(meanwhile)\n"
+            "    subprocess.run(command, shell=True, check=True)\n"
+            f"os.execv({git!r}, ['git', *sys.argv[1:]])\n",
+        )
+        self.environment = os.environ | {
+            "HOME": str(self.home),
+            "PATH": f"{commands}:{os.environ['PATH']}",
+        }
+
+    def command(self, remote=None):
+        return [
+            sys.executable,
+            program,
+            f"--games={self.games}",
+            f"--remote={remote or self.forge.path}",
+            f"--device={self.name}",
+            f"--left-out={left_out}",
+        ]
+
+    def sync(self, remote=None, success=True):
+        result = subprocess.run(
+            self.command(remote),
+            env=self.environment,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        assert (result.returncode == 0) == success, result.stdout + result.stderr
+        return result.stderr
+
+    def folder(self, title):
+        return self.games / "pc" / title
+
+    def install(self, title, started=True):
+        folder = self.folder(title)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "start.sh").write_text("#!/bin/sh\n")
+        if started:
+            self.users(title).mkdir(parents=True, exist_ok=True)
+            with contextlib.suppress(FileExistsError):
+                (self.users(title) / "emre").symlink_to("steamuser")
+
+    def users(self, title):
+        return self.folder(title) / "prefix/drive_c/users"
+
+    def put(self, title, name, text, time=None, place="prefix/drive_c/users/steamuser"):
+        file = self.folder(title) / place / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+        if time is not None:
+            os.utime(file, ns=(time, time))
+        return file
+
+    def get(self, title, name, place="prefix/drive_c/users/steamuser"):
+        file = self.folder(title) / place / name
+        return file.read_text() if file.is_file() else None
+
+    def notices(self):
+        text = self.told.read_text() if self.told.is_file() else ""
+        self.told.unlink(missing_ok=True)
+        return text.splitlines()
+
+    def others(self, title):
+        return [
+            folder.name
+            for folder in sorted((self.saves / "pc").iterdir())
+            if folder.name.startswith(f"{title} (")
+        ]
+
+
+@contextlib.contextmanager
+def subject(name):
+    try:
+        yield
+    except BaseException:
+        print(f"FAILED: {name}", file=sys.stderr)
+        raise
+    print(f"ok: {name}")
+
+
+root = pathlib.Path(tempfile.mkdtemp()).resolve()
+forge = Forge(root)
+handheld = Device(root, forge, "handheld-0")
+laptop = Device(root, forge, "laptop-1")
+
+with subject("a device without games makes nothing"):
+    handheld.sync()
+    assert not (handheld.games / "pc").exists()
+
+with subject("a session is saved, and nothing that is not a save"):
+    handheld.install("Hades")
+    handheld.put("Hades", HADES, "first run", OLD)
+    handheld.put("Hades", SECOND, "other slot", NEW)
+    handheld.put("Hades", "AppData/Local/dxvk/x.dxvk.bin", "cache")
+    handheld.put("Hades", "Documents/Saved Games/Hades/Hades.log", "log")
+    handheld.put("Hades", "AppData/Local/Hades/Saved/Config/Windows/Game.ini", "screen")
+    large = handheld.put("Hades", "AppData/Local/Hades/replay.bin", "")
+    os.truncate(large, 96 * 1024 * 1024)
+    assert "saved Hades" in (output := handheld.sync())
+    assert "replay.bin is too large" in output
+    assert forge.files() == [
+        "pc/Hades/.times",
+        f"pc/Hades/steamuser/{HADES}",
+        f"pc/Hades/steamuser/{SECOND}",
+    ], forge.files()
+    assert (
+        forge.git("log", "-1", "--format=%an: %s").strip()
+        == "handheld-0: Hades from handheld-0"
+    )
+    large.unlink()
+
+with subject("without a change there is no commit"):
+    before = forge.commits()
+    handheld.sync()
+    assert forge.commits() == before
+
+with subject("another device gets the save, with its times, and keeps its own files"):
+    laptop.install("Hades")
+    laptop.put("Hades", "AppData/Local/dxvk/x.dxvk.bin", "cache of the laptop")
+    assert "newer save" in laptop.sync()
+    assert laptop.get("Hades", HADES) == "first run"
+    assert laptop.get("Hades", "AppData/Local/dxvk/x.dxvk.bin") == "cache of the laptop"
+    for name, time in ((HADES, OLD), (SECOND, NEW)):
+        assert (laptop.users("Hades") / "steamuser" / name).stat().st_mtime_ns == time
+    assert not (laptop.users("Hades") / ".times").exists()
+
+with subject("the progress comes back, with a slot that the game deleted"):
+    laptop.put("Hades", HADES, "second run")
+    (laptop.users("Hades") / "steamuser" / SECOND).unlink()
+    laptop.sync()
+    handheld.sync()
+    assert handheld.get("Hades", HADES) == "second run"
+    assert handheld.get("Hades", SECOND) is None
+
+with subject("a new prefix gets the saves back"):
+    shutil.rmtree(handheld.folder("Hades") / "prefix")
+    handheld.sync()
+    assert handheld.get("Hades", HADES) == "second run"
+
+with subject("an empty folder never replaces a save"):
+    (handheld.users("Hades") / "steamuser" / HADES).unlink()
+    handheld.sync()
+    assert handheld.get("Hades", HADES) == "second run"
+    assert forge.show(f"pc/Hades/steamuser/{HADES}") == "second run"
+
+with subject("a game that did not start here yet gets its saves in the right place"):
+    handheld.install("Tux Racer", started=False)
+    handheld.put("Tux Racer", "etr/highscore", "240", place="home/config")
+    handheld.put("Tux Racer", "etr/options.txt", "1080p", place="home/config")
+    handheld.sync()
+    laptop.install("Tux Racer", started=False)
+    third = Device(root, forge, "laptop-0")
+    third.install("Hades", started=False)
+    laptop.sync()
+    third.sync()
+    assert laptop.get("Tux Racer", "etr/highscore", place="home/config") == "240"
+    assert laptop.get("Tux Racer", "etr/options.txt", place="home/config") is None
+    assert not (laptop.folder("Tux Racer") / "prefix").exists()
+    assert third.get("Hades", HADES) == "second run"
+    assert not (third.folder("Hades") / "home").exists()
+
+with subject("without a connection the saves stay on the device"):
+    handheld.put("Hades", HADES, "played on the train")
+    before = forge.commits()
+    assert "no connection" in handheld.sync(remote="http://127.0.0.1:9/game-saves")
+    assert forge.commits() == before
+    assert handheld.get("Hades", HADES) == "played on the train"
+
+with subject("when two devices played, each save is there and both devices tell it"):
+    laptop.put("Hades", HADES, "played at home")
+    laptop.sync()
+    assert not laptop.notices()
+    assert "has two saves" in handheld.sync()
+    assert handheld.get("Hades", HADES) == "played on the train"
+    [other] = handheld.others("Hades")
+    assert re.fullmatch(r"Hades \(laptop-1, \d\d \w{3} \d\d\.\d\d\)", other), other
+    assert (
+        handheld.saves / "pc" / other / "steamuser" / HADES
+    ).read_text() == "played at home"
+    assert handheld.notices() == ["Two saves of Hades"]
+    laptop.sync()
+    assert laptop.get("Hades", HADES) == "played on the train"
+    assert laptop.others("Hades") == [other]
+    assert laptop.notices() == ["Two saves of Hades"]
+    laptop.sync()
+    assert not laptop.notices()
+
+with subject("the user chooses the other save with the names of the folders"):
+    shutil.rmtree(laptop.saves / "pc/Hades")
+    (laptop.saves / "pc" / other).rename(laptop.saves / "pc/Hades")
+    laptop.sync()
+    handheld.sync()
+    for device in (laptop, handheld):
+        assert device.get("Hades", HADES) == "played at home", device.name
+        assert device.others("Hades") == [], device.name
+        assert not device.notices(), device.name
+
+with subject("the user takes an old save from the history"):
+    old = forge.git(
+        "log", "--format=%H", "--diff-filter=A", "main", "--", "pc/Hades"
+    ).split()[-1]
+    laptop.put("Hades", "extra.sav", "from today")
+    laptop.sync()
+    execute(
+        git, "-C", str(laptop.saves), "restore", f"--source={old}", "--", "pc/Hades"
+    )
+    laptop.sync()
+    assert laptop.get("Hades", HADES) == "first run"
+    assert laptop.get("Hades", SECOND) == "other slot"
+    assert laptop.get("Hades", "extra.sav") is None
+    handheld.sync()
+    assert handheld.get("Hades", HADES) == "first run"
+
+with subject("a change by hand and a session on another device at the same time"):
+    (laptop.saves / "pc/Tux Racer/notes.txt").write_text("mine")
+    handheld.put("Hades", HADES, "third run")
+    handheld.sync()
+    laptop.sync()
+    assert laptop.get("Hades", HADES) == "third run"
+    assert forge.show("pc/Tux Racer/notes.txt") == "mine"
+
+with subject("the saves of a game that runs come after it"):
+    lock = os.open(handheld.folder("Hades"), os.O_RDONLY)
+    fcntl.flock(lock, fcntl.LOCK_SH)
+    handheld.put("Hades", HADES, "half written")
+    assert "Hades runs" in handheld.sync()
+    assert forge.show(f"pc/Hades/steamuser/{HADES}") == "third run"
+    os.close(lock)
+    handheld.put("Hades", HADES, "fourth run")
+    handheld.sync()
+    assert forge.show(f"pc/Hades/steamuser/{HADES}") == "fourth run"
+
+with subject("a deleted game keeps its saves"):
+    shutil.rmtree(handheld.folder("Hades"))
+    handheld.sync()
+    assert forge.show(f"pc/Hades/steamuser/{HADES}") == "fourth run"
+    assert (handheld.saves / "pc/Hades/steamuser" / HADES).is_file()
+
+with subject("a game with a new name keeps its saves"):
+    laptop.sync()
+    laptop.folder("Hades").rename(laptop.folder("Hades I"))
+    laptop.sync()
+    assert laptop.get("Hades I", HADES) == "fourth run"
+    assert forge.show(f"pc/Hades I/steamuser/{HADES}") == "fourth run"
+
+with subject("a folder that is gone from the repository takes no save from a game"):
+    shutil.rmtree(laptop.saves / "pc/Hades I")
+    laptop.sync()
+    assert laptop.get("Hades I", HADES) == "fourth run"
+    assert forge.show(f"pc/Hades I/steamuser/{HADES}") == "fourth run"
+
+with subject("two devices push at the same moment, and a title has odd signs"):
+    odd = "Baldur's Gate [x] *? 悪魔城 🦇"
+    handheld.install(odd)
+    handheld.put(odd, "a [b] *.sav", "odd")
+    laptop.install("Disco Elysium")
+    laptop.put("Disco Elysium", "save.dat", "disco")
+    laptop.meanwhile.write_text(" ".join(f"'{word}'" for word in handheld.command()))
+    assert laptop.sync().count("saved Disco Elysium") == 2
+    assert forge.show("pc/Disco Elysium/steamuser/save.dat") == "disco"
+    assert f"pc/{odd}/steamuser/a [b] *.sav" in forge.files()
+    laptop.install(odd, started=False)
+    laptop.sync()
+    assert laptop.get(odd, "a [b] *.sav") == "odd"
+
+with subject("a new save stays when its push comes too late or fails"):
+    laptop.put("Disco Elysium", "save.dat", "disco 2")
+    handheld.put(odd, "a [b] *.sav", "odd 2")
+    laptop.meanwhile.write_text(" ".join(f"'{word}'" for word in handheld.command()))
+    assert laptop.sync().count("saved Disco Elysium") == 2
+    assert laptop.get("Disco Elysium", "save.dat") == "disco 2"
+    assert forge.show("pc/Disco Elysium/steamuser/save.dat") == "disco 2"
+    laptop.put("Disco Elysium", "save.dat", "disco 3")
+    laptop.broken.touch()
+    assert "connection is gone" in laptop.sync(success=False)
+    laptop.broken.unlink()
+    assert forge.show("pc/Disco Elysium/steamuser/save.dat") == "disco 2"
+    laptop.sync()
+    assert laptop.get("Disco Elysium", "save.dat") == "disco 3"
+    assert forge.show("pc/Disco Elysium/steamuser/save.dat") == "disco 3"
+
+with subject("a title that is a pattern changes no other game"):
+    for device, title in ((handheld, "Quake"), (laptop, "Q*")):
+        device.install(title)
+        device.put(title, "save.dat", title)
+        device.sync()
+    laptop.put("Q*", "save.dat", "again")
+    laptop.sync()
+    assert forge.show("pc/Q*/steamuser/save.dat") == "again"
+    assert forge.show("pc/Quake/steamuser/save.dat") == "Quake"
+
+with subject("the Windows and the native version of a game do not mix"):
+    laptop.install("Blasphemous")
+    laptop.put("Blasphemous", "slot1", "windows")
+    laptop.sync()
+    handheld.install("Blasphemous", started=False)
+    handheld.put("Blasphemous", "unity3d/slot1", "native", place="home/config")
+    assert "for another system" in handheld.sync(success=False)
+    assert handheld.get("Blasphemous", "unity3d/slot1", place="home/config") == "native"
+    assert forge.show("pc/Blasphemous/steamuser/slot1") == "windows"
+    shutil.rmtree(handheld.folder("Blasphemous"))
+
+with subject("a game that fails does not hold back the other games"):
+    secret = laptop.put("Blasphemous", "slot2", "secret")
+    secret.chmod(0)
+    laptop.put("Quake III", "save.dat", "one")
+    laptop.install("Quake III")
+    assert "cannot exchange the saves of Blasphemous" in laptop.sync(success=False)
+    assert forge.show("pc/Quake III/steamuser/save.dat") == "one"
+    secret.chmod(0o600)
+    laptop.sync()
+    assert forge.show("pc/Blasphemous/steamuser/slot2") == "secret"
+
+with subject("a repository that refuses is an error"):
+    laptop.sync(remote=str(root / "missing.git"), success=False)
+
+shutil.rmtree(root)
