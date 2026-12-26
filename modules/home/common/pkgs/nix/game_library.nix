@@ -64,6 +64,7 @@ let
     name = "stream-game";
     runtimeInputs = [
       pkgs.coreutils
+      pkgs.glib
       pkgs.moonlight-qt
       pkgs.openssh
       pkgs.systemd
@@ -85,7 +86,9 @@ let
           exit 2
           ;;
       esac
-      remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" "$@"; }
+      remote() {
+        ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$host" "$@"
+      }
       # The home screen shows the status lines on the card of the game, and the
       # last error line when the stream does not start or the connection is lost.
       status() { echo "status: $1"; }
@@ -145,16 +148,68 @@ let
       else
         option=--quit-after
       fi
-      # Moonlight shows a message and waits when it loses the host. Its log tells
-      # why the connection ended, and 0 is the end that the user or the host asked for.
-      exec {log}< <(exec moonlight stream "$host" "$title" "$option" 2>&1 > /dev/null)
-      moonlight=$!
-      while IFS= read -r line <&"$log"; do
-        if [[ $line =~ "Connection terminated: "-?[1-9] ]]; then
-          kill "$moonlight" 2> /dev/null || true
-          wait "$moonlight" || true
+      # Streams until the stream ends, and fails when it lost the host. Moonlight
+      # shows a message and waits then, but its log tells why the connection
+      # ended: 0 is the end that the user or the host asked for. No stream
+      # survives the sleep of this device, so its end does not wait for Moonlight.
+      stream() {
+        local line code result=0 moonlight=
+        while true; do
+          # shellcheck disable=SC2086
+          code=0
+          IFS= read -r ''${limit:+-t "$limit"} line || code=$?
+          if ((code > 128)); then
+            line=late
+          elif ((code > 0)); then
+            break
+          fi
+          case $line in
+            "moonlight "*) moonlight=''${line#moonlight } ;;
+            *"Video stream is "*) limit= ;;
+            *"Connection terminated: 0") ;;
+            *"Connection terminated: "* | *"PrepareForSleep (false,)" | late)
+              limit=
+              if ((result == 0)); then
+                result=1
+                status "Reconnecting to $id"
+                # Moonlight would end the game of the host if it could end itself.
+                kill -KILL "$moonlight" 2> /dev/null || true
+              fi
+              ;;
+          esac
+        done < <(
+          gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 2> /dev/null &
+          monitor=$!
+          moonlight stream "$host" "$title" "$option" 2>&1 > /dev/null &
+          echo "moonlight $!"
+          wait "$!" || true
+          kill "$monitor"
+        )
+        return "$result"
+      }
+      # The network of this device needs some time after its sleep.
+      reach() {
+        local deadline=$((SECONDS + 120))
+        until remote rd-start.sh > /dev/null 2>&1; do
+          ((SECONDS < deadline)) || return 1
+          sleep 1
+        done
+      }
+
+      # The seconds without a line in which a stream that starts again gives up.
+      # The home screen has its own limit for the first start.
+      limit=
+      drops=0
+      started=$SECONDS
+      until stream; do
+        if ((SECONDS - started > 60)); then
+          drops=0
+        fi
+        if ((++drops > 5)) || ! reach; then
           fail "The connection to $id was lost." "$lost"
         fi
+        limit=20
+        started=$SECONDS
       done
     '';
   };

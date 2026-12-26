@@ -56,7 +56,7 @@ Item {
             visible: SystemActions.consoleShell && (Launcher.phase === Launcher.Phase.Running || Launcher.phase === Launcher.Phase.Starting)
             navigates: false
             icon: "\ue879"
-            title: `${Launcher.phase === Launcher.Phase.Starting ? "Cancel" : "Quit"} ${Launcher.item?.title ?? ToplevelManager.activeToplevel?.title ?? "the app"}`
+            title: `${Launcher.phase === Launcher.Phase.Starting && !Launcher.reconnecting ? "Cancel" : "Quit"} ${Launcher.item?.title ?? ToplevelManager.activeToplevel?.title ?? "the app"}`
             subtitle: "Back to the home screen"
             onActivated: {
                 root.requestClose();

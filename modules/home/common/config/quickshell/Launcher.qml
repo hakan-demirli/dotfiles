@@ -39,19 +39,24 @@ Singleton {
     property var process: null
     // The user ended the game, so its end is not a failure.
     property bool quitting: false
+    // The stream lost its host and starts again.
+    property bool reconnecting: false
+    // The host of the stream has the game, which goes on without the stream.
+    property bool held: false
+    // The windows of the stream that lost its host. None of them is the game.
+    property var past: []
     property int serial: 0
 
     readonly property var windows: ToplevelManager.toplevels.values
     readonly property bool anyWindow: windows.length > 0
     // A game with a window pattern shows its picture in the window with that title.
     readonly property bool gameWindow: {
-        if (!root.anyWindow)
-            return false;
+        const windows = root.windows.filter(window => !root.past.includes(window));
         const pattern = root.item?.window ?? "";
         if (pattern.length === 0)
-            return true;
+            return windows.length > 0;
         const expression = new RegExp(pattern);
-        return root.windows.some(window => expression.test(window.title ?? ""));
+        return windows.some(window => expression.test(window.title ?? ""));
     }
     readonly property bool home: root.phase === Launcher.Phase.Home && !root.anyWindow
     readonly property bool busy: root.phase === Launcher.Phase.Starting || root.phase === Launcher.Phase.Closing
@@ -72,6 +77,9 @@ Singleton {
         root.status = "";
         root.error = "";
         root.quitting = false;
+        root.reconnecting = false;
+        root.held = false;
+        root.past = [];
         root.phase = Launcher.Phase.Starting;
         veilAnimation.stop();
         root.veil = 1;
@@ -90,8 +98,32 @@ Singleton {
     }
 
     function retry() {
-        if (root.phase === Launcher.Phase.Failed)
-            root.launch(root.item, root.origin);
+        if (root.phase !== Launcher.Phase.Failed)
+            return;
+        const held = root.held;
+        root.launch(root.item, root.origin);
+        root.held = held;
+    }
+
+    // The process of the game tells what it does. A stream that already showed
+    // the game tells it when it starts again, so the card comes back.
+    function report(status) {
+        root.status = status;
+        if (root.quitting || root.phase !== Launcher.Phase.Running && root.phase !== Launcher.Phase.Closing)
+            return;
+        settle.stop();
+        killTimeout.stop();
+        linger.stop();
+        veilAnimation.stop();
+        pullAnimation.stop();
+        growthAnimation.stop();
+        root.pull = 0;
+        root.growth = 1;
+        root.veil = 1;
+        root.reconnecting = true;
+        // The phase comes first: a game without its window ends in the other phases.
+        root.phase = Launcher.Phase.Starting;
+        root.past = [...root.windows];
     }
 
     // Leaves the card of a game that failed. The host of a lost stream keeps
@@ -168,6 +200,9 @@ Singleton {
         root.pull = 0;
         root.unit = "";
         root.process = null;
+        root.reconnecting = false;
+        root.held = false;
+        root.past = [];
         root.phase = Launcher.Phase.Home;
         growthAnimation.to = 0;
         growthAnimation.restart();
@@ -185,6 +220,7 @@ Singleton {
         root.pull = 0;
         root.growth = 1;
         root.veil = 1;
+        root.reconnecting = false;
         root.error = message;
         root.phase = Launcher.Phase.Failed;
     }
@@ -205,6 +241,8 @@ Singleton {
         startTimeout.stop();
         root.status = "";
         root.quitting = false;
+        root.reconnecting = false;
+        root.held = !!root.item?.release;
         root.front();
         // The user plays a game from the moment that it shows its picture.
         if (root.phase === Launcher.Phase.Starting && root.item?.game)
@@ -398,7 +436,7 @@ Singleton {
             stdout: SplitParser {
                 onRead: line => {
                     if (process.entry.reports && line.startsWith("status: ") && process === root.process)
-                        root.status = line.slice(8);
+                        root.report(line.slice(8));
                 }
             }
             stderr: SplitParser {

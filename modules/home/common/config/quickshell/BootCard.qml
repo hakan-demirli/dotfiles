@@ -21,7 +21,7 @@ Item {
     readonly property real cover: root.interactive && Launcher.pull > 0 ? Launcher.pull : 1
     readonly property bool starting: Launcher.phase === Launcher.Phase.Starting
     readonly property bool failed: Launcher.phase === Launcher.Phase.Failed
-    readonly property var choices: root.failed ? ["Retry", "Back"] : root.starting ? ["Cancel"] : []
+    readonly property var choices: root.failed ? ["Retry", Launcher.held ? "End game" : "Back"] : root.starting ? [Launcher.reconnecting ? "End game" : "Cancel"] : []
 
     function choose(choice) {
         if (root.starting)
@@ -43,7 +43,11 @@ Item {
     Keys.onRightPressed: root.choice = 1
     Keys.onReturnPressed: root.choose(root.choice)
     Keys.onEnterPressed: root.choose(root.choice)
-    Keys.onEscapePressed: Launcher.dismiss()
+    // The game of a lost stream still runs, so only its button ends it.
+    Keys.onEscapePressed: {
+        if (!Launcher.held)
+            Launcher.dismiss();
+    }
 
     // The card takes every touch, so none reaches the window behind it.
     MouseArea {
