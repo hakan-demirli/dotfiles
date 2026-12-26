@@ -10,10 +10,10 @@ PROG=/usr/bin/router-ui
 
 start_service() {
 	local i=0
-	while [ ! -c /dev/fb0 ] || [ ! -c /dev/input/event0 ]; do
+	while [ ! -c /dev/dri/card0 ] || [ ! -c /dev/input/event0 ]; do
 		i=$((i + 1))
 		[ "$i" -gt 60 ] && {
-			logger -t router-ui "fb0 or event0 missing after 60s, giving up"
+			logger -t router-ui "card0 or event0 missing after 60s, giving up"
 			return 1
 		}
 		sleep 1

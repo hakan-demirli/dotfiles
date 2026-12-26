@@ -19,7 +19,9 @@ let
     own:
     lib.concatMapStrings (
       entry:
-      if entry ? package then
+      if entry ? excludedPackage then
+        lib.optionalString own "# CONFIG_PACKAGE_${entry.excludedPackage} is not set\n"
+      else if entry ? package then
         "CONFIG_PACKAGE_${entry.package}=${if own then "y" else "m"}\n"
       else
         "CONFIG_${entry.option}=y\n"
@@ -122,11 +124,11 @@ let
   );
 
   feedsConfigText = ''
-    src-git packages https://git.openwrt.org/feed/packages.git^77879deb5a4b5cc6bf3cc99dac8fd3037a1aa4a2
-    src-git luci https://git.openwrt.org/project/luci.git^c26820a2296fa2e1f8bc12c44e82c486c9c837c1
-    src-git routing https://git.openwrt.org/feed/routing.git^4b9891b9136259f93294a424507ed24c5e8c1cbd
-    src-git telephony https://git.openwrt.org/feed/telephony.git^5d68d53c160a325ea9d03fce393e051573bcc736
-    src-git video https://github.com/openwrt/video.git^a951381b6c58b9b1eb087f09c9a20cff4ffe8063
+    src-git packages https://git.openwrt.org/feed/packages.git^6660c30523693f7c229b70366b642b6d54fa2082
+    src-git luci https://git.openwrt.org/project/luci.git^39d730bd1e6a32f8503e93ae5248e7ffdb13b86c
+    src-git routing https://git.openwrt.org/feed/routing.git^235caee63b9e170eb9241166d48fb9f7b6f7a1ae
+    src-git telephony https://git.openwrt.org/feed/telephony.git^06feffc2c154993f555b43756ef7db6dd7e58225
+    src-git video https://github.com/openwrt/video.git^dcc17f1e849233246aac8f3233e0a2e04213f993
   '';
   feedsConfig = pkgs.writeText "openwrt-feeds.conf" feedsConfigText;
   feedsConfigKey = builtins.hashString "sha256" feedsConfigText;
@@ -228,7 +230,6 @@ let
       done
 
       [[ -x "$source_path/scripts/feeds" ]] || die "patched source lost executable modes"
-      [[ $(id -u) == 0 ]] || die "FHS environment did not map the build user to root"
       [[ -r /usr/include/iconv.h ]] || die "FHS environment is missing /usr/include/iconv.h"
       [[ -x /lib64/ld-linux-x86-64.so.2 ]] || die "FHS environment is missing the dynamic loader"
 
@@ -355,12 +356,6 @@ pkgs.buildFHSEnv {
   pname = "${id}-firmware";
   version = "0.1.0";
 
-  unshareUser = true;
-  extraBwrapArgs = [
-    "--uid 0"
-    "--gid 0"
-  ];
-
   targetPkgs =
     p: with p; [
       bash
@@ -419,7 +414,9 @@ pkgs.buildFHSEnv {
 
   profile = ''
     export PATH=${hostTools}/bin:/run/wrappers/bin:/usr/bin:/usr/sbin
-    export FORCE_UNSAFE_CONFIGURE=1
+    # The user namespace of the FHS environment maps one uid. A chown to another
+    # uid fails with EINVAL there, and fakeroot tolerates EPERM only.
+    export FAKEROOTDONTTRYCHOWN=1
   '';
 
   runScript = "${buildScript}";

@@ -1,0 +1,93 @@
+From 5cc23f69376de4a4ccd3dd2d2f31921ee47b9721 Mon Sep 17 00:00:00 2001
+From: emre <emre@local>
+Date: Sat, 26 Dec 2026 05:38:52 +0100
+Subject: [PATCH] mediatek: filogic: keep the GL-BE10000 fan off below 65 C
+
+The fan of the board runs at 24% PWM at idle, since its lowest cooling
+level is not zero. Add an off state and move the active trips to 65, 70,
+85 and 100 C, so that the fan is off at idle and quiet at normal load.
+---
+ .../dts/mt7987a-glinet-gl-be10000.dtsi        | 26 +++++++++----------
+ 1 file changed, 13 insertions(+), 13 deletions(-)
+
+diff --git a/target/linux/mediatek/dts/mt7987a-glinet-gl-be10000.dtsi b/target/linux/mediatek/dts/mt7987a-glinet-gl-be10000.dtsi
+index 5a8ba6ff1f..e107f6d0ba 100644
+--- a/target/linux/mediatek/dts/mt7987a-glinet-gl-be10000.dtsi
++++ b/target/linux/mediatek/dts/mt7987a-glinet-gl-be10000.dtsi
+@@ -99,26 +99,26 @@
+ 		};
+ 
+ 		cpu_active_high: active-high {
+-			temperature = <110000>;
+-			hysteresis = <4000>;
++			temperature = <100000>;
++			hysteresis = <5000>;
+ 			type = "active";
+ 		};
+ 
+ 		cpu_active_med: active-med {
+-			temperature = <80000>;
+-			hysteresis = <4000>;
++			temperature = <85000>;
++			hysteresis = <5000>;
+ 			type = "active";
+ 		};
+ 
+ 		cpu_active_low: active-low {
+-			temperature = <60000>;
+-			hysteresis = <4000>;
++			temperature = <70000>;
++			hysteresis = <5000>;
+ 			type = "active";
+ 		};
+ 
+ 		cpu_active_silent: active-silent {
+-			temperature = <40000>;
+-			hysteresis = <4000>;
++			temperature = <65000>;
++			hysteresis = <5000>;
+ 			type = "active";
+ 		};
+ 	};
+@@ -126,7 +126,7 @@
+ 	cooling-maps {
+ 		map3 {
+ 			trip = <&cpu_active_high>;
+-			cooling-device = <&fan 3 3>,
++			cooling-device = <&fan 4 4>,
+ 					 <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+ 					 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+ 					 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+@@ -135,17 +135,17 @@
+ 
+ 		map2 {
+ 			trip = <&cpu_active_med>;
+-			cooling-device = <&fan 2 2>;
++			cooling-device = <&fan 3 3>;
+ 		};
+ 
+ 		map1 {
+ 			trip = <&cpu_active_low>;
+-			cooling-device = <&fan 1 1>;
++			cooling-device = <&fan 2 2>;
+ 		};
+ 
+ 		map0 {
+ 			trip = <&cpu_active_silent>;
+-			cooling-device = <&fan 0 0>;
++			cooling-device = <&fan 1 1>;
+ 		};
+ 	};
+ };
+@@ -156,7 +156,7 @@
+ 	interrupts = <5 IRQ_TYPE_EDGE_RISING>;
+ 	pwms = <&pwm 1 50000>;
+ 
+-	cooling-levels = <61 77 102 128>;
++	cooling-levels = <0 80 144 216 255>;
+ 	pulses-per-revolution = <2>;
+ 
+ 	status = "okay";
+-- 
+2.56.1
+

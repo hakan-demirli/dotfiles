@@ -1,14 +1,14 @@
 { pkgs }:
 let
-  upstreamRev = "d329a480a0ceb84768b4b2ed53f2f87633926a4d";
-  upstreamVersion = "r35794-d329a48";
-  upstreamDateEpoch = 1786739409;
+  upstreamRev = "b1a5dd519a2a62de7b2103972f7fe102ef279925";
+  upstreamVersion = "r39764-b1a5dd5";
+  upstreamDateEpoch = 1798227713;
 
   src = pkgs.fetchFromGitHub {
     owner = "openwrt";
     repo = "openwrt";
     rev = upstreamRev;
-    hash = "sha256-0aBdMMzCjaLIAUK1dwiCPdicalyiFL8C16kqJrufKV4=";
+    hash = "sha256-REpwrvIZkYVdh3UB8LkGXnMEkHVFsI/RFi2Zkzk26O4=";
   };
 in
 pkgs.runCommand "openwrt-source-be10000"

@@ -16,15 +16,15 @@
       { option = "TARGET_ROOTFS_INITRAMFS"; }
     ]
     [
-      { option = "DISPLAY_SUPPORT"; }
-      { package = "kmod-backlight"; }
+      { package = "video-support"; }
       { package = "kmod-backlight-pwm"; }
-      { package = "kmod-drm"; }
-      { package = "kmod-drm-st7789p3"; }
-      { package = "kmod-fb"; }
+      { package = "kmod-drm-panel-mipi-dbi"; }
+      { excludedPackage = "glinet-panel-ui"; }
     ]
     [
+      { package = "input-support"; }
       { package = "kmod-input-evdev"; }
+      { package = "kmod-input-touchscreen-hynitron-cst3530"; }
     ]
   ];
 

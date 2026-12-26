@@ -1,0 +1,51 @@
+From 19481b04714b7acbc14644525f2fefb6ed2f6230 Mon Sep 17 00:00:00 2001
+From: emre <emre@local>
+Date: Sat, 26 Dec 2026 05:53:29 +0100
+Subject: [PATCH] hostapd: keep a station on the frequencies of its radio
+
+All radios of a multi-radio wiphy share one BSS table. A station that is
+not part of an MLD accepts each BSS in it, so a 2.4 GHz station can select
+a 5 GHz BSS that a scan of another radio found. mac80211 then lets it join
+the channel context of the 5 GHz radio, and the APs of the 2.4 GHz radio
+follow it to that channel.
+
+Check the frequency list of the interface, as for a station MLD.
+---
+ .../services/hostapd/files/wpa_supplicant.uc        | 13 ++++++++-----
+ 1 file changed, 8 insertions(+), 5 deletions(-)
+
+diff --git a/package/network/services/hostapd/files/wpa_supplicant.uc b/package/network/services/hostapd/files/wpa_supplicant.uc
+index e7e51a9e0b..295542774b 100644
+--- a/package/network/services/hostapd/files/wpa_supplicant.uc
++++ b/package/network/services/hostapd/files/wpa_supplicant.uc
+@@ -579,8 +579,8 @@ function mld_start() {
+ 	}
+ }
+ 
+-function mld_bss_allowed(data, bss) {
+-	if (!data.freq_list)
++function bss_freq_allowed(data, bss) {
++	if (!data?.freq_list)
+ 		return true;
+ 
+ 	return index(data.freq_list, bss.freq) >= 0;
+@@ -1427,10 +1427,13 @@ return {
+ 	},
+ 	bss_allowed: function(ifname, bss) {
+ 		let mld = wpas.data.mld[ifname];
+-		if (!mld)
+-			return true;
++		if (mld)
++			return bss_freq_allowed(mld, bss);
+ 
+-		return mld_bss_allowed(mld, bss);
++		// The radios of a wiphy share one BSS table, so a scan of another
++		// radio gives this station BSSes that its own radio cannot reach.
++		let phy = wpas.data.iface_phy[ifname];
++		return bss_freq_allowed(wpas.data.config[phy]?.data?.[ifname]?.config, bss);
+ 	},
+ 	iface_add: function(name, obj) {
+ 		wpas.data.eapol[name] = { success: 0, failure: 0 };
+-- 
+2.56.1
+
