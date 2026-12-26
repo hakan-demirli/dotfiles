@@ -21,6 +21,8 @@ in
     ../system/overlays.nix
   ];
 
+  time.timeZone = "Europe/Istanbul";
+
   services = {
     openssh.enable = lib.mkForce false;
 

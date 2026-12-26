@@ -6,6 +6,8 @@
     ../system/proton.nix
   ];
 
+  time.timeZone = "Europe/Istanbul";
+
   services.remotedesktop.resolution = "1920x1080@60";
 
   environment.systemPackages = [

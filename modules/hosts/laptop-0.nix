@@ -15,6 +15,8 @@
     ../system/overlays.nix
   ];
 
+  time.timeZone = "Europe/Istanbul";
+
   services.slurm-cluster.enable = true;
 
   environment.systemPackages = [ pkgs.extremetuxracer ];
