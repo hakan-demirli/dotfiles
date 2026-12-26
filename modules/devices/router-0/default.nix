@@ -5,11 +5,11 @@ import ../_openwrt-router args {
   lan = "router-0-lan";
   ulaPrefix = "fdd5:202d:8fc::/48";
 
-  # The SSIDs keep the r01 names: a new name makes every client pair again and
-  # must change secrets/wifi/networks.yaml too.
+  # A new SSID makes every client pair again and must change
+  # secrets/wifi/networks.yaml too.
   wifi = {
     country = "DE";
-    ssid = "r01";
+    ssid = "r00";
   };
 
   segments = [

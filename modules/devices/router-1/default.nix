@@ -7,6 +7,6 @@ import ../_openwrt-router args {
 
   wifi = {
     country = "DE";
-    ssid = "r02";
+    ssid = "r01";
   };
 }
