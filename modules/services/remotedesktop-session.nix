@@ -161,7 +161,12 @@ in
       security.rtkit.enable = true;
 
       services.remotedesktop.sessionExecStart = rdStartScript;
-      systemd.services.remotedesktop.serviceConfig.SupplementaryGroups = [ "uinput" ];
+      systemd.services.remotedesktop = {
+        # Each stream starts the session, so a new version waits for the next
+        # one. A deploy does not end the game of a stream that runs.
+        restartIfChanged = false;
+        serviceConfig.SupplementaryGroups = [ "uinput" ];
+      };
     })
   ];
 }
