@@ -37,44 +37,14 @@ let
   urlJson = value: lib.escapeURL (builtins.toJSON value);
 
   # Every emulated system has a folder of games in ~/Games.
-  systems = [
-    {
-      id = "switch";
-      title = "Nintendo Switch";
-      extensions = [
-        "nsp"
-        "xci"
-        "nca"
-        "nro"
-        "nso"
-      ];
-      emulator = [
-        (program "eden")
-        "-f"
-        "-g"
-      ];
+  systems = map (
+    system:
+    system
+    // {
+      directory = "${home}/Games/${system.id}";
+      emulator = [ (program (lib.head system.emulator)) ] ++ lib.tail system.emulator;
     }
-    {
-      id = "ps2";
-      title = "PlayStation 2";
-      extensions = [
-        "iso"
-        "chd"
-        "cso"
-        "zso"
-        "gz"
-        "bin"
-        "elf"
-      ];
-      # Batch mode quits the emulator with the game.
-      emulator = [
-        (program "armsx2")
-        "-batch"
-        "-fullscreen"
-        "--"
-      ];
-    }
-  ];
+  ) (import ./game_systems.nix);
 
   # The emulators themselves, for their settings, firmware and installed games.
   programs =
@@ -262,8 +232,7 @@ let
               search = "https://catalog.gog.com/v1/catalog?query=like:{title}&limit=10&productType=in:game,pack";
               game = "https://api.gog.com/v2/games/{id}";
             };
-            systems = map (system: system // { directory = "${home}/Games/${system.id}"; }) systems;
-            inherit programs;
+            inherit programs systems;
             hosts = streamingHosts;
           }
         )

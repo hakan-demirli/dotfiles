@@ -18,6 +18,7 @@ in
   imports = [
     ../../common/default.nix
     (../../common/profiles + "/${profile}.nix")
+    ../../common/modules/games-on-scratch.nix
     ../../common/modules/sops.nix
     (import ../../common/pkgs/nix/opencode.nix opencode)
   ]

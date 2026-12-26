@@ -47,6 +47,11 @@ let
       ".local/share/umu" = "persistent";
       Games = "persistent";
     };
+  gameFolders =
+    id:
+    lib.filterAttrs (
+      name: _: lib.hasPrefix "Desktop/Games/" name
+    ) self.homeConfigurations."emre@${id}".config.home.file;
   actual = homes.desktop.config;
   publication = actual.home.activation.publishHomeStorageGeneration;
   storageEntries = [
@@ -95,6 +100,18 @@ let
       home.config.homeStorage.default == "temporary"
       && home.config.homeStorage.paths == expectedPathsOf id
     ) (lib.attrNames profileHosts);
+    games-of-a-streaming-host-are-on-its-scratch-disk =
+      lib.attrNames (gameFolders "server-dev-3") == [
+        "Desktop/Games/pc"
+        "Desktop/Games/ps2"
+        "Desktop/Games/switch"
+      ];
+    games-of-other-hosts-are-in-the-home = lib.all (id: gameFolders id == { }) [
+      "handheld-0"
+      "laptop-0"
+      "laptop-1"
+      "server-dev-1"
+    ];
     storage-is-checked-before-writes-and-applied-before-links = lib.all activationOrder (
       lib.attrValues self.homeConfigurations
     );
@@ -149,5 +166,10 @@ pkgs.runCommand "home-storage-policy"
       echo "failed user-0 home-storage policy checks: $failureNames" >&2
       exit 1
     fi
+    ${lib.concatStrings (
+      lib.mapAttrsToList (name: folder: ''
+        test "$(readlink ${folder.source})" = "/scratch/emre/Games/${baseNameOf name}"
+      '') (gameFolders "server-dev-3")
+    )}
     touch "$out"
   ''
