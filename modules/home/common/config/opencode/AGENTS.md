@@ -17,7 +17,7 @@
 - Follow the existing repo PR/MR style.
 - If there is no style, for commit messages use short semantic subject only (e.g. "fix(tmux): drop stale ids"). NO commit body.
 - If there is no style, for pull requests do not write PR body.
-- No hacks or bandaids unless EXPLICILY asked for.
+- No hacks or bandaids unless EXPLICITLY asked for.
 - Always design for long term professional quality software architecture.
 - Always follow best practices for performance, scalability and readability.
 - Prefer build time failures over runtime failures.
