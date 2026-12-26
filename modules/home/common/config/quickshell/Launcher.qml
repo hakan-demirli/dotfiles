@@ -37,6 +37,8 @@ Singleton {
     // not start has neither.
     property string unit: ""
     property var process: null
+    // The user ended the game, so its end is not a failure.
+    property bool quitting: false
     property int serial: 0
 
     readonly property var windows: ToplevelManager.toplevels.values
@@ -69,6 +71,7 @@ Singleton {
         root.origin = origin;
         root.status = "";
         root.error = "";
+        root.quitting = false;
         root.phase = Launcher.Phase.Starting;
         veilAnimation.stop();
         root.veil = 1;
@@ -91,10 +94,14 @@ Singleton {
             root.launch(root.item, root.origin);
     }
 
-    // Leaves the card of a game that failed.
+    // Leaves the card of a game that failed. The host of a lost stream keeps
+    // the game for a retry, so it gets the release command here.
     function dismiss() {
-        if (root.phase === Launcher.Phase.Failed)
-            root.toHome();
+        if (root.phase !== Launcher.Phase.Failed)
+            return;
+        if (root.item.release)
+            SystemActions.run(root.item.release);
+        root.toHome();
     }
 
     // Ends the game in front. The curtain comes first, so the windows close behind it.
@@ -104,6 +111,7 @@ Singleton {
             startTimeout.stop();
             settle.stop();
             root.status = "";
+            root.quitting = true;
             root.phase = Launcher.Phase.Closing;
             root.stopUnit();
             root.finish();
@@ -111,6 +119,7 @@ Singleton {
         }
         if (root.phase !== Launcher.Phase.Running)
             return;
+        root.quitting = true;
         root.phase = Launcher.Phase.Closing;
         veilAnimation.to = 1;
         veilAnimation.duration = Theme.duration.short3;
@@ -129,8 +138,10 @@ Singleton {
     function letGo() {
         if (root.phase !== Launcher.Phase.Running || root.pull === 0)
             return;
-        if (root.pull >= 0.15)
+        if (root.pull >= 0.15) {
+            root.quitting = true;
             root.phase = Launcher.Phase.Closing;
+        }
         pullAnimation.to = root.phase === Launcher.Phase.Closing ? 1 : 0;
         pullAnimation.restart();
     }
@@ -138,7 +149,7 @@ Singleton {
     function closeWindows() {
         for (const window of root.windows)
             window.close();
-        killTimeout.restart();
+        killTimeout.start();
     }
 
     function stopUnit() {
@@ -166,8 +177,12 @@ Singleton {
     function fail(message) {
         startTimeout.stop();
         settle.stop();
+        killTimeout.stop();
+        linger.stop();
         veilAnimation.stop();
+        pullAnimation.stop();
         growthAnimation.stop();
+        root.pull = 0;
         root.growth = 1;
         root.veil = 1;
         root.error = message;
@@ -189,6 +204,7 @@ Singleton {
     function reveal() {
         startTimeout.stop();
         root.status = "";
+        root.quitting = false;
         root.front();
         // The user plays a game from the moment that it shows its picture.
         if (root.phase === Launcher.Phase.Starting && root.item?.game)
@@ -201,10 +217,13 @@ Singleton {
 
     // The game is over when its windows are gone and its processes ended. The
     // curtain stays for that time, because a game can show one more window
-    // while it ends.
+    // while it ends. That window closes too, because the curtain hides it.
     function finish() {
-        if (root.anyWindow)
+        if (root.anyWindow) {
+            if (root.veil === 1)
+                root.closeWindows();
             return;
+        }
         if (root.process)
             linger.start();
         else
@@ -247,10 +266,7 @@ Singleton {
             veilAnimation.stop();
             root.veil = 1;
             root.phase = Launcher.Phase.Closing;
-            if (root.anyWindow)
-                root.closeWindows();
-            else
-                root.finish();
+            root.finish();
             break;
         case Launcher.Phase.Closing:
             root.finish();
@@ -261,11 +277,13 @@ Singleton {
     function ended(process, code) {
         if (process === root.process) {
             root.process = null;
-            if (root.phase === Launcher.Phase.Starting) {
+            if (code !== 0 && process.problem.length > 0 && !root.quitting) {
+                root.fail(process.problem);
+            } else if (root.phase === Launcher.Phase.Starting) {
                 if (code === 0)
                     root.toHome();
                 else
-                    root.fail(process.problem.length > 0 ? process.problem : `${root.item.title} did not start.`);
+                    root.fail(`${root.item.title} did not start.`);
             } else if (root.phase === Launcher.Phase.Closing) {
                 root.finish();
             }
@@ -335,8 +353,8 @@ Singleton {
         }
     }
 
-    // A game that keeps its windows does not answer, so its unit stops. An app
-    // that the home screen did not start can refuse to close, so it keeps the screen.
+    // A game that keeps its windows does not answer, so its unit stops. A window
+    // without a unit that runs can refuse to close, so it keeps the screen.
     Timer {
         id: killTimeout
 
@@ -344,7 +362,7 @@ Singleton {
         onTriggered: {
             if (!root.anyWindow)
                 return;
-            if (root.unit.length > 0)
+            if (root.process)
                 root.stopUnit();
             else
                 root.reveal();

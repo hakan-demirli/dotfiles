@@ -87,12 +87,14 @@ let
       esac
       remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" "$@"; }
       # The home screen shows the status lines on the card of the game, and the
-      # last error line when the stream does not start.
+      # last error line when the stream does not start or the connection is lost.
       status() { echo "status: $1"; }
       fail() {
         echo "error: $1" >&2
-        exit 1
+        exit "''${2:-1}"
       }
+      # The exit status of a stream that lost its host.
+      lost=75
 
       # The host stops in a unit of its own, so the game is over when the stream
       # ends and not when the host has stopped.
@@ -100,6 +102,11 @@ let
       case $action in
         stop)
           (($# == 2)) || usage
+          # systemd gives the exit status of the stream to its release command.
+          # A lost host keeps the game, so the next stream goes back to it.
+          if [[ ''${EXIT_STATUS:-} == "$lost" ]]; then
+            exit 0
+          fi
           exec systemd-run --user --collect --quiet --unit="$stop" \
             ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" rd-stop.sh
           ;;
@@ -116,7 +123,7 @@ let
       done
 
       status "Waking $id"
-      remote rd-start.sh > /dev/null || fail "$id did not answer."
+      remote rd-start.sh > /dev/null || fail "$id did not answer." "$lost"
 
       # Moonlight streams from paired hosts only. It asks the host to pair and
       # ends when the host has accepted the PIN.
@@ -134,10 +141,21 @@ let
 
       status "Connecting to $id"
       if [[ $title == Desktop ]]; then
-        moonlight stream "$host" "$title" --absolute-mouse > /dev/null 2>&1 || true
+        option=--absolute-mouse
       else
-        moonlight stream "$host" "$title" --quit-after > /dev/null 2>&1 || true
+        option=--quit-after
       fi
+      # Moonlight shows a message and waits when it loses the host. Its log tells
+      # why the connection ended, and 0 is the end that the user or the host asked for.
+      exec {log}< <(exec moonlight stream "$host" "$title" "$option" 2>&1 > /dev/null)
+      moonlight=$!
+      while IFS= read -r line <&"$log"; do
+        if [[ $line =~ "Connection terminated: "-?[1-9] ]]; then
+          kill "$moonlight" 2> /dev/null || true
+          wait "$moonlight" || true
+          fail "The connection to $id was lost." "$lost"
+        fi
+      done
     '';
   };
 
