@@ -197,6 +197,7 @@ Singleton {
 
     function setRefreshPolicy(policy) {
         run(["auto_refresh", policy]);
+        refreshSettle.restart();
     }
 
     function toggleAwake() {
@@ -296,12 +297,27 @@ Singleton {
         }
     }
 
+    // The rate changes some time after its cause, also when no menu is open.
+    Timer {
+        id: refreshSettle
+
+        interval: 6000
+    }
+
+    Connections {
+        target: BatteryService
+
+        function onStatusChanged() {
+            refreshSettle.restart();
+        }
+    }
+
     PollingCommand {
         id: refreshStatus
 
         command: ["auto_refresh", "json"]
         interval: 2000
-        active: root.polling
+        active: root.polling || refreshSettle.running
         onOutput: text => {
             const status = root.parseJson(text);
             root.refreshPolicy = status.policy || "unknown";

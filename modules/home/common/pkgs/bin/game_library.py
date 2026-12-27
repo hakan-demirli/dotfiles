@@ -1751,8 +1751,9 @@ def stream(config: Config, host: Host, title: str) -> dict[str, Any]:
     }
     if title != DESKTOP:
         # The game runs on the host, so MangoHud limits its frames and draws
-        # its overlay there. This command gives the host the settings.
-        fields["hud"] = [config.stream, "hud", host.id]
+        # its overlay there. This command gives the host the settings and the
+        # refresh rate of the panel.
+        fields["hud"] = [config.stream, "share", host.id]
     return fields
 
 

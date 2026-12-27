@@ -7,7 +7,8 @@ import Quickshell.Io
 // The frame limit of each PC game and the overlay of all of them. A PC game
 // starts through MangoHud, which reads both from one file. This service writes
 // the file for the game in front, and MangoHud reads it again when it changes.
-// The MangoHud of a stream is on the host, which gets the file too.
+// The MangoHud of a stream is on the host, which gets the file too, and the
+// refresh rate of the panel for the screen that the game draws on.
 Singleton {
     id: root
 
@@ -36,6 +37,11 @@ Singleton {
         root.game = item.id;
         root.share = item.hud ?? [];
         root.writeConfig();
+    }
+
+    // The game is over, so its host takes nothing more.
+    function release() {
+        root.share = [];
     }
 
     function shareConfig() {
@@ -93,6 +99,14 @@ Singleton {
             overlay: root.overlay,
             limits: root.limits
         })}\n`);
+    }
+
+    Connections {
+        target: SystemActions
+
+        function onRefreshRateChanged() {
+            root.shareConfig();
+        }
     }
 
     FileView {

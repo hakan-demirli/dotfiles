@@ -55,6 +55,8 @@ let
     trap "exit 0" TERM INT
 
     started=$XDG_RUNTIME_DIR/remotedesktop-started
+    instance=$XDG_RUNTIME_DIR/remotedesktop-instance
+    rm -f "$instance"
     touch "$started"
     ${config.programs.hyprland.package}/bin/Hyprland -c ${hyprlandConfPath} &
     HYPR_PID=$!
@@ -73,6 +75,7 @@ let
       HYPRLAND_INSTANCE_SIGNATURE=$(basename "$(dirname "$socket")")
       export HYPRLAND_INSTANCE_SIGNATURE
       ${config.programs.hyprland.package}/bin/hyprctl output create headless HEADLESS-1 > /dev/null
+      echo "$HYPRLAND_INSTANCE_SIGNATURE" > "$instance"
 
       # The games that Sunshine launches need the DISPLAY of XWayland, which
       # only Hyprland knows. Sunshine itself stays a child of this session, so
@@ -123,6 +126,7 @@ in
         (mkRdCommand "rd-pair.sh" "pair")
         (mkRdCommand "rd-games.sh" "games")
         (mkRdCommand "rd-hud.sh" "hud")
+        (mkRdCommand "rd-rate.sh" "rate")
       ];
 
       # Sunshine makes the keyboard, the mouse and the gamepads of the client

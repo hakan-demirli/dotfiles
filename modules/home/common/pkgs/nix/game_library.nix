@@ -81,13 +81,15 @@ let
     runtimeInputs = [
       pkgs.coreutils
       pkgs.glib
+      pkgs.jq
       pkgs.moonlight-qt
       pkgs.openssh
       pkgs.systemd
+      pkgs.tailscale
     ];
     text = ''
       usage() {
-        echo "Usage: stream-game start HOST TITLE | stop HOST | hud HOST" >&2
+        echo "Usage: stream-game start HOST TITLE | stop HOST | share HOST" >&2
         exit 2
       }
       (($# >= 2)) || usage
@@ -103,13 +105,21 @@ let
           ;;
       esac
       remote() {
-        ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$host" "$@"
+        ssh -o BatchMode=yes -o Compression=no -o ConnectTimeout=10 \
+          -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$host" "$@"
       }
-      # The game draws on the host, so its MangoHud takes the settings of this device.
-      settings() { cat ${data}/mangohud.conf 2> /dev/null || echo no_display; }
+      # The game draws on the host, so its MangoHud takes the settings of this
+      # device, and its screen the refresh rate. $1 runs on the host before that.
+      share() {
+        local rate
+        rate=$(hyprctl monitors -j | jq '.[0].refreshRate | round')
+        { cat ${data}/mangohud.conf 2> /dev/null || echo no_display; } \
+          | remote "$1 && { rd-hud.sh; rd-rate.sh $rate; true; }"
+      }
       # The home screen shows the status lines on the card of the game, and the
       # last error line when the stream does not start or the connection is lost.
-      status() { echo "status: $1"; }
+      exec {home}>&1
+      status() { echo "status: $1" >&"$home"; }
       fail() {
         echo "error: $1" >&2
         exit "''${2:-1}"
@@ -131,9 +141,9 @@ let
           exec systemd-run --user --collect --quiet --unit="$stop" \
             ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" rd-stop.sh
           ;;
-        hud)
+        share)
           (($# == 2)) || usage
-          settings | remote rd-hud.sh
+          share true
           exit
           ;;
         start)
@@ -148,8 +158,7 @@ let
         sleep 0.2
       done
 
-      # A host without these settings draws no overlay.
-      wake() { settings | remote "rd-start.sh > /dev/null && { rd-hud.sh || true; }"; }
+      wake() { share "rd-start.sh > /dev/null"; }
 
       status "Waking $id"
       wake || fail "$id did not answer." "$lost"
@@ -174,12 +183,42 @@ let
       else
         option=--quit-after
       fi
+      # The host is in the network of this device when they talk over private addresses.
+      nearby() {
+        tailscale status --json \
+          | jq -e --arg name "$host." 'any(.Peer[]; .DNSName == $name
+            and (.CurAddr | test("^(10|192[.]168|172[.](1[6-9]|2[0-9]|3[01]))[.]|^[[]f[de]")))' > /dev/null
+      }
+      # The data rate in kbit/s: in the network of the host the most that the video
+      # decoder keeps up with at 120 frames a second, and half of what another
+      # network carries now, which leaves room for its bad moments.
+      bitrate() {
+        local most=100000 least=5000 bytes rate
+        if nearby; then
+          echo "$most"
+          return
+        fi
+        status "Measuring the network"
+        bytes=$(remote "timeout 1 cat /dev/urandom" 2> /dev/null | wc -c) || true
+        # The first packets can go over a relay until the devices find each other.
+        if nearby; then
+          echo "$most"
+          return
+        fi
+        rate=$((bytes * 8 / 1000 / 2))
+        echo "$((rate < least ? least : rate > most ? most : rate))"
+      }
+      # The frame rate of a stream is only its limit: the host sends a frame when
+      # its screen has a new one, and that screen follows the panel.
+      frames=$(hyprctl monitors -j | jq '[.[0].availableModes[] | capture("@(?<rate>[0-9.]+)").rate | tonumber] | max | round')
+
       # Streams until the stream ends, and fails when it lost the host. Moonlight
       # shows a message and waits then, but its log tells why the connection
       # ended: 0 is the end that the user or the host asked for. No stream
       # survives the sleep of this device, so its end does not wait for Moonlight.
       stream() {
-        local line code result=0 moonlight=
+        local line code rate moonlight result=0
+        rate=$(bitrate)
         while true; do
           # shellcheck disable=SC2086
           code=0
@@ -206,7 +245,7 @@ let
         done < <(
           gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 2> /dev/null &
           monitor=$!
-          moonlight stream "$host" "$title" "$option" 2>&1 > /dev/null &
+          moonlight stream "$host" "$title" "$option" --fps "$frames" --bitrate "$rate" 2>&1 > /dev/null &
           echo "moonlight $!"
           wait "$!" || true
           kill "$monitor"

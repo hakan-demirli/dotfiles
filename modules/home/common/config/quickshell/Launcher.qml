@@ -203,6 +203,7 @@ Singleton {
         root.reconnecting = false;
         root.held = false;
         root.past = [];
+        HudService.release();
         root.phase = Launcher.Phase.Home;
         growthAnimation.to = 0;
         growthAnimation.restart();

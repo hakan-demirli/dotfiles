@@ -10,6 +10,9 @@ SUDO="${SUDO:-/run/wrappers/bin/sudo}"
 GAMES_DIR="${GAMES_DIR:-$HOME/Desktop/Games/pc}"
 SUNSHINE_CONFIG_DIR="${SUNSHINE_CONFIG_DIR:-$HOME/.config/sunshine}"
 HUD_CONFIG="$SUNSHINE_CONFIG_DIR/mangohud.conf"
+HYPRCTL="${HYPRCTL:-/run/current-system/sw/bin/hyprctl}"
+# The Hyprland of a session with a virtual screen.
+INSTANCE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/remotedesktop-instance"
 
 # A host that has not moved its games into pc yet has them in the folder above.
 if [[ ! -d $GAMES_DIR ]]; then
@@ -172,6 +175,26 @@ hud() {
   printf '%s\n' "$settings" > "$HUD_CONFIG"
 }
 
+# Gives the virtual screen the refresh rate of the panel of the client: a game
+# draws as many frames as its screen shows. The screen of a desktop keeps its own.
+rate() {
+  local rate=$1 mode
+  if ! [[ $rate =~ ^[1-9][0-9]{1,2}$ ]]; then
+    echo "The refresh rate must be a number of Hz: $rate" >&2
+    return 2
+  fi
+  if [[ ! -s $INSTANCE ]]; then
+    return 0
+  fi
+  HYPRLAND_INSTANCE_SIGNATURE=$(cat "$INSTANCE")
+  export HYPRLAND_INSTANCE_SIGNATURE
+  mode=$("$HYPRCTL" monitors -j | jq -r --argjson rate "$rate" '.[0] | select((.refreshRate | round) != $rate)
+    | "output = \"\(.name)\", mode = \"\(.width)x\(.height)@\($rate)\""')
+  if [[ -n $mode ]]; then
+    "$HYPRCTL" eval "hl.monitor({ $mode, position = \"0x0\", scale = 1 })" > /dev/null
+  fi
+}
+
 # Accepts the pairing request of the Moonlight client that connected over SSH
 # with PIN. The Sunshine web credentials are the account name, as provisioned.
 pair() {
@@ -202,6 +225,13 @@ case "${1:-status}" in
   status) status ;;
   games) games ;;
   hud) hud ;;
+  rate)
+    if (($# != 2)); then
+      echo "Usage: ${0##*/} rate HZ" >&2
+      exit 2
+    fi
+    rate "$2"
+    ;;
   apps)
     if (($# > 2)) || [[ ${2:-} != "" && ${2:-} != desktop ]]; then
       echo "Usage: ${0##*/} apps [desktop]" >&2
@@ -217,7 +247,7 @@ case "${1:-status}" in
     pair "$2" "$3"
     ;;
   *)
-    echo "Usage: ${0##*/} [start|stop|status|games|hud|apps [desktop]|pair PIN NAME]" >&2
+    echo "Usage: ${0##*/} [start|stop|status|games|hud|rate HZ|apps [desktop]|pair PIN NAME]" >&2
     exit 2
     ;;
 esac

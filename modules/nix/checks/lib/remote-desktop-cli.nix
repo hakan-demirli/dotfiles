@@ -57,6 +57,13 @@ let
       *) printf '%s\n' ${pkgs.lib.escapeShellArg pending} ;;
     esac
   '';
+  mockHyprctl = pkgs.writeShellScriptBin "hyprctl" ''
+    test "$HYPRLAND_INSTANCE_SIGNATURE" = headless-1
+    case $1 in
+      monitors) echo '[{"name":"HEADLESS-1","width":1920,"height":1080,"refreshRate":60.00000}]' ;;
+      *) printf '%s\n' "$*" >> "$MOCK_STATE/hyprctl" ;;
+    esac
+  '';
   mockMangohud = pkgs.writeShellScriptBin "mangohud" ''
     exec "$@"
   '';
@@ -69,6 +76,7 @@ pkgs.runCommand "remote-desktop-cli"
       pkgs.jq
       pkgs.python3
       mockCurl
+      mockHyprctl
       mockMangohud
       mockSleep
       mockSudo
@@ -144,6 +152,17 @@ pkgs.runCommand "remote-desktop-cli"
     test "$(cat "$hud")" = no_display
     printf 'fps_limit=40\nfps_only\n' | rd.sh hud
     test "$(cat "$hud")" = "$(printf 'fps_limit=40\nfps_only')"
+
+    # The virtual screen follows the panel of the client. A desktop has no such screen.
+    export HYPRCTL=hyprctl
+    rd.sh rate 120
+    test ! -e "$MOCK_STATE/hyprctl"
+    echo headless-1 > "$XDG_RUNTIME_DIR/remotedesktop-instance"
+    rd.sh rate 60
+    test ! -e "$MOCK_STATE/hyprctl"
+    rd.sh rate 120
+    test "$(cat "$MOCK_STATE/hyprctl")" = 'eval hl.monitor({ output = "HEADLESS-1", mode = "1920x1080@120", position = "0x0", scale = 1 })'
+    if rd.sh rate '60"'; then exit 1; fi
 
     rd.sh apps
     test "$(cat "$hud")" = no_display
