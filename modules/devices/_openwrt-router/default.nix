@@ -107,6 +107,12 @@ let
       export ROUTER_SECRETS=${config-overlay.secrets}
       export ROUTER_TOUCHSCREEN=${if hardware.touchscreen then "1" else "0"}
       export ROUTER_WIFI_TO_UCI=${./nix/wifi-to-uci.py}
+      export ROUTER_WIFI_NETWORKS=${
+        lib.fileset.toSource {
+          root = ../../services;
+          fileset = ../../services/wifi_networks.py;
+        }
+      }
       export ROUTER_RESOLVE_SECRETS=${./nix/resolve-secrets.py}
       export ROUTER_AUTHORIZED_KEYS=${authorizedKeys}
     ''

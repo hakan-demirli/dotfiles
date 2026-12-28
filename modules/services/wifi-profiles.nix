@@ -11,10 +11,29 @@ let
   cfg = config.services.wifiProfiles;
   metricsDirectory = "/var/lib/prometheus-node-exporter-textfiles";
   exportMetrics = config.services.prometheus.exporters.node.enable;
-  sopsFile = builtins.path {
-    path = cfg.sopsFile;
-    name = "wifi-networks.yaml";
+  wifiNetworks = lib.fileset.toSource {
+    root = ./.;
+    fileset = ./wifi_networks.py;
   };
+
+  # An encrypted document still shows the names of its fields, so an enterprise
+  # network that does not check its server fails the build, not the boot.
+  sopsFile =
+    pkgs.runCommand "wifi-networks.yaml"
+      {
+        nativeBuildInputs = [
+          pkgs.python3
+          pkgs.remarshal
+        ];
+        document = builtins.path {
+          path = cfg.sopsFile;
+          name = "wifi-networks-unchecked.yaml";
+        };
+      }
+      ''
+        remarshal -if yaml -of json "$document" | python3 ${wifiNetworks}/wifi_networks.py
+        cp "$document" "$out"
+      '';
 
   installProfiles = pkgs.writeShellApplication {
     name = "install-wifi-profiles";
@@ -46,7 +65,7 @@ let
       SOPS_AGE_KEY_FILE="$key_file" sops --decrypt "$sops_file" \
         | remarshal -if yaml -of json > "$staging/networks.json"
 
-      managed=$(python3 ${./wifi-profiles.py} \
+      managed=$(PYTHONPATH=${wifiNetworks} python3 ${./wifi-profiles.py} \
         --networks "$staging/networks.json" \
         --out-dir "$staging/profiles" 2>&1 >/dev/null \
         | grep -E '^[0-9a-f-]{36}$' || true)

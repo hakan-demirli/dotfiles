@@ -8,7 +8,21 @@ import pathlib
 import re
 import sys
 
+from wifi_networks import (
+    Enterprise,
+    Network,
+    NetworkError,
+    Open,
+    PinnedAuthority,
+    Psk,
+    Sae,
+    SystemAuthorities,
+    parse,
+)
+
 NETIFD_IFACE = "wwan"
+SYSTEM_CERTIFICATES = "/etc/ssl/certs/ca-certificates.crt"
+PINNED_CERTIFICATES = "/etc/ssl/wifi"
 RADIO_EXPANSION = {
     "radio0": ["radio0"],
     "radio1": ["radio1"],
@@ -26,54 +40,35 @@ def quote(s: object) -> str:
     return "'" + str(s).replace("'", "'\\''") + "'"
 
 
-def resolve(networks: dict) -> list[dict]:
+def resolve(networks: list[Network]) -> list[dict]:
     resolved: list[dict] = []
-    for network_id, network in networks.items():
-        radio = network.get("uplink_radio")
+    for network in networks:
+        radio = network.fields.get("uplink_radio")
         if radio is None:
             continue
 
         if radio not in RADIO_EXPANSION:
             raise SystemExit(
-                f"wifi-to-uci: uplink {network_id} has invalid radio {radio!r}"
+                f"wifi-to-uci: uplink {network.id} has invalid radio {radio!r}"
             )
 
-        auth = network.get("auth")
-        if auth in ("psk", "sae"):
-            if not network.get("psk"):
-                raise SystemExit(f"wifi-to-uci: uplink {network_id} is missing its psk")
-        elif auth in ("eap-ttls", "eap-peap"):
-            if not network.get("identity") or not network.get("password"):
-                raise SystemExit(
-                    f"wifi-to-uci: uplink {network_id} is missing its identity or password"
-                )
-        elif auth != "open":
-            raise SystemExit(
-                f"wifi-to-uci: uplink {network_id} has unsupported auth {auth!r}"
-            )
-
-        if not network.get("ssid"):
-            raise SystemExit(f"wifi-to-uci: uplink {network_id} is missing its ssid")
-
-        autostart = network.get("uplink_autostart", False)
+        autostart = network.fields.get("uplink_autostart", False)
         if not isinstance(autostart, bool):
             raise SystemExit(
-                f"wifi-to-uci: uplink {network_id} has non-boolean uplink_autostart"
+                f"wifi-to-uci: uplink {network.id} has non-boolean uplink_autostart"
             )
         radios = RADIO_EXPANSION[radio]
         if autostart and len(radios) != 1:
             raise SystemExit(
-                f"wifi-to-uci: autostart uplink {network_id} must select one radio"
+                f"wifi-to-uci: autostart uplink {network.id} must select one radio"
             )
 
         resolved.append(
             {
-                "id": network_id,
-                "ssid": network["ssid"],
-                "auth": auth,
-                "network": network,
+                "ssid": network.ssid,
+                "auth": network.auth,
                 "radios": radios,
-                "priority": int(network.get("uplink_priority", 50)),
+                "priority": int(network.fields.get("uplink_priority", 50)),
                 "autostart": autostart,
             }
         )
@@ -87,9 +82,17 @@ def resolve(networks: dict) -> list[dict]:
     return resolved
 
 
+def certificate_path(entry: dict) -> str:
+    match entry["auth"].authority:
+        # With ca_cert_usesystem, a router that lacks the file connects without
+        # a check. A path to a file that is absent stops the connection.
+        case SystemAuthorities():
+            return SYSTEM_CERTIFICATES
+        case PinnedAuthority():
+            return f"{PINNED_CERTIFICATES}/{slug(entry['ssid'])}.pem"
+
+
 def emit_wireless(entry: dict, radio: str, section: str, enabled: bool) -> list[str]:
-    network = entry["network"]
-    auth = entry["auth"]
     out = [
         f"config wifi-iface {quote(section)}",
         f"\toption device {quote(radio)}",
@@ -98,24 +101,24 @@ def emit_wireless(entry: dict, radio: str, section: str, enabled: bool) -> list[
         f"\toption ssid {quote(entry['ssid'])}",
     ]
 
-    if auth == "psk":
-        out.append("\toption encryption 'psk2'")
-        out.append(f"\toption key {quote(network['psk'])}")
-    elif auth == "sae":
-        out.append("\toption encryption 'sae'")
-        out.append(f"\toption key {quote(network['psk'])}")
-        out.append("\toption ieee80211w '2'")
-    elif auth in ("eap-ttls", "eap-peap"):
-        out.append("\toption encryption 'wpa2'")
-        out.append(f"\toption eap_type {quote(auth.removeprefix('eap-'))}")
-        out.append(
-            f"\toption auth {quote(network.get('inner_auth', 'MSCHAPV2').upper())}"
-        )
-        out.append(f"\toption identity {quote(network['identity'])}")
-        out.append(f"\toption password {quote(network['password'])}")
-        out.append("\toption ca_cert ''")
-    elif auth == "open":
-        out.append("\toption encryption 'none'")
+    match entry["auth"]:
+        case Psk(key=key):
+            out.append("\toption encryption 'psk2'")
+            out.append(f"\toption key {quote(key)}")
+        case Sae(key=key):
+            out.append("\toption encryption 'sae'")
+            out.append(f"\toption key {quote(key)}")
+            out.append("\toption ieee80211w '2'")
+        case Enterprise() as auth:
+            out.append("\toption encryption 'wpa2'")
+            out.append(f"\toption eap_type {quote(auth.method.value)}")
+            out.append(f"\toption auth {quote(auth.inner_auth.upper())}")
+            out.append(f"\toption identity {quote(auth.identity)}")
+            out.append(f"\toption password {quote(auth.password)}")
+            out.append(f"\toption ca_cert {quote(certificate_path(entry))}")
+            out.append(f"\tlist domain_suffix_match {quote(auth.server_domain)}")
+        case Open():
+            out.append("\toption encryption 'none'")
 
     out.append(f"\toption disabled {quote(0 if enabled else 1)}")
     return out
@@ -152,7 +155,7 @@ def station(entry: dict, radio: str) -> str:
     return f"sta_{slug(entry['ssid'])}_{radio[-1]}"
 
 
-def render(networks: dict, active: str | None) -> tuple[str, str]:
+def render(networks: list[Network], active: str | None) -> tuple[str, str]:
     entries = resolve(networks)
     if not entries:
         raise SystemExit("wifi-to-uci: no network declares an uplink_radio")
@@ -189,19 +192,34 @@ def render(networks: dict, active: str | None) -> tuple[str, str]:
     return wireless, travelmate
 
 
+def write_certificates(networks: list[Network], root: pathlib.Path) -> None:
+    for entry in resolve(networks):
+        match entry["auth"]:
+            case Enterprise(authority=PinnedAuthority(pem=pem)):
+                target = root / certificate_path(entry).lstrip("/")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(pem)
+                target.chmod(0o644)
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--networks", type=pathlib.Path, required=True)
     p.add_argument("--wireless-out", type=pathlib.Path, required=True)
     p.add_argument("--travelmate-out", type=pathlib.Path, required=True)
+    p.add_argument("--certificates-root", type=pathlib.Path, required=True)
     p.add_argument("--active", help="station section to enable, if it still exists")
     args = p.parse_args()
 
-    networks = json.loads(args.networks.read_text()).get("networks", {})
+    try:
+        networks = parse(json.loads(args.networks.read_text()))
+    except NetworkError as error:
+        raise SystemExit(f"wifi-to-uci: {error}") from error
 
     wireless, travelmate = render(networks, args.active)
     args.wireless_out.write_text(wireless)
     args.travelmate_out.write_text(travelmate)
+    write_certificates(networks, args.certificates_root)
     print(f"wifi-to-uci: rendered {len(resolve(networks))} uplinks", file=sys.stderr)
     return 0
 

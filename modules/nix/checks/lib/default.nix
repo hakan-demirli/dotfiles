@@ -68,4 +68,5 @@
   sleep-report = import ./sleep-report.nix { inherit pkgs self; };
   ssh-targets = import ./ssh-targets.nix { inherit pkgs; };
   umu-run = import ./umu-run.nix { inherit pkgs; };
+  wifi-profiles = import ./wifi-profiles.nix { inherit pkgs; };
 }

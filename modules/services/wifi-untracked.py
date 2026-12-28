@@ -6,12 +6,14 @@ import argparse
 import json
 import os
 import pathlib
+import ssl
 import subprocess
 import sys
 import tempfile
 import uuid
 
 MANAGED_PREFIX = "wifi-profiles-"
+HIDDEN = "<hidden>"
 NAMESPACE = uuid.UUID("3f18f0d8-6b9d-4803-828f-37036e00b2c4")
 SSID = "802-11-wireless.ssid"
 KEY_MGMT = "802-11-wireless-security.key-mgmt"
@@ -20,7 +22,21 @@ EAP = "802-1x.eap"
 IDENTITY = "802-1x.identity"
 PASSWORD = "802-1x.password"
 INNER_AUTH = "802-1x.phase2-auth"
-FIELDS = (SSID, KEY_MGMT, PSK, EAP, IDENTITY, PASSWORD, INNER_AUTH)
+CA_CERT = "802-1x.ca-cert"
+SYSTEM_CA_CERTS = "802-1x.system-ca-certs"
+SERVER_DOMAIN = "802-1x.domain-suffix-match"
+FIELDS = (
+    SSID,
+    KEY_MGMT,
+    PSK,
+    EAP,
+    IDENTITY,
+    PASSWORD,
+    INNER_AUTH,
+    CA_CERT,
+    SYSTEM_CA_CERTS,
+    SERVER_DOMAIN,
+)
 
 
 def nmcli(*args: str) -> list[str]:
@@ -54,6 +70,25 @@ def read(profile_uuid: str, secrets: bool) -> dict[str, str]:
     return fields
 
 
+def certificate(fields: dict[str, str]) -> str:
+    if fields.get(SYSTEM_CA_CERTS) == "yes":
+        return "system"
+    value = fields.get(CA_CERT, "")
+    if not value or value == HIDDEN:
+        return ""
+    try:
+        if value.startswith("/"):
+            data = pathlib.Path(value).read_bytes()
+        else:
+            data = bytes.fromhex(value)
+    # A certificate can also be on a smart card, which has no copy to print.
+    except (OSError, ValueError):
+        return ""
+    if data.startswith(b"-----BEGIN"):
+        return data.decode()
+    return ssl.DER_cert_to_PEM_cert(data)
+
+
 def network(fields: dict[str, str]) -> dict[str, str] | None:
     key_mgmt = fields.get(KEY_MGMT, "")
     if not key_mgmt:
@@ -69,6 +104,8 @@ def network(fields: dict[str, str]) -> dict[str, str] | None:
         "ssid": fields[SSID],
         "identity": fields.get(IDENTITY, ""),
         "password": fields.get(PASSWORD, ""),
+        "ca_cert": certificate(fields),
+        "server_domain": fields.get(SERVER_DOMAIN, ""),
     }
     if fields.get(INNER_AUTH):
         entry["inner_auth"] = fields[INNER_AUTH]

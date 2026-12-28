@@ -130,10 +130,11 @@ sys.stdout.write(marked[0]["psk"])
   fi
 
   log "rendering wireless uplinks"
-  python3 "$ROUTER_WIFI_TO_UCI" \
+  PYTHONPATH="$ROUTER_WIFI_NETWORKS" python3 "$ROUTER_WIFI_TO_UCI" \
     --networks "$stage/networks.json" \
     --wireless-out "$stage/wireless.sta" \
     --travelmate-out "$stage/root/etc/config/travelmate" \
+    --certificates-root "$stage/root" \
     "${uplink_args[@]}"
 
   python3 -c '
