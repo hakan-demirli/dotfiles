@@ -113,11 +113,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798047849,
-        "narHash": "sha256-2i31FPtlkkKcV4AMkHLDzn9FttfS43mB614vQ1CWMcY=",
+        "lastModified": 1798411770,
+        "narHash": "sha256-Fq6dx5k1qIfEomYQ8AI6b6bGb654LTu9h2vHEw7RZeE=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "ed41c13dd52700787c21d860c1a916e142d2bd44",
+        "rev": "3162f22b2dec3fb49ae04d8b03f50a3cc251f086",
         "type": "github"
       },
       "original": {
@@ -182,11 +182,11 @@
         "srvos": "srvos"
       },
       "locked": {
-        "lastModified": 1798173790,
-        "narHash": "sha256-On4JD3PQ8r29yFgJm82Lp4cs2HOgofGVMDtkyjjUuPI=",
+        "lastModified": 1798435719,
+        "narHash": "sha256-97RqnWWDA/L9huul+4k66cUUmERrM/RPRAgl5T+/+uQ=",
         "owner": "hakan-demirli",
         "repo": "infra-lib",
-        "rev": "3b7fa1c691b8f78a00941852cce54fc71662e761",
+        "rev": "7735df96724cd7c608adc5bbdd64868296a1c660",
         "type": "github"
       },
       "original": {
