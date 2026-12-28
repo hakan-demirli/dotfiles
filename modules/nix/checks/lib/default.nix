@@ -34,6 +34,7 @@
   inventory-eval = import ./inventory-eval.nix { inherit pkgs self lib; };
   installers = import ./installers.nix { inherit pkgs self; };
   input-profiles = import ./input-profiles.nix { inherit pkgs self; };
+  headscale-tags = import ./headscale-tags.nix { inherit pkgs self inputs; };
   home-profile-policy = import ./home-profile-policy.nix {
     inherit
       inputs

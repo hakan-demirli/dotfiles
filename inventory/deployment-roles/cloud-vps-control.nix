@@ -11,6 +11,7 @@
     "self:system/fleet-deploy"
     "self:system/fleet-member"
     "infra:services/headscale"
+    "self:services/headscale-tags"
     "infra:services/tailscale"
     "infra:services/ntfy"
     "infra:services/reverse-ssh-server"
