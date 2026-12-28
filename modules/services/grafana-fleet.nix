@@ -1642,10 +1642,19 @@ let
   workGraphs = [
     (mkHostGraph {
       id = 81;
-      title = "Load";
-      unit = "short";
-      softMax = 4;
-      expression = withHost ''avg_over_time(node_load1{job="fleet-node"}[${meanWindow}])'';
+      title = "CPU Pressure";
+      description = "Share of the time in which at least one task was ready to run but waited for a CPU.";
+      unit = "percent";
+      softMax = 10;
+      expression = withHost ''rate(node_pressure_cpu_waiting_seconds_total{job="fleet-node"}[${meanWindow}]) * 100'';
+    })
+    (mkHostGraph {
+      id = 94;
+      title = "I/O Pressure";
+      description = "Share of the time in which at least one task waited for I/O, most often a disk.";
+      unit = "percent";
+      softMax = 10;
+      expression = withHost ''rate(node_pressure_io_waiting_seconds_total{job="fleet-node"}[${meanWindow}]) * 100'';
     })
     (mkHostGraph {
       id = 82;
