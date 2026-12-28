@@ -82,6 +82,7 @@ QtObject {
         return NotificationPolicy.Tier.Active;
     }
 
+    // These ignore the mute of one app. Do not disturb stops them too.
     function breaksThrough(tier) {
         return tier === NotificationPolicy.Tier.Critical || tier === NotificationPolicy.Tier.Feedback;
     }

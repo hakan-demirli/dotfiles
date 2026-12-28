@@ -87,7 +87,7 @@ Item {
                     }
 
                     Text {
-                        text: NotificationService.doNotDisturb ? "Only critical alerts appear" : "Popups on arrival"
+                        text: NotificationService.doNotDisturb ? "No popups" : "Popups on arrival"
                         color: ShellPalette.foregroundMuted
                         font.family: Theme.font.plain
                         font.pixelSize: Theme.font.bodySmallSize

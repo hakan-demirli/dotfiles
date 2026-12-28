@@ -186,16 +186,16 @@ Singleton {
 
         if (!unchanged && root.interrupts(notification, tier))
             root.show(notification);
+        else if (tier === NotificationPolicy.Tier.Feedback && !root.popupIds.includes(notification.id))
+            notification.expire();
 
         root.enforceLimit();
     }
 
     function interrupts(notification, tier) {
-        if (NotificationPolicy.breaksThrough(tier))
-            return true;
-        if (tier === NotificationPolicy.Tier.Passive)
+        if (root.doNotDisturb || tier === NotificationPolicy.Tier.Passive)
             return false;
-        return !root.doNotDisturb && !root.muted(NotificationPolicy.source(notification));
+        return NotificationPolicy.breaksThrough(tier) || !root.muted(NotificationPolicy.source(notification));
     }
 
     function flushPopups() {
@@ -334,10 +334,9 @@ Singleton {
         if (!root.doNotDisturb)
             return;
 
-        for (const notification of root.popups) {
-            if (!NotificationPolicy.breaksThrough(NotificationPolicy.tier(notification)))
-                root.hide(notification);
-        }
+        const shown = [...root.popupIds, ...root.pendingPopupIds];
+        for (const notification of root.live.filter(entry => shown.includes(entry.id)))
+            root.retire(notification);
     }
 
     function enforceLimit() {
