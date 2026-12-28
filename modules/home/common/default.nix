@@ -82,11 +82,7 @@ in
     ./modules/fleet-home-upgrade.nix
   ];
 
-  nixpkgs.overlays = [
-    (import ./pkgs/nix/overlay.nix {
-      hasNvidia = facts.hasNvidia or false;
-    })
-  ];
+  nixpkgs.overlays = [ (import ./pkgs/nix/overlay.nix) ];
 
   news.display = "silent";
 

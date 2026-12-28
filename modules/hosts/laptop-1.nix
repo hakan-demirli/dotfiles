@@ -18,7 +18,6 @@ in
     inputs.infra-lib.nixosModules.system-intel
     "${inputs.infra-lib}/modules/services/fprintd.nix"
     "${inputs.infra-lib}/modules/services/desktop/tablet.nix"
-    ../system/overlays.nix
   ];
 
   time.timeZone = "Europe/Istanbul";

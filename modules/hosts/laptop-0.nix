@@ -12,7 +12,6 @@
     "${inputs.infra-lib}/modules/services/desktop/remotedesktop.nix"
     "${inputs.infra-lib}/modules/services/slurm.nix"
     ../services/remotedesktop-session.nix
-    ../system/overlays.nix
   ];
 
   time.timeZone = "Europe/Istanbul";
