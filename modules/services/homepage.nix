@@ -33,6 +33,15 @@ let
       };
       description = "A service of the host of the row. The page shows it at the name or at the tailnet address of the host.";
     };
+    device = lib.mkOption {
+      type = lib.types.submodule {
+        options = {
+          fqdn = lib.mkOption { type = lib.types.str; };
+          ipv4 = lib.mkOption { type = lib.types.str; };
+        };
+      };
+      description = "A device on the LAN of a router. The page shows it at its name or at its address.";
+    };
   };
 
   entries =
@@ -57,6 +66,9 @@ let
       default = [ ];
       inherit description;
     };
+
+  hostTargets = { inherit (targets) url service; };
+  otherTargets = { inherit (targets) url device; };
 
   hostIds = lib.attrNames (
     lib.filterAttrs (
@@ -103,6 +115,17 @@ let
     else
       fixed entry;
 
+  shownOther =
+    entry:
+    if entry.target ? device then
+      {
+        inherit (entry) name kind;
+        url = "http://${entry.target.device.fqdn}";
+        addressUrl = "http://${entry.target.device.ipv4}";
+      }
+    else
+      fixed entry;
+
   data = pkgs.writeText "homepage-data.js" ''
     window.HOMEPAGE = ${
       builtins.toJSON {
@@ -110,7 +133,7 @@ let
           host = id;
           entries = sorted (map (shown id) cfg.hosts.${id});
         }) ([ host.id ] ++ lib.remove host.id hostIds);
-        other = sorted (map fixed cfg.other);
+        other = sorted (map shownOther cfg.other);
       }
     };
   '';
@@ -163,15 +186,13 @@ in
     hosts = lib.mkOption {
       type = lib.types.submodule {
         options = lib.genAttrs hostIds (
-          host: entries targets "The entries of the services that ${host} runs."
+          host: entries hostTargets "The entries of the services that ${host} runs."
         );
       };
       default = { };
     };
 
-    other = entries {
-      inherit (targets) url;
-    } "The entries that belong to no host, for example fleet-wide services and external links.";
+    other = entries otherTargets "The entries that belong to no host, for example LAN devices and external links.";
   };
 
   config = {

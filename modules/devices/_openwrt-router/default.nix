@@ -156,6 +156,13 @@ in
     needsRelaxedSandbox = false;
     lan_ip = network.gateway_v4;
     lan_cidr = network.prefix_v4;
+    lan_devices = lib.concatMap (
+      segment:
+      map (host: {
+        inherit (host) name ipv4;
+        fqdn = "${host.name}.lan";
+      }) (lib.filter (host: host ? lanAccess) (segment.hosts or [ ]))
+    ) segments;
     tailscale_tag = facts.labels.tailscale_tag;
     tailscale_login_server = facts.labels.tailscale_login_server;
   };

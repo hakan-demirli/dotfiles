@@ -45,8 +45,9 @@ const addressesKnown = Object.keys(addresses).length > 0;
 let showAddresses = addressesKnown && loadShowAddresses();
 
 function urlOf(entry) {
-  const address =
-    showAddresses && entry.service && addresses[entry.service.host];
+  if (!showAddresses) return entry.url;
+  if (entry.addressUrl) return entry.addressUrl;
+  const address = entry.service && addresses[entry.service.host];
   return address
     ? `http://${address}:${entry.service.port}${entry.service.path}`
     : entry.url;

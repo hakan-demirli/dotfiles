@@ -124,12 +124,10 @@ in
         ]))
       ];
 
-      other = [
-        {
-          name = "plug-0";
-          target.url = "http://plug-0.lan";
-        }
-      ];
+      other = map (device: {
+        inherit (device) name;
+        target.device = { inherit (device) fqdn ipv4; };
+      }) inputs.self.devices.router-0.meta.lan_devices;
     };
 
     cluster-victoriametrics = {
