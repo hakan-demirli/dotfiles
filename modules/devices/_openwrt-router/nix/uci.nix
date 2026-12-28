@@ -212,14 +212,23 @@ let
         ])
       ]
       # A segment without internet access takes its time from the router.
-      ++ lib.optional (!segment.internet) (
-        rule "Allow-${segment.label}-NTP" [
+      ++ lib.optionals (!segment.internet) [
+        (rule "Allow-${segment.label}-NTP" [
           (option "src" segment.name)
           (option "proto" "udp")
           (option "dest_port" "123")
           (option "target" "ACCEPT")
-        ]
-      )
+        ])
+        (section "redirect" null [
+          (option "name" "Redirect-${segment.label}-NTP")
+          (option "src" segment.name)
+          (option "proto" "udp")
+          (option "src_dport" "123")
+          (option "dest_port" "123")
+          (option "family" "ipv4")
+          (option "target" "DNAT")
+        ])
+      ]
     ) segments
     ++ map (
       host:
