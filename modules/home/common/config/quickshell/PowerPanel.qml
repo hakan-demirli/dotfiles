@@ -144,65 +144,14 @@ Item {
             onClose: root.requestClose()
         }
 
-        Rectangle {
+        ConfirmAction {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: Theme.shape.large
-            color: ShellPalette.surface
-            border.width: Theme.metrics.stroke
-            border.color: ShellPalette.indicator
-
-            ColumnLayout {
-                anchors.centerIn: parent
-                width: parent.width - Theme.space.extraLarge * 2
-                spacing: Theme.space.small
-
-                Text {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: root.actionIcon(root.pendingAction)
-                    color: ShellPalette.foreground
-                    font.family: Theme.font.symbols
-                    font.pixelSize: Theme.icon.hero
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: root.actionTitle(root.pendingAction)
-                    color: ShellPalette.foreground
-                    horizontalAlignment: Text.AlignHCenter
-                    font.family: Theme.font.plain
-                    font.pixelSize: Theme.font.titleLargeSize
-                    font.weight: Theme.font.titleLargeWeight
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: root.actionPrompt(root.pendingAction)
-                    color: ShellPalette.foregroundMuted
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    font.family: Theme.font.plain
-                    font.pixelSize: Theme.font.bodyMediumSize
-                }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.space.small
-
-            ChoiceButton {
-                Layout.fillWidth: true
-                text: "Cancel"
-                onActivated: root.pendingAction = ""
-            }
-
-            ChoiceButton {
-                Layout.fillWidth: true
-                text: root.actionTitle(root.pendingAction)
-                checked: true
-                onActivated: root.confirmAction()
-            }
+            icon: root.actionIcon(root.pendingAction)
+            title: root.actionTitle(root.pendingAction)
+            prompt: root.actionPrompt(root.pendingAction)
+            onCancelled: root.pendingAction = ""
+            onConfirmed: root.confirmAction()
         }
     }
 }

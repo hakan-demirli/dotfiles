@@ -32,13 +32,10 @@ in
     };
   };
 
-  # The console pairs devices from its shell, which registers no pairing
-  # agent. Without an agent, the adapter is not bondable unless this option
-  # is set, and a pairing does not store its keys.
-  hardware.bluetooth.settings.General.AlwaysPairable = true;
-
-  # No action of the console asks for a password, so its session has no
-  # polkit agent.
+  # The shell of the desktop is the agent for polkit and for the pairings.
+  services.blueman.enable = lib.mkForce false;
+  # It mounts the disks too.
+  services.devmon.enable = lib.mkForce false;
   systemd.user.services.polkit-gnome-authentication-agent-1.enable = false;
 
   users.users.${owner.username}.extraGroups = [ "video" ];

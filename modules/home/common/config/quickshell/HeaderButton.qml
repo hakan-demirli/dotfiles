@@ -6,6 +6,7 @@ Rectangle {
     property string icon: ""
     property string badge: ""
     property string tooltip: ""
+    property bool attention: false
 
     signal activated
 
@@ -41,6 +42,17 @@ Rectangle {
             font.pixelSize: Theme.font.labelSmallSize
             font.weight: Theme.font.labelSmallWeight
         }
+    }
+
+    Rectangle {
+        visible: root.attention
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: Theme.space.extraSmall
+        width: Theme.space.small
+        height: Theme.space.small
+        radius: Theme.shape.full
+        color: Theme.palette.m3error
     }
 
     ActionArea {

@@ -103,16 +103,11 @@ environment {
 }
 
 spawn-at-startup "xremap" "~/.config/xremap/config.yml"
-spawn-at-startup "tailscale-systray"
-spawn-at-startup "nm-applet" "--indicator"
-spawn-at-startup "blueman-applet"
-spawn-sh-at-startup "dbus-update-activation-environment --systemd --all && systemctl --user start quickshell.service"
+spawn-sh-at-startup "dbus-update-activation-environment --systemd --all && systemctl --user start quickshell.service desktop-agent.service"
 spawn-at-startup "awww-daemon"
-spawn-at-startup "gtk-applet-script-menu"
 spawn-at-startup "hypridle"
 spawn-at-startup "battery_status.py" "collect"
 spawn-sh-at-startup "mkdir -p ~/.local/state && exec tablet_mode_watcher.py >>~/.local/state/tablet_mode_watcher.py.log 2>&1"
-spawn-sh-at-startup "systemctl start --user polkit-gnome-authentication-agent-1"
 spawn-at-startup "firefox"
 spawn-at-startup "kitty" "tmux_home.sh"
 

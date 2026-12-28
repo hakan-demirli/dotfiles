@@ -19,7 +19,7 @@ Item {
     signal requestClose
 
     implicitWidth: Theme.metrics.menuWidth
-    implicitHeight: Math.min(header.implicitHeight + Theme.space.small + list.contentHeight + Theme.space.large * 2, Theme.metrics.panelExtraTallHeight)
+    implicitHeight: content.implicitHeight + Theme.space.large * 2
     focus: true
 
     Keys.onEscapePressed: root.back()
@@ -35,7 +35,7 @@ Item {
             }
         ];
         settle.restart();
-        list.positionViewAtBeginning();
+        list.contentY = 0;
     }
 
     function back(): void {
@@ -47,7 +47,7 @@ Item {
         root.levels = root.levels.slice(0, -1);
         closed.opener.destroy();
         settle.restart();
-        list.positionViewAtBeginning();
+        list.contentY = 0;
     }
 
     function choose(entry: QsMenuEntry): void {
@@ -95,13 +95,13 @@ Item {
     }
 
     ColumnLayout {
+        id: content
+
         anchors.fill: parent
         anchors.margins: Theme.space.large
         spacing: Theme.space.small
 
         MenuHeader {
-            id: header
-
             Layout.fillWidth: true
             title: root.current?.title ?? (TrayService.selected ? TrayService.label(TrayService.selected) : "")
             showBack: root.current !== null
@@ -109,23 +109,21 @@ Item {
             onClose: root.requestClose()
         }
 
-        ListView {
+        MenuList {
             id: list
 
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            keyNavigationEnabled: false
-            clip: true
             spacing: Theme.metrics.listSpacing
-            boundsBehavior: Flickable.StopAtBounds
-            model: root.entries
 
-            delegate: TrayMenuRow {
-                required property var modelData
+            Repeater {
+                model: root.entries
 
-                width: ListView.view.width
-                entry: modelData
-                onActivated: root.choose(entry)
+                TrayMenuRow {
+                    required property var modelData
+
+                    width: parent?.width ?? 0
+                    entry: modelData
+                    onActivated: root.choose(entry)
+                }
             }
         }
     }

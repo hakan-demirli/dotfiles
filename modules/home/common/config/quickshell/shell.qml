@@ -293,6 +293,44 @@ ShellRoot {
         }
     }
 
+    PanelWindow {
+        id: promptWindow
+
+        screen: panel.screen
+        visible: PromptService.active
+
+        anchors.top: true
+        anchors.bottom: true
+        anchors.left: true
+        anchors.right: true
+
+        color: Qt.alpha(Theme.palette.m3scrim, Theme.opacity.muted)
+
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "quickshell-prompt"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+        // A console has no keyboard, and a question can need one.
+        onVisibleChanged: {
+            if (!SystemActions.consoleShell)
+                return;
+            if (!visible)
+                KeyboardService.close();
+            else if (PromptService.fields.length > 0)
+                KeyboardService.open();
+        }
+
+        LazyLoader {
+            active: promptWindow.visible
+
+            PromptCard {
+                parent: promptWindow.contentItem
+                anchors.centerIn: parent
+            }
+        }
+    }
+
     Binding {
         target: LevelService
         property: "menu"

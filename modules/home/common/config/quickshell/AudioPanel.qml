@@ -194,66 +194,61 @@ Item {
                 font.weight: Theme.font.labelMediumWeight
             }
 
-            ListView {
-                id: outputList
-
-                keyNavigationEnabled: false
-
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
+            MenuList {
                 spacing: Theme.metrics.listSpacing
-                boundsBehavior: Flickable.StopAtBounds
-                model: sinkModel
 
-                delegate: Rectangle {
-                    id: output
+                Repeater {
+                    model: sinkModel
 
-                    required property var modelData
+                    Rectangle {
+                        id: output
 
-                    width: outputList.width
-                    height: Theme.metrics.listRowHeight
-                    radius: Theme.shape.large
-                    color: output.modelData === root.sink ? ShellPalette.indicator : outputArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : outputArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+                        required property var modelData
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.space.medium
-                        anchors.rightMargin: Theme.space.medium
-                        spacing: Theme.space.medium
+                        width: parent?.width ?? 0
+                        height: Theme.metrics.listRowHeight
+                        radius: Theme.shape.large
+                        color: output.modelData === root.sink ? ShellPalette.indicator : outputArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : outputArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
 
-                        Text {
-                            text: root.outputIcon(output.modelData)
-                            color: ShellPalette.foreground
-                            font.family: Theme.font.symbols
-                            font.pixelSize: Theme.icon.medium
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: Theme.space.medium
+                            anchors.rightMargin: Theme.space.medium
+                            spacing: Theme.space.medium
+
+                            Text {
+                                text: root.outputIcon(output.modelData)
+                                color: ShellPalette.foreground
+                                font.family: Theme.font.symbols
+                                font.pixelSize: Theme.icon.medium
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: output.modelData ? output.modelData.description : ""
+                                textFormat: Text.PlainText
+                                color: ShellPalette.foreground
+                                elide: Text.ElideRight
+                                font.family: Theme.font.plain
+                                font.pixelSize: Theme.font.bodyMediumSize
+                                font.weight: output.modelData === root.sink ? Theme.font.titleMediumWeight : Theme.font.bodyMediumWeight
+                            }
+
+                            Text {
+                                visible: output.modelData === root.sink
+                                text: "\ue5ca"
+                                color: ShellPalette.foreground
+                                font.family: Theme.font.symbols
+                                font.pixelSize: Theme.icon.small
+                            }
                         }
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: output.modelData ? output.modelData.description : ""
-                            textFormat: Text.PlainText
-                            color: ShellPalette.foreground
-                            elide: Text.ElideRight
-                            font.family: Theme.font.plain
-                            font.pixelSize: Theme.font.bodyMediumSize
-                            font.weight: output.modelData === root.sink ? Theme.font.titleMediumWeight : Theme.font.bodyMediumWeight
+                        ActionArea {
+                            id: outputArea
+
+                            cornerRadius: output.radius
+                            onActivated: Pipewire.preferredDefaultAudioSink = output.modelData
                         }
-
-                        Text {
-                            visible: output.modelData === root.sink
-                            text: "\ue5ca"
-                            color: ShellPalette.foreground
-                            font.family: Theme.font.symbols
-                            font.pixelSize: Theme.icon.small
-                        }
-                    }
-
-                    ActionArea {
-                        id: outputArea
-
-                        cornerRadius: output.radius
-                        onActivated: Pipewire.preferredDefaultAudioSink = output.modelData
                     }
                 }
             }

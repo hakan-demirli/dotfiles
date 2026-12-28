@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=YouTube Sync
+Exec=youtube-sync
+Icon=emblem-synchronizing
+Terminal=true

@@ -1,5 +1,8 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Services.Pipewire
 import Quickshell.Wayland
@@ -25,6 +28,12 @@ Item {
         objects: [Pipewire.defaultAudioSink, Pipewire.defaultAudioSource]
     }
 
+    SystemClock {
+        id: clock
+
+        precision: SystemClock.Minutes
+    }
+
     ColumnLayout {
         id: content
 
@@ -34,9 +43,22 @@ Item {
 
         MenuHeader {
             Layout.fillWidth: true
-            title: "Control center"
+            title: Qt.formatTime(clock.date, "HH:mm")
             onClose: root.requestClose()
             actions: [
+                HeaderButton {
+                    visible: AgentService.disks.length > 0
+                    icon: "\ue8fb"
+                    tooltip: "Disks"
+                    onActivated: root.requestMenu("disks")
+                },
+                HeaderButton {
+                    visible: TrayService.items.length > 0
+                    icon: "\ue53b"
+                    attention: TrayService.attention
+                    tooltip: "Background apps"
+                    onActivated: root.requestMenu("apps")
+                },
                 HeaderButton {
                     icon: NotificationService.doNotDisturb ? "\ue644" : "\ue7f4"
                     badge: NotificationService.unseen > 0 ? String(NotificationService.unseen) : ""
@@ -119,27 +141,6 @@ Item {
             }
         }
 
-        Flow {
-            Layout.fillWidth: true
-            visible: TrayService.items.length > 0
-            spacing: Theme.space.small
-
-            Repeater {
-                model: TrayService.items
-
-                TrayButton {
-                    required property var modelData
-
-                    item: modelData
-                    onLaunched: root.requestClose()
-                    onMenuRequested: {
-                        TrayService.selected = item;
-                        root.requestMenu("tray");
-                    }
-                }
-            }
-        }
-
         GridLayout {
             Layout.fillWidth: true
             columns: Theme.metrics.menuColumns
@@ -150,7 +151,7 @@ Item {
                 Layout.fillWidth: true
                 icon: NetworkService.icon
                 title: NetworkService.link === NetworkService.Link.Down ? "Network" : NetworkService.connectionName
-                subtitle: NetworkService.status
+                subtitle: TailscaleService.exitNode ? TailscaleService.status : NetworkService.status
                 onActivated: root.requestMenu("network")
             }
 

@@ -106,66 +106,61 @@ ColumnLayout {
         font.weight: Theme.font.labelMediumWeight
     }
 
-    ListView {
-        id: inputList
-
-        keyNavigationEnabled: false
-
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        clip: true
+    MenuList {
         spacing: Theme.metrics.listSpacing
-        boundsBehavior: Flickable.StopAtBounds
-        model: sourceModel
 
-        delegate: Rectangle {
-            id: input
+        Repeater {
+            model: sourceModel
 
-            required property var modelData
+            Rectangle {
+                id: input
 
-            width: inputList.width
-            height: Theme.metrics.listRowHeight
-            radius: Theme.shape.large
-            color: input.modelData === root.source ? ShellPalette.indicator : inputArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : inputArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
+                required property var modelData
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.space.medium
-                anchors.rightMargin: Theme.space.medium
-                spacing: Theme.space.medium
+                width: parent?.width ?? 0
+                height: Theme.metrics.listRowHeight
+                radius: Theme.shape.large
+                color: input.modelData === root.source ? ShellPalette.indicator : inputArea.pressed ? Qt.alpha(ShellPalette.foreground, Theme.state.pressedOpacity) : inputArea.containsMouse ? Qt.alpha(ShellPalette.foreground, Theme.state.hoverOpacity) : "transparent"
 
-                Text {
-                    text: "\ue029"
-                    color: ShellPalette.foreground
-                    font.family: Theme.font.symbols
-                    font.pixelSize: Theme.icon.medium
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.space.medium
+                    anchors.rightMargin: Theme.space.medium
+                    spacing: Theme.space.medium
+
+                    Text {
+                        text: "\ue029"
+                        color: ShellPalette.foreground
+                        font.family: Theme.font.symbols
+                        font.pixelSize: Theme.icon.medium
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: input.modelData ? input.modelData.description : ""
+                        textFormat: Text.PlainText
+                        color: ShellPalette.foreground
+                        elide: Text.ElideRight
+                        font.family: Theme.font.plain
+                        font.pixelSize: Theme.font.bodyMediumSize
+                        font.weight: input.modelData === root.source ? Theme.font.titleMediumWeight : Theme.font.bodyMediumWeight
+                    }
+
+                    Text {
+                        visible: input.modelData === root.source
+                        text: "\ue5ca"
+                        color: ShellPalette.foreground
+                        font.family: Theme.font.symbols
+                        font.pixelSize: Theme.icon.small
+                    }
                 }
 
-                Text {
-                    Layout.fillWidth: true
-                    text: input.modelData ? input.modelData.description : ""
-                    textFormat: Text.PlainText
-                    color: ShellPalette.foreground
-                    elide: Text.ElideRight
-                    font.family: Theme.font.plain
-                    font.pixelSize: Theme.font.bodyMediumSize
-                    font.weight: input.modelData === root.source ? Theme.font.titleMediumWeight : Theme.font.bodyMediumWeight
+                ActionArea {
+                    id: inputArea
+
+                    cornerRadius: input.radius
+                    onActivated: Pipewire.preferredDefaultAudioSource = input.modelData
                 }
-
-                Text {
-                    visible: input.modelData === root.source
-                    text: "\ue5ca"
-                    color: ShellPalette.foreground
-                    font.family: Theme.font.symbols
-                    font.pixelSize: Theme.icon.small
-                }
-            }
-
-            ActionArea {
-                id: inputArea
-
-                cornerRadius: input.radius
-                onActivated: Pipewire.preferredDefaultAudioSource = input.modelData
             }
         }
     }

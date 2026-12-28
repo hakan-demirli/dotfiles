@@ -17,6 +17,8 @@
       ;
   };
   codegen-smoke = import ./codegen-smoke.nix { inherit pkgs self inputs; };
+  desktop-agent = import ./desktop-agent.nix { inherit pkgs; };
+  desktop-agent-types = import ./desktop-agent-types.nix { inherit pkgs; };
   device-lock-cli = import ./device-lock-cli.nix { inherit pkgs; };
   generated-headscale-policy = import ./generated-headscale-policy.nix {
     inherit pkgs self inputs;
@@ -63,7 +65,9 @@
   home-state-automation = import ./home-state-automation.nix { inherit pkgs self; };
   fleet-home-upgrade = import ./fleet-home-upgrade.nix { inherit pkgs self inputs; };
   memory-policy = import ./memory-policy.nix { inherit pkgs self lib; };
+  quickshell-fit = import ./quickshell-fit.nix { inherit pkgs; };
   quickshell-load = import ./quickshell-load.nix { inherit pkgs; };
+  quickshell-prompts = import ./quickshell-prompts.nix { inherit pkgs; };
   remote-desktop-cli = import ./remote-desktop-cli.nix { inherit pkgs; };
   rp6-power-profile = import ./rp6-power-profile.nix { inherit pkgs self; };
   sleep-report = import ./sleep-report.nix { inherit pkgs self; };

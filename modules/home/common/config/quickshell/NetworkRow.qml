@@ -16,9 +16,9 @@ Item {
     readonly property bool open: network ? NetworkService.isOpen(network) : false
     readonly property real signalLevel: network ? Math.max(0, Math.min(1, network.signalStrength)) : 0
     readonly property int bars: Math.max(1, Math.ceil(signalLevel * Theme.metrics.signalBarCount))
-    readonly property bool passwordRequired: network ? NetworkService.requiresPassword(network) : false
+    readonly property bool loginRequired: network ? NetworkService.requiresLogin(network) : false
 
-    signal passwordRequested(var network)
+    signal loginRequested(var network)
     signal detailsRequested(var network)
 
     implicitHeight: Theme.metrics.controlRowHeight
@@ -42,10 +42,10 @@ Item {
         onActivated: {
             if (root.connected)
                 NetworkService.disconnectNetwork(root.network);
-            else if (root.passwordRequired)
-                root.passwordRequested(root.network);
+            else if (root.loginRequired)
+                root.loginRequested(root.network);
             else
-                NetworkService.connectNetwork(root.network, "");
+                NetworkService.connectNetwork(root.network);
         }
     }
 
@@ -111,7 +111,7 @@ Item {
 
         Text {
             Layout.alignment: Qt.AlignVCenter
-            text: root.connected ? "\ue5ca" : root.passwordRequired ? "\ue897" : "\ue5cc"
+            text: root.connected ? "\ue5ca" : root.loginRequired ? "\ue897" : "\ue5cc"
             color: root.connected ? ShellPalette.foreground : ShellPalette.foregroundMuted
             font.family: Theme.font.symbols
             font.pixelSize: Theme.icon.small

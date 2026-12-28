@@ -22,6 +22,7 @@ let
     ".config/mozilla" = "persistent";
     ".config/pi" = "persistent";
     ".config/sops/age" = "persistent";
+    ".local/share/desktop-agent" = "persistent";
     ".local/share/direnv" = "persistent";
     ".local/share/opencode" = "persistent";
     ".local/share/state" = "persistent";

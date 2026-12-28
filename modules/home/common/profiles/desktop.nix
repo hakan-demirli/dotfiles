@@ -23,6 +23,7 @@ in
     (import ../pkgs/nix/firefox.nix { username = "emre"; })
     ../pkgs/nix/cmf_headphoned.nix
     ../pkgs/nix/deadlines.nix
+    ../pkgs/nix/desktop_agent.nix
     ../pkgs/nix/nwg-displays.nix
     ../pkgs/nix/quickshell.nix
     ../pkgs/nix/screen-record.nix
@@ -101,18 +102,6 @@ in
     home-manager.enable = true;
   };
 
-  services.udiskie = {
-    enable = true;
-    automount = true;
-    settings = {
-      program_options = {
-        file_manager = "${pkgs.kitty}/bin/kitty -e ${lib.getExe config.programs.yazi.package}";
-      };
-    };
-  };
-
-  systemd.user.targets.tray.Unit.Requires = [ "graphical-session.target" ];
-
   targets.genericLinux.enable = true;
 
   fonts.fontconfig.enable = true;
@@ -151,16 +140,6 @@ in
 
   dconf.settings = {
     "org/gnome/desktop/interface".color-scheme = "prefer-dark";
-
-    "org/blueman/general".plugin-list = [
-      "!KillSwitch"
-      "!ConnectionNotifier"
-    ];
-
-    "org/gnome/nm-applet" = {
-      disable-connected-notifications = true;
-      disable-disconnected-notifications = true;
-    };
 
     "org/virt-manager/virt-manager/connections" = {
       autoconnect = [ "qemu:///system" ];

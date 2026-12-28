@@ -96,7 +96,6 @@ rec {
       moonlight-qt
       mpv
       nerd-fonts.symbols-only
-      networkmanagerapplet
       nwg-displays
       oskd
       pavucontrol
@@ -109,11 +108,9 @@ rec {
       sioyek
       slurp
       sunshine
-      tailscale-systray
       tor-browser
       transmission_4-qt
       ttf-wps-fonts
-      udiskie
       wayscriber
       winetricks
       wl-clipboard
@@ -122,7 +119,6 @@ rec {
       xremap
       xwayland-satellite
       (pickNur "youtube-sync")
-      (pickNur "gtk-applet")
     ]
     ++ lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
       inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.umu-launcher

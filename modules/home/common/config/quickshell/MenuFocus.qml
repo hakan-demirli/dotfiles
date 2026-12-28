@@ -12,6 +12,8 @@ Item {
     property Item scope: null
     property int input: MenuFocus.Input.Pointer
     property Item lastTarget: null
+    // The header has the focus only until the menu has something in it.
+    property bool provisional: false
 
     signal requestInput(int input)
 
@@ -76,7 +78,9 @@ Item {
             return;
         const found = root.targets();
         const current = root.Window.activeFocusItem;
-        if (found.includes(current)) {
+        const first = root.firstTarget(found);
+        const filled = root.provisional && first !== null && !root.isHeader(first);
+        if (found.includes(current) && !filled) {
             root.lastTarget = current;
             return;
         }
@@ -86,10 +90,12 @@ Item {
             return;
         if (!root.Window.active && root.lastTarget)
             return;
-        root.focusTarget(found.includes(root.lastTarget) ? root.lastTarget : root.firstTarget(found));
+        root.provisional = first !== null && root.isHeader(first);
+        root.focusTarget(found.includes(root.lastTarget) && !filled ? root.lastTarget : first);
     }
 
     function point() {
+        root.provisional = false;
         root.requestInput(MenuFocus.Input.Pointer);
         const current = root.Window.activeFocusItem;
         if (root.scope && !root.isTextEntry(current) && root.targets().includes(current))
@@ -97,6 +103,7 @@ Item {
     }
 
     function move(dx, dy) {
+        root.provisional = false;
         root.requestInput(MenuFocus.Input.Directional);
         const found = root.targets();
         const current = root.Window.activeFocusItem;
@@ -140,6 +147,7 @@ Item {
     onScopeChanged: Qt.callLater(root.settle)
     onInputChanged: Qt.callLater(root.settle)
     Window.onActiveFocusItemChanged: Qt.callLater(root.settle)
+    Window.onActiveChanged: Qt.callLater(root.settle)
 
     Connections {
         target: root.Window.activeFocusItem

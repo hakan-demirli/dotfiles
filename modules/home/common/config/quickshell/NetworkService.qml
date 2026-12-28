@@ -23,6 +23,7 @@ Singleton {
     property bool scanning: false
     property string lastError: ""
     property WifiNetwork connectingNetwork: null
+    readonly property bool connecting: connectingNetwork !== null || AgentService.connecting.length > 0
 
     readonly property var devices: Networking.devices.values
     readonly property var wiredDevice: pickDevice(DeviceType.Wired)
@@ -111,8 +112,32 @@ Singleton {
         return [WifiSecurityType.WpaPsk, WifiSecurityType.Wpa2Psk, WifiSecurityType.Sae].includes(network.security);
     }
 
-    function requiresPassword(network) {
-        return !network.known && usesPassword(network);
+    function requiresLogin(network) {
+        return !network.known && !isOpen(network);
+    }
+
+    // The names that desktop-agent has for the security of a network.
+    function securityKey(security) {
+        switch (security) {
+        case WifiSecurityType.Open:
+            return "open";
+        case WifiSecurityType.Owe:
+            return "owe";
+        case WifiSecurityType.StaticWep:
+            return "wep";
+        case WifiSecurityType.WpaPsk:
+        case WifiSecurityType.Wpa2Psk:
+            return "wpa-psk";
+        case WifiSecurityType.Sae:
+            return "sae";
+        case WifiSecurityType.WpaEap:
+        case WifiSecurityType.Wpa2Eap:
+            return "wpa-eap";
+        case WifiSecurityType.Wpa3SuiteB192:
+            return "wpa-eap-suite-b-192";
+        default:
+            return "";
+        }
     }
 
     function shareable(network) {
@@ -187,17 +212,29 @@ Singleton {
         Networking.wifiEnabled = enabled;
     }
 
-    function connectNetwork(network, password) {
+    function connectNetwork(network) {
         lastError = "";
         connectingNetwork = network;
-        if (password.length > 0)
-            network.connectWithPsk(password);
-        else
-            network.connect();
+        network.connect();
+    }
+
+    // Quickshell makes a profile only for a password, and desktop-agent makes
+    // it for each kind of login.
+    function login(network, request) {
+        lastError = "";
+        connectingNetwork = network;
+        AgentService.connectNetwork(Object.assign({
+            interface: wirelessDevice.name
+        }, request));
     }
 
     function disconnectNetwork(network) {
         network.disconnect();
+    }
+
+    function forgetNetwork(network) {
+        lastError = "";
+        network.forget();
     }
 
     Connections {
@@ -211,6 +248,15 @@ Singleton {
         function onConnectedChanged() {
             if (root.connectingNetwork.connected)
                 root.connectingNetwork = null;
+        }
+    }
+
+    Connections {
+        target: AgentService
+
+        function onConnectionFinished(ssid, error) {
+            root.lastError = error;
+            root.connectingNetwork = null;
         }
     }
 

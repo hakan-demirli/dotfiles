@@ -6,24 +6,17 @@ editor = "hx"
 locker = "loginctl lock-session"
 idleDaemon = "hypridle"
 sessionApps = { "firefox", "kitty tmux_home.sh" }
-sessionServices = { "quickshell.service", "auto-refresh.service", "battery-status.service" }
+sessionServices = { "quickshell.service", "desktop-agent.service", "auto-refresh.service", "battery-status.service" }
 shellScale = 1
 -- A console shell has a home screen in place of a desktop.
 shellConsole = false
 
 hl.on("hyprland.start", function()
-  -- A console has no keyboard, no bar, no tray and no wallpaper. Its shell
-  -- connects to networks and devices without the applets, and none of its
-  -- actions asks for a password. The keys that its gamepad sends keep their
-  -- meaning.
+  -- A console has no keyboard, no bar and no wallpaper. The keys that its
+  -- gamepad sends keep their meaning.
   if not shellConsole then
     hl.exec_cmd("xremap ~/.config/xremap/config.yml")
-    hl.exec_cmd("tailscale-systray")
-    hl.exec_cmd("nm-applet --indicator")
-    hl.exec_cmd("blueman-applet")
     hl.exec_cmd("awww-daemon")
-    hl.exec_cmd("gtk-applet-script-menu")
-    hl.exec_cmd("systemctl start --user polkit-gnome-authentication-agent-1")
   end
   hl.exec_cmd(idleDaemon .. " &")
 

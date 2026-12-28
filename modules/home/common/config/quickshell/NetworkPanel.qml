@@ -10,27 +10,25 @@ Item {
 
     enum Page {
         List,
-        Password,
+        Login,
         Details,
-        Share
+        Share,
+        Forget
     }
 
-    readonly property bool typing: SystemActions.consoleShell && page === NetworkPanel.Page.Password
+    readonly property bool typing: SystemActions.consoleShell && page === NetworkPanel.Page.Login
     property int page: NetworkPanel.Page.List
     property WifiNetwork selectedNetwork: null
-    property string password: ""
-    property bool passwordVisible: false
-    property string errorMessage: ""
+    property bool hiddenLogin: false
 
     readonly property var sortedNetworks: NetworkService.networks
 
     signal requestClose
+    signal requestMenu(string menu)
 
     implicitWidth: Theme.metrics.menuWidth
     implicitHeight: {
         switch (page) {
-        case NetworkPanel.Page.Password:
-            return Theme.metrics.panelDialogHeight;
         case NetworkPanel.Page.Details:
         case NetworkPanel.Page.Share:
             return Theme.metrics.panelExtraTallHeight;
@@ -43,17 +41,15 @@ Item {
     function showList() {
         page = NetworkPanel.Page.List;
         selectedNetwork = null;
-        password = "";
-        errorMessage = "";
+        hiddenLogin = false;
         forceActiveFocus();
     }
 
-    function beginPassword(network) {
+    function beginLogin(network) {
         selectedNetwork = network;
-        page = NetworkPanel.Page.Password;
-        password = "";
-        errorMessage = "";
-        Qt.callLater(() => passwordInput.forceActiveFocus());
+        hiddenLogin = network === null;
+        NetworkService.lastError = "";
+        page = NetworkPanel.Page.Login;
     }
 
     function showDetails(network) {
@@ -62,21 +58,14 @@ Item {
     }
 
     function back() {
-        if (page === NetworkPanel.Page.Share)
+        if (page === NetworkPanel.Page.Share || page === NetworkPanel.Page.Forget)
             page = NetworkPanel.Page.Details;
         else
             showList();
     }
 
-    function connectPending() {
-        if (page !== NetworkPanel.Page.Password || !selectedNetwork || password.length < 8)
-            return;
-        errorMessage = "";
-        NetworkService.connectNetwork(selectedNetwork, password);
-    }
-
     onSelectedNetworkChanged: {
-        if (!selectedNetwork && page !== NetworkPanel.Page.List)
+        if (!selectedNetwork && !hiddenLogin && page !== NetworkPanel.Page.List)
             showList();
     }
 
@@ -86,7 +75,7 @@ Item {
         if (root.typing)
             KeyboardService.close();
     }
-    // A console has no keyboard, and this page has only the password to type.
+    // A console has no keyboard, and this page has only the login to type.
     onTypingChanged: {
         if (root.typing)
             KeyboardService.open();
@@ -108,15 +97,11 @@ Item {
     }
 
     Connections {
-        target: NetworkService
+        target: AgentService
 
-        function onActiveNetworkChanged() {
-            if (root.page === NetworkPanel.Page.Password && root.selectedNetwork === NetworkService.activeNetwork)
+        function onConnectionFinished(ssid, error) {
+            if (root.page === NetworkPanel.Page.Login && error.length === 0)
                 root.showList();
-        }
-
-        function onLastErrorChanged() {
-            root.errorMessage = NetworkService.lastError;
         }
     }
 
@@ -127,22 +112,25 @@ Item {
 
         MenuHeader {
             Layout.fillWidth: true
-            title: root.page === NetworkPanel.Page.List || !root.selectedNetwork ? "Network" : root.selectedNetwork.name || "Hidden network"
-            subtitle: {
-                switch (root.page) {
-                case NetworkPanel.Page.Password:
-                    return "Enter the network password";
-                case NetworkPanel.Page.Details:
-                    return "Network details";
-                case NetworkPanel.Page.Share:
-                    return "Share the network";
-                default:
-                    return NetworkService.status;
-                }
-            }
+            title: root.page === NetworkPanel.Page.List ? "Network" : root.selectedNetwork?.name || "Hidden network"
             showBack: root.page !== NetworkPanel.Page.List
             onBack: root.back()
             onClose: root.requestClose()
+            actions: [
+                HeaderButton {
+                    visible: root.page === NetworkPanel.Page.List && TailscaleService.selectable
+                    icon: "\ue0da"
+                    attention: TailscaleService.exitNodeOffline
+                    tooltip: `Tailscale: ${TailscaleService.status}`
+                    onActivated: root.requestMenu("tailscale")
+                },
+                HeaderButton {
+                    visible: root.page === NetworkPanel.Page.List && NetworkService.wifiAvailable
+                    icon: "\ue145"
+                    tooltip: "Join a hidden network"
+                    onActivated: root.beginLogin(null)
+                }
+            ]
         }
 
         ColumnLayout {
@@ -228,6 +216,7 @@ Item {
                         spacing: 0
 
                         Text {
+                            Layout.fillWidth: true
                             text: "Wi-Fi"
                             color: ShellPalette.foreground
                             font.family: Theme.font.plain
@@ -236,6 +225,7 @@ Item {
                         }
 
                         Text {
+                            Layout.fillWidth: true
                             text: NetworkService.wifiEnabled ? "On" : "Off"
                             color: ShellPalette.foregroundMuted
                             font.family: Theme.font.plain
@@ -252,8 +242,8 @@ Item {
 
             Text {
                 Layout.fillWidth: true
-                visible: root.errorMessage.length > 0
-                text: root.errorMessage
+                visible: NetworkService.lastError.length > 0
+                text: NetworkService.lastError
                 textFormat: Text.PlainText
                 color: ShellPalette.foreground
                 wrapMode: Text.Wrap
@@ -273,133 +263,22 @@ Item {
                 font.pixelSize: Theme.font.bodyMediumSize
             }
 
-            ListView {
-                id: networkList
-
-                keyNavigationEnabled: false
-
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: NetworkService.wifiAvailable && count > 0
-                clip: true
+            MenuList {
+                visible: NetworkService.wifiAvailable && networkModel.values.length > 0
                 spacing: Theme.metrics.listSpacing
-                boundsBehavior: Flickable.StopAtBounds
-                model: networkModel
 
-                delegate: NetworkRow {
-                    required property var modelData
+                Repeater {
+                    model: networkModel
 
-                    width: networkList.width
-                    network: modelData
-                    onPasswordRequested: network => root.beginPassword(network)
-                    onDetailsRequested: network => root.showDetails(network)
-                }
-            }
-        }
+                    NetworkRow {
+                        required property var modelData
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: root.page === NetworkPanel.Page.Password
-            spacing: Theme.space.medium
-
-            Item {
-                Layout.fillHeight: true
-            }
-
-            Text {
-                Layout.alignment: Qt.AlignHCenter
-                text: "\ue63e"
-                color: ShellPalette.foreground
-                font.family: Theme.font.symbols
-                font.pixelSize: Theme.icon.extraLarge
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: Theme.metrics.textFieldHeight
-                radius: Theme.shape.medium
-                color: ShellPalette.surface
-                border.width: passwordInput.activeFocus ? Theme.metrics.focusStroke : Theme.metrics.stroke
-                border.color: passwordInput.activeFocus ? ShellPalette.foreground : ShellPalette.indicator
-
-                TextInput {
-                    id: passwordInput
-
-                    anchors.left: parent.left
-                    anchors.right: showPassword.left
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.leftMargin: Theme.space.medium
-                    anchors.rightMargin: Theme.space.small
-                    text: root.password
-                    color: ShellPalette.foreground
-                    selectionColor: ShellPalette.indicator
-                    selectedTextColor: ShellPalette.foreground
-                    echoMode: root.passwordVisible ? TextInput.Normal : TextInput.Password
-                    verticalAlignment: TextInput.AlignVCenter
-                    clip: true
-                    font.family: Theme.font.plain
-                    font.pixelSize: Theme.font.bodyLargeSize
-                    onTextChanged: root.password = text
-                    Keys.onReturnPressed: root.connectPending()
-                }
-
-                Text {
-                    id: showPassword
-
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.rightMargin: Theme.space.medium
-                    text: root.passwordVisible ? "\ue8f5" : "\ue8f4"
-                    color: ShellPalette.foregroundMuted
-                    font.family: Theme.font.symbols
-                    font.pixelSize: Theme.icon.small
-
-                    ActionArea {
-                        anchors.margins: -Theme.space.medium
-                        cornerRadius: Theme.shape.full
-                        onActivated: root.passwordVisible = !root.passwordVisible
+                        width: parent?.width ?? 0
+                        network: modelData
+                        onLoginRequested: network => root.beginLogin(network)
+                        onDetailsRequested: network => root.showDetails(network)
                     }
                 }
-            }
-
-            Text {
-                Layout.fillWidth: true
-                visible: root.errorMessage.length > 0
-                text: root.errorMessage
-                textFormat: Text.PlainText
-                color: ShellPalette.foreground
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                font.family: Theme.font.plain
-                font.pixelSize: Theme.font.bodySmallSize
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: Theme.metrics.primaryButtonHeight
-                radius: Theme.shape.full
-                color: root.password.length >= 8 ? ShellPalette.foreground : ShellPalette.indicator
-
-                Text {
-                    anchors.centerIn: parent
-                    text: root.selectedNetwork && NetworkService.connectingNetwork === root.selectedNetwork ? "Connecting..." : "Connect"
-                    color: root.password.length >= 8 ? ShellPalette.background : ShellPalette.foregroundMuted
-                    font.family: Theme.font.plain
-                    font.pixelSize: Theme.font.labelLargeSize
-                    font.weight: Theme.font.labelLargeWeight
-                }
-
-                ActionArea {
-                    enabled: root.password.length >= 8 && root.selectedNetwork && NetworkService.connectingNetwork !== root.selectedNetwork
-                    cornerRadius: parent.radius
-                    onActivated: root.connectPending()
-                }
-            }
-
-            Item {
-                Layout.fillHeight: true
             }
         }
 
@@ -409,14 +288,27 @@ Item {
             visible: sourceComponent !== null
             sourceComponent: {
                 switch (root.page) {
+                case NetworkPanel.Page.Login:
+                    return loginComponent;
                 case NetworkPanel.Page.Details:
                     return detailsComponent;
                 case NetworkPanel.Page.Share:
                     return shareComponent;
+                case NetworkPanel.Page.Forget:
+                    return forgetComponent;
                 default:
                     return null;
                 }
             }
+        }
+    }
+
+    Component {
+        id: loginComponent
+
+        NetworkLogin {
+            network: root.selectedNetwork
+            Component.onCompleted: Qt.callLater(begin)
         }
     }
 
@@ -426,6 +318,7 @@ Item {
         NetworkDetails {
             network: root.selectedNetwork
             onShareRequested: root.page = NetworkPanel.Page.Share
+            onForgetRequested: root.page = NetworkPanel.Page.Forget
         }
     }
 
@@ -434,6 +327,21 @@ Item {
 
         NetworkShare {
             network: root.selectedNetwork
+        }
+    }
+
+    Component {
+        id: forgetComponent
+
+        ConfirmAction {
+            icon: "\ue872"
+            title: "Forget"
+            prompt: "Delete the login of this network from this device?"
+            onCancelled: root.back()
+            onConfirmed: {
+                NetworkService.forgetNetwork(root.selectedNetwork);
+                root.showList();
+            }
         }
     }
 }

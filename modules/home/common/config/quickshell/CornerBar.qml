@@ -24,7 +24,7 @@ Item {
     readonly property bool audioDisplay: /hdmi|displayport/i.test(audioIdentity)
     readonly property string audioIcon: audioHeadphones ? "\ue310" : audioDisplay ? "\ue333" : audioMuted ? "\ue04f" : audioVolume < 0.5 ? "\ue04d" : "\ue050"
     readonly property string audioTooltip: audioAvailable ? `${audioSink.description} - ${Math.round(audioVolume * 100)}%${audioMuted ? " muted" : ""}` : "No audio output"
-    readonly property string networkTooltip: NetworkService.link === NetworkService.Link.Down ? NetworkService.status : `${NetworkService.connectionName}\n${NetworkService.status}`
+    readonly property string networkTooltip: NetworkService.link === NetworkService.Link.Down ? NetworkService.status : `${NetworkService.connectionName}\n${NetworkService.status}${TailscaleService.exitNode ? `\n${TailscaleService.status}` : ""}`
     readonly property int brightnessPercent: BrightnessService.percent
 
     readonly property int blockSize: thickness - gap * 2
@@ -147,7 +147,7 @@ Item {
         height: root.blockSize
         radius: root.blockRadius
         icon: NetworkService.icon
-        badgeIcon: NetworkService.badge
+        badgeIcon: NetworkService.badge || (TailscaleService.exitNodeOffline ? "\ue002" : TailscaleService.exitNode ? "\ue0da" : "")
         active: NetworkService.link !== NetworkService.Link.Down
         level: NetworkService.signalLevel
         tooltip: root.networkTooltip

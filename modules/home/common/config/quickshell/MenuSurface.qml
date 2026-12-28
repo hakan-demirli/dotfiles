@@ -73,6 +73,12 @@ Rectangle {
                 return deadlinesComponent;
             case "notifications":
                 return notificationsComponent;
+            case "disks":
+                return diskComponent;
+            case "tailscale":
+                return tailscaleComponent;
+            case "apps":
+                return appsComponent;
             case "tray":
                 return trayComponent;
             case "recording":
@@ -113,6 +119,7 @@ Rectangle {
 
         NetworkPanel {
             onRequestClose: root.requestClose()
+            onRequestMenu: menu => root.requestMenu(menu)
         }
     }
 
@@ -187,6 +194,31 @@ Rectangle {
 
         NotificationPanel {
             onRequestClose: root.requestClose()
+        }
+    }
+
+    Component {
+        id: diskComponent
+
+        DiskPanel {
+            onRequestClose: root.requestClose()
+        }
+    }
+
+    Component {
+        id: tailscaleComponent
+
+        TailscalePanel {
+            onRequestClose: root.requestClose()
+        }
+    }
+
+    Component {
+        id: appsComponent
+
+        AppsPanel {
+            onRequestClose: root.requestClose()
+            onRequestMenu: menu => root.requestMenu(menu)
         }
     }
 

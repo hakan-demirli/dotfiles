@@ -33,12 +33,8 @@ ColumnLayout {
         ];
         if (accessPoint) {
             rows.push({
-                label: "Band",
-                value: NetworkService.bandName(accessPoint.band)
-            });
-            rows.push({
                 label: "Channel",
-                value: `${accessPoint.channel} (${accessPoint.frequency} MHz)`
+                value: [`${accessPoint.channel} (${NetworkService.bandName(accessPoint.band)})`, ...bands.filter(band => band !== accessPoint.band).map(band => `also ${NetworkService.bandName(band)}`)].join(", ")
             });
             if (accessPoint.rate > 0)
                 rows.push({
@@ -50,11 +46,6 @@ ColumnLayout {
                 value: accessPoint.bssid
             });
         }
-        if (bands.length > 1)
-            rows.push({
-                label: "Available bands",
-                value: bands.map(band => NetworkService.bandName(band)).join(", ")
-            });
         if (connected && addressing) {
             if (addressing.address.length > 0)
                 rows.push({
@@ -76,6 +67,7 @@ ColumnLayout {
     }
 
     signal shareRequested
+    signal forgetRequested
 
     spacing: Theme.space.small
 
@@ -187,55 +179,80 @@ ColumnLayout {
         }
     }
 
+    // Both buttons are as wide as the longer one.
+    TextMetrics {
+        id: widestLabel
+
+        text: "Ping internet"
+        font.family: Theme.font.plain
+        font.pixelSize: Theme.font.labelMediumSize
+        font.weight: Theme.font.labelMediumWeight
+    }
+
     Rectangle {
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.maximumHeight: implicitHeight
-        implicitHeight: root.details.length * Theme.metrics.compactButtonHeight + Theme.space.small * 2
+        implicitHeight: (root.details.length + (root.connected ? 2 : 0)) * Theme.metrics.compactButtonHeight + Theme.space.small * 2
         radius: Theme.shape.large
         color: ShellPalette.surface
         border.width: Theme.metrics.stroke
         border.color: ShellPalette.indicator
 
-        ListView {
-            id: detailList
-
-            keyNavigationEnabled: false
-
+        MenuList {
             anchors.fill: parent
-            anchors.margins: Theme.space.small
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: root.details
+            anchors.margins: Theme.space.extraSmall
+            spacing: 0
 
-            delegate: RowLayout {
-                id: detail
+            Repeater {
+                model: root.details
 
-                required property var modelData
+                RowLayout {
+                    id: detail
 
-                width: detailList.width
-                height: Theme.metrics.compactButtonHeight
-                spacing: Theme.space.medium
+                    required property var modelData
 
-                Text {
-                    Layout.leftMargin: Theme.space.small
-                    text: detail.modelData.label
-                    color: ShellPalette.foregroundMuted
-                    font.family: Theme.font.plain
-                    font.pixelSize: Theme.font.bodyMediumSize
+                    width: parent?.width ?? 0
+                    height: Theme.metrics.compactButtonHeight
+                    spacing: Theme.space.medium
+
+                    Text {
+                        Layout.leftMargin: Theme.space.small
+                        text: detail.modelData.label
+                        color: ShellPalette.foregroundMuted
+                        font.family: Theme.font.plain
+                        font.pixelSize: Theme.font.bodyMediumSize
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        Layout.rightMargin: Theme.space.small
+                        text: detail.modelData.value
+                        textFormat: Text.PlainText
+                        color: ShellPalette.foreground
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideRight
+                        font.family: Theme.font.mono
+                        font.pixelSize: Theme.font.bodyMediumSize
+                    }
                 }
+            }
 
-                Text {
-                    Layout.fillWidth: true
-                    Layout.rightMargin: Theme.space.small
-                    text: detail.modelData.value
-                    textFormat: Text.PlainText
-                    color: ShellPalette.foreground
-                    horizontalAlignment: Text.AlignRight
-                    elide: Text.ElideRight
-                    font.family: Theme.font.mono
-                    font.pixelSize: Theme.font.bodyMediumSize
-                }
+            PingRow {
+                visible: root.connected
+                width: parent?.width ?? 0
+                label: "Ping router"
+                buttonWidth: widestLabel.advanceWidth + Theme.space.medium * 2
+                host: root.addressing?.gateway ?? ""
+                device: root.interfaceName
+            }
+
+            PingRow {
+                visible: root.connected
+                width: parent?.width ?? 0
+                label: "Ping internet"
+                buttonWidth: widestLabel.advanceWidth + Theme.space.medium * 2
+                host: "1.1.1.1"
             }
         }
     }
@@ -244,25 +261,38 @@ ColumnLayout {
         Layout.fillHeight: true
     }
 
-    Rectangle {
+    RowLayout {
         Layout.fillWidth: true
-        visible: root.network !== null && NetworkService.shareable(root.network)
-        implicitHeight: Theme.metrics.primaryButtonHeight
-        radius: Theme.shape.full
-        color: ShellPalette.foreground
+        spacing: Theme.space.small
 
-        Text {
-            anchors.centerIn: parent
-            text: "Share"
-            color: ShellPalette.background
-            font.family: Theme.font.plain
-            font.pixelSize: Theme.font.labelLargeSize
-            font.weight: Theme.font.labelLargeWeight
+        ChoiceButton {
+            Layout.fillWidth: true
+            visible: root.network?.known ?? false
+            implicitHeight: Theme.metrics.primaryButtonHeight
+            text: "Forget"
+            onActivated: root.forgetRequested()
         }
 
-        ActionArea {
-            cornerRadius: parent.radius
-            onActivated: root.shareRequested()
+        Rectangle {
+            Layout.fillWidth: true
+            visible: root.network !== null && NetworkService.shareable(root.network)
+            implicitHeight: Theme.metrics.primaryButtonHeight
+            radius: Theme.shape.full
+            color: ShellPalette.foreground
+
+            Text {
+                anchors.centerIn: parent
+                text: "Share"
+                color: ShellPalette.background
+                font.family: Theme.font.plain
+                font.pixelSize: Theme.font.labelLargeSize
+                font.weight: Theme.font.labelLargeWeight
+            }
+
+            ActionArea {
+                cornerRadius: parent.radius
+                onActivated: root.shareRequested()
+            }
         }
     }
 }

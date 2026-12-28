@@ -93,6 +93,8 @@ in
       ".config/mozilla" = "persistent";
       ".config/pi" = "persistent";
       ".config/sops/age" = "persistent";
+      # The certificates of the Wi-Fi logins.
+      ".local/share/desktop-agent" = "persistent";
       ".local/share/state" = "persistent";
       ".local/share/opencode" = "persistent";
       ".local/state/bash" = "persistent";

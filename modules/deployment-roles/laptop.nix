@@ -30,10 +30,17 @@
       ];
     };
 
+    # The shell of the desktop is the agent for polkit and for the pairings.
+    blueman.enable = lib.mkForce false;
+    # It mounts the disks too.
+    devmon.enable = lib.mkForce false;
+
     yubikey.pamOrigin = "pam://${owner.username}-sudo";
 
     displayManager.sddm.theme = "sddm-astronaut-theme";
   };
+
+  systemd.user.services.polkit-gnome-authentication-agent-1.enable = false;
 
   users.users.${owner.username}.linger = true;
 

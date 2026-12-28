@@ -27,6 +27,9 @@ in
 
     wifiProfiles.enable = true;
 
+    # The shell selects the exit node without the password of an administrator.
+    tailscale.extraSetFlags = [ "--operator=${owner.username}" ];
+
     rsyncd = {
       enable = true;
       socketActivated = true;
