@@ -50,6 +50,9 @@ let
     cleanup() {
       kill $SUN_PID $HYPR_PID 2>/dev/null || true
       wait $SUN_PID $HYPR_PID 2>/dev/null || true
+      # A Hyprland that crashed leaves these active. rd.sh then takes the session
+      # for a desktop, and starts a Sunshine that finds no screen.
+      systemctl --user stop hyprland-session.target graphical-session.target 2>/dev/null || true
     }
     trap cleanup EXIT
     trap "exit 0" TERM INT
