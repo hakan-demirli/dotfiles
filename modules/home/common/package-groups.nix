@@ -61,7 +61,6 @@ rec {
         wget
         yek
         zip
-        (pickNur "uncomment")
         (pickNur "flake-updater")
       ]
       ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ verible ]
