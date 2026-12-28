@@ -131,6 +131,8 @@ in
 {
   flake = {
     lib = {
+      # The home configurations take it from here, because they do not read modules/pkgs.
+      crossCompiled = import ../pkgs/cross-compiled.nix;
       inherit
         inventory
         codegen

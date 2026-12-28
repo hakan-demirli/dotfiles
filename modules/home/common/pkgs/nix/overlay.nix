@@ -1,9 +1,15 @@
+{ crossCompiled }:
 final: prev:
 let
   callPkgs = path: extra: final.callPackage path ({ pkgs = final; } // extra);
+  cross = crossCompiled {
+    inherit (final) lib;
+    inherit prev;
+    pkgs = final;
+  };
 in
 {
-  hyprlock = prev.hyprlock.overrideAttrs (oldAttrs: {
+  hyprlock = (cross.package "hyprlock").overrideAttrs (oldAttrs: {
     patches = (oldAttrs.patches or [ ]) ++ [
       # https://github.com/hyprwm/hyprlock/pull/1091
       ./patches/hyprlock-defer-auth-until-locked.patch
@@ -17,14 +23,16 @@ in
       ./patches/hyprlock-unlock-without-fade-out.patch
     ];
   });
-  mangohud = prev.mangohud.overrideAttrs (oldAttrs: {
-    patches = (oldAttrs.patches or [ ]) ++ [
-      # The GPU of a Qualcomm SoC on the mainline msm driver shows its load.
-      ./patches/mangohud-msm-dpu-fdinfo.patch
-      # A battery with a name without BAT, such as qcom-battmgr-bat, shows its power.
-      ./patches/mangohud-find-batteries-by-type.patch
-    ];
-  });
+  mangohud =
+    ((cross.package "mangohud").override { inherit (final) linuxPackages; }).overrideAttrs
+      (oldAttrs: {
+        patches = (oldAttrs.patches or [ ]) ++ [
+          # The GPU of a Qualcomm SoC on the mainline msm driver shows its load.
+          ./patches/mangohud-msm-dpu-fdinfo.patch
+          # A battery with a name without BAT, such as qcom-battmgr-bat, shows its power.
+          ./patches/mangohud-find-batteries-by-type.patch
+        ];
+      });
   # https://github.com/NixOS/nixpkgs/pull/608027
   better-adb-sync = prev.better-adb-sync.overridePythonAttrs { pname = "betteradbsync"; };
   # https://github.com/NixOS/nixpkgs/pull/607248
@@ -91,20 +99,28 @@ in
 }
 // prev.lib.optionalAttrs prev.stdenv.hostPlatform.isAarch64 {
   # The V4L2 decoders of ARM SoCs return DRM PRIME frames with this patch, so
-  # Moonlight renders them without copying each frame through the CPU.
+  # Moonlight renders them without copying each frame through the CPU. The hook
+  # of qmake permits one Qt only, so Moonlight itself has no cross compiler.
   moonlight-qt =
     (prev.moonlight-qt.override {
-      ffmpeg = prev.ffmpeg.overrideAttrs (oldAttrs: {
-        patches = (oldAttrs.patches or [ ]) ++ [
-          # https://github.com/LibreELEC/LibreELEC.tv/tree/master/packages/multimedia/ffmpeg/patches/v4l2-drmprime
-          (final.fetchurl {
-            url = "https://raw.githubusercontent.com/LibreELEC/LibreELEC.tv/cd0c6aab93d91cfd1a6043753c80616f551f5218/packages/multimedia/ffmpeg/patches/v4l2-drmprime/0001-v4l2-drmprime.patch";
-            hash = "sha256-NAbLTsoaovRNYhAqmaOT4TVFvZKmS9lam00g+67at64=";
-          })
-        ];
-        # FATE expects decoders without a pixel format list, and the patch declares one.
-        doCheck = false;
-      });
+      ffmpeg =
+        ((cross.package "ffmpeg").override {
+          # nixpkgs leaves these out of a cross build.
+          withAss = true;
+          withNvcodec = true;
+          withVpx = true;
+        }).overrideAttrs
+          (oldAttrs: {
+            patches = (oldAttrs.patches or [ ]) ++ [
+              # https://github.com/LibreELEC/LibreELEC.tv/tree/master/packages/multimedia/ffmpeg/patches/v4l2-drmprime
+              (final.fetchurl {
+                url = "https://raw.githubusercontent.com/LibreELEC/LibreELEC.tv/cd0c6aab93d91cfd1a6043753c80616f551f5218/packages/multimedia/ffmpeg/patches/v4l2-drmprime/0001-v4l2-drmprime.patch";
+                hash = "sha256-NAbLTsoaovRNYhAqmaOT4TVFvZKmS9lam00g+67at64=";
+              })
+            ];
+            # FATE expects decoders without a pixel format list, and the patch declares one.
+            doCheck = false;
+          });
     }).overrideAttrs
       (oldAttrs: {
         # A program that pairs with a PIN gets the result as the exit status.

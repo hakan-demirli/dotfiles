@@ -82,7 +82,9 @@ in
     ./modules/fleet-home-upgrade.nix
   ];
 
-  nixpkgs.overlays = [ (import ./pkgs/nix/overlay.nix) ];
+  nixpkgs.overlays = [
+    (import ./pkgs/nix/overlay.nix { inherit (inputs.self.lib) crossCompiled; })
+  ];
 
   news.display = "silent";
 
