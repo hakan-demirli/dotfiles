@@ -9,6 +9,7 @@ let
   inherit (inputs.self.lib) tailnet tailnetZone;
   inherit (config.services.tailnet-sites) sites;
   tailnetAddress = tailnet.addresses.${host.id};
+  nixbotSite = "ci.${tailnetZone}";
 in
 {
   options.services.tailnet-sites.sites = lib.mkOption {
@@ -21,7 +22,7 @@ in
     tailnet-sites.sites = {
       ${tailnetZone} = config.services.homepage.port;
       ${inputs.self.lib.forge.site} = config.cluster.services.forgejo.port;
-      "ci.${tailnetZone}" = config.cluster.services.nixbot.port;
+      ${nixbotSite} = config.cluster.services.nixbot.port;
     };
 
     headscale.settings.dns = {
@@ -42,7 +43,13 @@ in
           extraConfig = ''
             @outside not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
             abort @outside
-            reverse_proxy 127.0.0.1:${toString port}
+            ${
+              # nixbot refuses a click on a page that did not come from its own address.
+              if name == nixbotSite then
+                "redir http://${tailnet.fqdn host.id}:${toString port}{uri}"
+              else
+                "reverse_proxy 127.0.0.1:${toString port}"
+            }
           '';
         }
       ) sites
