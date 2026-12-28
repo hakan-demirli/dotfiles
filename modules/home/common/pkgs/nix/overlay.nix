@@ -94,6 +94,15 @@ in
       ./patches/mangohud-find-batteries-by-type.patch
     ];
   });
+  # https://github.com/NixOS/nixpkgs/pull/608027
+  better-adb-sync = prev.better-adb-sync.overridePythonAttrs { pname = "betteradbsync"; };
+  # https://github.com/NixOS/nixpkgs/pull/607248
+  npm-lockfile-fix = prev.npm-lockfile-fix.overridePythonAttrs (oldAttrs: {
+    postPatch = ''
+      substituteInPlace setup.py \
+        --replace-fail 'version="0.1.0"' 'version="${oldAttrs.version}"'
+    '';
+  });
   # opencode = prev.opencode.overrideAttrs (
   #   finalAttrs: oldAttrs: {
   #     version = "43b51f09-cache-fixes";
