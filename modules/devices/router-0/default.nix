@@ -35,6 +35,22 @@ import ../_openwrt-router args {
             ];
           };
         }
+        {
+          name = "bulb-0";
+          ipv4 = "192.168.70.3";
+          mac.path = [
+            "iot"
+            "devices"
+            "bulb_0_mac"
+          ];
+          lanAccess = {
+            name = "Shelly-Bulb-Web";
+            ports = [
+              80
+              443
+            ];
+          };
+        }
       ];
     }
     {
