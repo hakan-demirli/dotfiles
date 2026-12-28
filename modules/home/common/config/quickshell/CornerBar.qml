@@ -105,9 +105,9 @@ Item {
         radius: root.blockRadius
         icon: "\ue5c3"
 
-        badgeIcon: NotificationService.doNotDisturb ? "\ue644" : NotificationService.unseen > 0 ? "\ue7f4" : ""
+        badgeIcon: NotificationService.doNotDisturb ? "\ue644" : NotificationService.unseen > 0 ? "\ue7f4" : TrayService.attention ? "\ue645" : ""
         active: true
-        tooltip: NotificationService.doNotDisturb ? "Do not disturb" : NotificationService.unseen > 0 ? `${NotificationService.unseen} new notifications` : "Control centre"
+        tooltip: NotificationService.doNotDisturb ? "Do not disturb" : NotificationService.unseen > 0 ? `${NotificationService.unseen} new notifications` : TrayService.attention ? "An app needs attention" : "Control centre"
         tooltipPlacement: "top"
         onActivated: root.menuRequested("control")
         onContextActivated: root.menuRequested("notifications")

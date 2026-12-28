@@ -119,6 +119,27 @@ Item {
             }
         }
 
+        Flow {
+            Layout.fillWidth: true
+            visible: TrayService.items.length > 0
+            spacing: Theme.space.small
+
+            Repeater {
+                model: TrayService.items
+
+                TrayButton {
+                    required property var modelData
+
+                    item: modelData
+                    onLaunched: root.requestClose()
+                    onMenuRequested: {
+                        TrayService.selected = item;
+                        root.requestMenu("tray");
+                    }
+                }
+            }
+        }
+
         GridLayout {
             Layout.fillWidth: true
             columns: Theme.metrics.menuColumns

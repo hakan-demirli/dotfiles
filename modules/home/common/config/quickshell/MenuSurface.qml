@@ -73,6 +73,8 @@ Rectangle {
                 return deadlinesComponent;
             case "notifications":
                 return notificationsComponent;
+            case "tray":
+                return trayComponent;
             case "recording":
                 return recordingComponent;
             case "power":
@@ -184,6 +186,14 @@ Rectangle {
         id: notificationsComponent
 
         NotificationPanel {
+            onRequestClose: root.requestClose()
+        }
+    }
+
+    Component {
+        id: trayComponent
+
+        TrayPanel {
             onRequestClose: root.requestClose()
         }
     }
