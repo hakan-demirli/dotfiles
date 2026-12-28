@@ -1561,7 +1561,7 @@ let
       unit,
       max ? null,
       softMax ? null,
-      decimals ? 1,
+      decimals ? null,
       description ? "",
     }:
     lib.recursiveUpdate
@@ -1594,10 +1594,7 @@ let
             sortBy = "Last";
             sortDesc = true;
           };
-          tooltip = {
-            hideZeros = true;
-            maxHeight = 118;
-          };
+          tooltip.hideZeros = true;
         };
       };
   resourceGraphs = [
@@ -3610,7 +3607,7 @@ let
       metadata.name = fleetUid;
       spec = {
         annotations = [ ];
-        cursorSync = "Tooltip";
+        cursorSync = "Crosshair";
         description = "Host states, warnings, load, storage, disk health, batteries, and deployment state for the managed fleet.";
         editable = false;
         elements = lib.listToAttrs (
