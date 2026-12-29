@@ -148,6 +148,7 @@ in
         deployPlan
         secretScope
         ;
+      newerMangohud = import ../pkgs/mangohud.nix;
     };
 
     inherit (builder) nixosConfigurations darwinConfigurations nixosModules;

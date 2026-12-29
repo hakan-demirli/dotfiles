@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   owner,
@@ -121,6 +122,15 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf enabled {
+      nixpkgs.overlays = [
+        (final: prev: {
+          mangohud = inputs.self.lib.newerMangohud {
+            inherit (final) lib;
+            pkgs = final;
+          } prev.mangohud;
+        })
+      ];
+
       environment.systemPackages = [
         rd
         (mkRdCommand "rd-start.sh" "start")

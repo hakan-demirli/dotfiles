@@ -83,7 +83,10 @@ in
   ];
 
   nixpkgs.overlays = [
-    (import ./pkgs/nix/overlay.nix { inherit (inputs.infra-lib.lib) crossCompiled; })
+    (import ./pkgs/nix/overlay.nix {
+      inherit (inputs.infra-lib.lib) crossCompiled;
+      inherit (inputs.self.lib) newerMangohud;
+    })
   ];
 
   news.display = "silent";

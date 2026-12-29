@@ -1,4 +1,4 @@
-{ crossCompiled }:
+{ crossCompiled, newerMangohud }:
 final: prev:
 let
   callPkgs = path: extra: final.callPackage path ({ pkgs = final; } // extra);
@@ -23,16 +23,10 @@ in
       ./patches/hyprlock-unlock-without-fade-out.patch
     ];
   });
-  mangohud =
-    ((cross.package "mangohud").override { inherit (final) linuxPackages; }).overrideAttrs
-      (oldAttrs: {
-        patches = (oldAttrs.patches or [ ]) ++ [
-          # The GPU of a Qualcomm SoC on the mainline msm driver shows its load.
-          ./patches/mangohud-msm-dpu-fdinfo.patch
-          # A battery with a name without BAT, such as qcom-battmgr-bat, shows its power.
-          ./patches/mangohud-find-batteries-by-type.patch
-        ];
-      });
+  mangohud = newerMangohud {
+    inherit (final) lib;
+    pkgs = final;
+  } ((cross.package "mangohud").override { inherit (final) linuxPackages; });
   # https://github.com/NixOS/nixpkgs/pull/608027
   better-adb-sync = prev.better-adb-sync.overridePythonAttrs { pname = "betteradbsync"; };
   # https://github.com/NixOS/nixpkgs/pull/607248
