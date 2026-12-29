@@ -1,6 +1,11 @@
-{ pkgs, ... }:
+{
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 let
-  crossCompiled = pkgs.callPackage ../pkgs/cross-compiled.nix { };
+  crossCompiled = inputs.infra-lib.lib.crossCompiled { inherit lib pkgs; };
 in
 {
   programs.hyprland.package = (crossCompiled.package "hyprland").overrideAttrs (old: {

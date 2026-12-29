@@ -1,13 +1,18 @@
 {
+  inputs,
   lib,
   pkgs,
   owner,
   ...
 }:
 let
-  eden = (pkgs.callPackage ../pkgs/eden-cross.nix { }).overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./eden-fibers-read-the-data-of-their-host-thread.patch ];
-  });
+  eden =
+    (pkgs.callPackage ../pkgs/eden-cross.nix {
+      crossCompiled = inputs.infra-lib.lib.crossCompiled { inherit lib pkgs; };
+    }).overrideAttrs
+      (old: {
+        patches = (old.patches or [ ]) ++ [ ./eden-fibers-read-the-data-of-their-host-thread.patch ];
+      });
 
   emulator = platform: package: pkgs.callPackage ../pkgs/emulator.nix { inherit package platform; };
 in

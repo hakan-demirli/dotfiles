@@ -1,6 +1,9 @@
-{ lib, pkgs }:
+{
+  lib,
+  pkgs,
+  crossCompiled,
+}:
 let
-  crossCompiled = pkgs.callPackage ./cross-compiled.nix { };
   inherit (crossCompiled) buildPackages;
 in
 ((crossCompiled.package "eden").override {
