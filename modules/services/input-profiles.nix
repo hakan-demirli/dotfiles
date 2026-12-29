@@ -140,6 +140,37 @@ let
         "RightPaddle1"
       ];
     }
+    {
+      id = "lock";
+      name = "Lock";
+      description = "Unlocks the screen with any button, and keeps the sticks and the triggers from the game";
+      selectable = false;
+      mapping = [
+        (bind "Hold the left stick" { gamepad.axis.name = "LeftStick"; } [ ])
+        (bind "Hold the right stick" { gamepad.axis.name = "RightStick"; } [ ])
+        (bind "Hold the left trigger" (trigger "LeftTrigger") [ ])
+        (bind "Hold the right trigger" (trigger "RightTrigger") [ ])
+      ]
+      ++ map (name: bind "Unlock with ${name}" (button name) [ (key "KeyEnter") ]) [
+        "DPadUp"
+        "DPadDown"
+        "DPadLeft"
+        "DPadRight"
+        "South"
+        "East"
+        "North"
+        "West"
+        "LeftBumper"
+        "RightBumper"
+        "Start"
+        "Select"
+        "Guide"
+        "LeftStick"
+        "RightStick"
+        "LeftPaddle1"
+        "RightPaddle1"
+      ];
+    }
   ];
 
   yaml = pkgs.formats.yaml { };

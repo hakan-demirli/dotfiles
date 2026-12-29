@@ -17,6 +17,7 @@
       ;
   };
   codegen-smoke = import ./codegen-smoke.nix { inherit pkgs self inputs; };
+  console-sleep = import ./console-sleep.nix { inherit pkgs self lib; };
   desktop-agent = import ./desktop-agent.nix { inherit pkgs; };
   desktop-agent-types = import ./desktop-agent-types.nix { inherit pkgs; };
   device-lock-cli = import ./device-lock-cli.nix { inherit pkgs; };

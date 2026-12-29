@@ -8,7 +8,7 @@ hl.monitor({
 
 shellScale = 4 / 3
 shellConsole = true
-idleDaemon = "hypridle --config ~/.config/hypr/hypridle-no-lock.conf"
+idleDaemon = "hypridle --config ~/.config/hypr/hypridle-console.conf"
 sessionApps = {}
 sessionServices = { "quickshell.service", "desktop-agent.service", "game-library.service", "auto-refresh.service" }
 

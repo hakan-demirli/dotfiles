@@ -144,7 +144,7 @@ ShellRoot {
 
     Process {
         command: ["input-profile", "hold", "navigate"]
-        running: SystemActions.inputProfilesInstalled && (shell.navigating && menuWindow.visible || SystemActions.consoleShell && Launcher.navigation)
+        running: SystemActions.inputProfilesInstalled && !LockService.locked && (shell.navigating && menuWindow.visible || SystemActions.consoleShell && Launcher.navigation)
     }
 
     // A console has a home screen in place of a desktop.
