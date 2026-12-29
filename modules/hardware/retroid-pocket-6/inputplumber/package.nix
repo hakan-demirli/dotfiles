@@ -41,6 +41,8 @@ inputplumber.overrideAttrs (
       ./patches/0006-feat-ssc-stream-only-while-a-target-device-reads-mot.patch
       ./patches/0007-feat-source-poll-idle-evdev-and-SSC-devices-less-oft.patch
       ./patches/0008-fix-xpad-give-the-Xbox-360-target-only-the-buttons-o.patch
+      ./patches/0009-fix-XpadUinput-keep-sending-input-events-while-an-FF.patch
+      ./patches/0010-fix-CompositeDevice-report-FF-effects-that-no-source.patch
     ];
 
     cargoDeps = rustPlatform.fetchCargoVendor {

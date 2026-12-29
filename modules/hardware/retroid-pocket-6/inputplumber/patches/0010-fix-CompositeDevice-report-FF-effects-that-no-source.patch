@@ -1,0 +1,28 @@
+From 04f9b94f62504b24e654fba078d1c8013d45a6be Mon Sep 17 00:00:00 2001
+From: hakan-demirli <ehdemirli@proton.me>
+Date: Tue, 29 Dec 2026 05:07:21 +0300
+Subject: [PATCH] fix(CompositeDevice): report FF effects that no source device
+ takes as failed
+
+When no source device could upload an effect, the target got the answer
+that there is no effect ID, but the composite device still took one for
+it. Return after the answer, so the ID stays available.
+---
+ src/input/composite_device/mod.rs | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/input/composite_device/mod.rs b/src/input/composite_device/mod.rs
+index 8bb30a1..3e13ef5 100644
+--- a/src/input/composite_device/mod.rs
++++ b/src/input/composite_device/mod.rs
+@@ -874,6 +874,7 @@ impl CompositeDevice {
+                     if source_effect_ids.is_empty() {
+                         log::debug!("No source device available to handle FF effect");
+                         target_dev.send(None)?;
++                        return Ok(());
+                     }
+ 
+                     // If upload was successful, return an effect ID
+-- 
+2.56.1
+
