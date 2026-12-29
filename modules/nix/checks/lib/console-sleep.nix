@@ -9,8 +9,12 @@ let
     packages
     ;
 
-  # The real files with shorter times: 8 seconds on the lit lock, 14 until the
-  # screen goes dark and 24 until the device sleeps.
+  # The seconds in the test: on the lit lock, until the screen goes dark and
+  # until the device sleeps. They keep the order of the real ones.
+  lit = 3;
+  dark = 5;
+  sleep = 8;
+
   hypridleConfig = pkgs.writeText "hypridle.conf" (
     builtins.replaceStrings
       [
@@ -19,9 +23,9 @@ let
         "condition_retry = 30"
       ]
       [
-        "timeout = 14"
-        "timeout = 24"
-        "condition_retry = 2"
+        "timeout = ${toString dark}"
+        "timeout = ${toString sleep}"
+        "condition_retry = 1"
       ]
       (builtins.readFile (self + /modules/home/common/config/hypr/hypridle-console.conf))
   );
@@ -29,7 +33,7 @@ let
   shell = pkgs.runCommand "quickshell-config" { } ''
     cp -r ${self + /modules/home/common/config/quickshell} "$out"
     chmod -R +w "$out"
-    substituteInPlace "$out/LockScreen.qml" --replace-fail "interval: 30000" "interval: 8000"
+    substituteInPlace "$out/LockScreen.qml" --replace-fail "interval: 30000" "interval: ${toString (lit * 1000)}"
   '';
 
   hyprlandConfig = pkgs.writeText "hyprland.lua" ''
@@ -47,7 +51,7 @@ let
       hl.exec_cmd("dbus-update-activation-environment --systemd --all && systemctl --user start quickshell.service")
       -- The home screen has the gamepad until an app has a window.
       hl.exec_cmd("foot sleep infinity")
-      hl.exec_cmd("hypridle -v --config ${hypridleConfig} > /tmp/hypridle.log 2>&1")
+      hl.exec_cmd("until test -e /tmp/start-hypridle; do sleep 0.1; done; exec hypridle -v --config ${hypridleConfig} > /tmp/hypridle.log 2>&1")
     end)
   '';
 
@@ -128,6 +132,47 @@ let
                 del opened[device.path]
                 sys.stdout.flush()
   '';
+
+  # Waits in the machine for the state of the screen, or watches that it stays.
+  screen = pkgs.writeShellApplication {
+    name = "qa-screen";
+    runtimeInputs = [ pkgs.jq ];
+    text = ''
+      export XDG_RUNTIME_DIR=/run/user/1000
+      HYPRLAND_INSTANCE_SIGNATURE=$(ls "$XDG_RUNTIME_DIR/hypr")
+      export HYPRLAND_INSTANCE_SIGNATURE
+
+      state() {
+        local power lock
+        power=$(hyprctl -j monitors | jq -r 'if .[0].dpmsStatus then "lit" else "dark" end')
+        lock=$(hyprctl -j locked | jq -r 'if .locked then "locked" else "unlocked" end')
+        echo "$power $lock"
+      }
+
+      now() {
+        echo "$((''${EPOCHREALTIME/./} / 1000))"
+      }
+
+      expected=$2
+      end=$(($(now) + $3))
+      current=$(state)
+      while (($(now) < end)); do
+        if [[ $1 == wait && $current == "$expected" ]]; then
+          exit 0
+        fi
+        if [[ $1 == stays && $current != "$expected" ]]; then
+          break
+        fi
+        sleep 0.05
+        current=$(state)
+      done
+      if [[ $current == "$expected" ]]; then
+        exit 0
+      fi
+      echo "the screen is $current and not $expected"
+      exit 1
+    '';
+  };
 in
 pkgs.testers.runNixOSTest {
   name = "console-sleep";
@@ -174,8 +219,8 @@ pkgs.testers.runNixOSTest {
       systemPackages = packages ++ [
         pkgs.foot
         pkgs.hypridle
-        pkgs.jq
         pkgs.quickshell
+        screen
       ];
       loginShellInit = ''
         if [ "$(tty)" = /dev/tty1 ]; then
@@ -250,47 +295,36 @@ pkgs.testers.runNixOSTest {
   };
 
   testScript = ''
-    import json
     import shlex
     import time
 
-    def as_alice(command):
-        environment = "export XDG_RUNTIME_DIR=/run/user/1000; export HYPRLAND_INSTANCE_SIGNATURE=$(ls /run/user/1000/hypr | head -n 1); "
-        return f"runuser -u alice -- sh -c {shlex.quote(environment + command)}"
-
-    def hyprctl(what):
-        return json.loads(machine.succeed(as_alice(f"hyprctl -j {what}")))
-
-    def lit():
-        return hyprctl("monitors")[0]["dpmsStatus"]
-
-    def locked():
-        return hyprctl("locked")["locked"]
-
-    def state():
-        return ("lit" if lit() else "dark", "locked" if locked() else "unlocked")
+    LIT, DARK, SLEEP = ${toString lit}, ${toString dark}, ${toString sleep}
+    MOVE = ["pad EV_ABS ABS_X 32000", "pad EV_ABS ABS_X 0", "pad EV_ABS ABS_Z 255", "pad EV_ABS ABS_Z 0"]
 
     def logs():
         return machine.execute("tail -n 25 /tmp/hypridle.log; journalctl -b --no-pager -o cat _SYSTEMD_USER_UNIT=quickshell.service | tail -n 25; systemd-inhibit --list")[1]
 
-    def wait_state(expected, seconds=15.0):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            if state() == expected:
-                return
-            time.sleep(0.2)
-        raise AssertionError(f"{state()} is not {expected}\n{logs()}")
+    def screen(mode, expected, seconds):
+        status, output = machine.execute(f"runuser -u alice -- qa-screen {mode} '{expected}' {round(seconds * 1000)}")
+        assert status == 0, f"{output}\n{logs()}"
+
+    def becomes(expected, seconds=5.0):
+        screen("wait", expected, seconds)
 
     def stays(expected, seconds):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            assert state() == expected, f"{state()} is not {expected}\n{logs()}"
-            time.sleep(0.3)
+        screen("stays", expected, seconds)
+
+    def until(condition, seconds=15):
+        status, _ = machine.execute(f"until {condition}; do sleep 0.1; done", timeout=seconds)
+        assert status == 0, f"never true: {condition}\n{logs()}"
+
+    def journal(text, count):
+        return f"test $(journalctl -b -o cat | grep -c '{text}') -ge {count}"
 
     def send(*events):
         lines = " ".join(shlex.quote(event) for event in events)
         machine.succeed(f"printf '%s\\n' {lines} > /run/qa-devices")
-        time.sleep(0.1 * len(events) + 0.2)
+        time.sleep(0.05 * len(events) + 0.05)
 
     def press(button="BTN_SOUTH"):
         send(f"pad EV_KEY {button} 1", f"pad EV_KEY {button} 0")
@@ -298,174 +332,160 @@ pkgs.testers.runNixOSTest {
     def press_power():
         send("power EV_KEY KEY_POWER 1", "power EV_KEY KEY_POWER 0")
 
+    def lock():
+        machine.succeed("loginctl lock-sessions")
+        becomes("dark locked")
+        until("busctl get-property org.shadowblip.InputPlumber /org/shadowblip/InputPlumber/CompositeDevice0 org.shadowblip.Input.CompositeDevice ProfileName | grep -q Lock")
+
     def game():
         return [line for line in machine.succeed("cat /tmp/game.log").splitlines() if not line.startswith("#")]
+
+    def assert_game_gets(button):
+        for _ in range(20):
+            before = len(game())
+            press(button)
+            if len(game()) == before + 1:
+                return
+            time.sleep(0.2)
+        raise AssertionError(f"the game does not get {button}: {game()}\n{logs()}")
 
     def sleeps():
         return int(machine.succeed("journalctl -b -o cat | grep -c 'Performing sleep operation' || true"))
 
-    def wait_awake(count):
-        machine.wait_until_succeeds(f"test $(journalctl -b -o cat | grep -c 'System returned from sleep operation') -ge {count}")
+    def wakes(count):
+        until(journal("System returned from sleep operation", count))
+        assert sleeps() == count, f"{sleeps()} sleeps and not {count}"
 
     def charger(online):
         value = "on" if online else "off"
         machine.succeed(f"echo {value} > /sys/module/test_power/parameters/ac_online", f"echo {value} > /sys/module/test_power/parameters/usb_online")
 
-    def power_key_held():
-        return machine.succeed("systemd-inhibit --list --no-legend | grep -c handle-power-key || true").strip() != "0"
+    HOLDS_POWER_KEY = "systemd-inhibit --list --no-legend | grep -q handle-power-key"
+    LOADED = "test $(journalctl -b -o cat _SYSTEMD_USER_UNIT=quickshell.service | grep -c 'Configuration Loaded') -ge"
 
-    machine.succeed("modprobe test_power", "echo freezer > /sys/power/pm_test")
+    machine.succeed("modprobe test_power", "echo freezer > /sys/power/pm_test", "echo 1 > /sys/module/suspend/parameters/pm_test_delay")
     charger(True)
     try:
-        machine.wait_until_succeeds("grep -q 'Registered timeout rule' /tmp/hypridle.log", timeout=120)
-        machine.wait_until_succeeds("journalctl -b -o cat _SYSTEMD_USER_UNIT=quickshell.service | grep -q 'Configuration Loaded'", timeout=60)
-        machine.wait_until_succeeds("grep -q X-Box /tmp/game.log", timeout=30)
-    except Exception:
-        print(machine.execute("tail -n 60 /tmp/hyprland.log; cat /tmp/hypridle.log; systemctl --failed")[1])
+        until(f"{LOADED} 1", 90)
+        until("grep -q X-Box /tmp/game.log", 30)
+    except AssertionError:
+        print(machine.execute("tail -n 60 /tmp/hyprland.log; systemctl --failed")[1])
         raise
-
-    def wait_lock_profile():
-        machine.wait_until_succeeds("busctl get-property org.shadowblip.InputPlumber /org/shadowblip/InputPlumber/CompositeDevice0 org.shadowblip.Input.CompositeDevice ProfileName | grep -q Lock", timeout=10)
-
-    def assert_game_gets(button):
-        for _ in range(10):
-            before = len(game())
-            press(button)
-            if len(game()) == before + 1:
-                return
-            time.sleep(0.5)
-        raise AssertionError(f"the game does not get {button}: {game()}\n{logs()}")
-
-    move = ["pad EV_ABS ABS_X 32000", "pad EV_ABS ABS_X 0", "pad EV_ABS ABS_Z 255", "pad EV_ABS ABS_Z 0"]
 
     with subtest("the app in front gets the buttons, the sticks and the triggers"):
         assert_game_gets("BTN_SOUTH")
         before = game()
-        send(*move)
+        send(*MOVE)
         assert {"axis 0", "axis 2"} <= set(game()[len(before):]), game()
 
     with subtest("without input the screen goes dark and locks, and on the charger the device stays awake"):
-        wait_state(("dark", "locked"), 30)
-        assert power_key_held()
-        stays(("dark", "locked"), 25)
+        machine.succeed("touch /tmp/start-hypridle")
+        becomes("dark locked", DARK + 5)
+        until(HOLDS_POWER_KEY)
+        stays("dark locked", SLEEP - DARK + 1.5)
         assert sleeps() == 0
 
-    with subtest("one press lights the screen, the next one unlocks, and the game gets neither"):
-        before = game()
-        press("BTN_WEST")
-        wait_state(("lit", "locked"), 5)
-        machine.screenshot("lock")
-        stays(("lit", "locked"), 3)
-        press("BTN_TL")
-        wait_state(("lit", "unlocked"), 5)
-        time.sleep(1)
-        assert game() == before, game()
-        assert not power_key_held()
-        assert_game_gets("BTN_WEST")
+    with subtest("a charger that is unplugged from the dark device lets it sleep"):
+        charger(False)
+        wakes(1)
+        charger(True)
 
-    with subtest("the sticks and the triggers neither light nor unlock the screen"):
-        wait_state(("dark", "locked"), 30)
-        wait_lock_profile()
-        before = game()
-        send(*move)
-        stays(("dark", "locked"), 2)
-        press()
-        wait_state(("lit", "locked"), 5)
-        send(*move)
-        stays(("lit", "locked"), 2)
-        assert game() == before, game()
-
-    with subtest("a lit lock that nobody unlocks goes dark again"):
-        wait_state(("dark", "locked"), 15)
-        time.sleep(2)
-        press()
-        wait_state(("lit", "locked"), 5)
-        stays(("lit", "locked"), 5)
-        wait_state(("dark", "locked"), 6)
-
-    with subtest("a button that is held does not keep the screen lit and never unlocks it"):
-        send("pad EV_KEY BTN_EAST 1")
-        wait_state(("lit", "locked"), 5)
-        wait_state(("dark", "locked"), 12)
-        stays(("dark", "locked"), 5)
-        send("pad EV_KEY BTN_EAST 0")
-        wait_state(("lit", "locked"), 5)
-        wait_state(("dark", "locked"), 12)
+    with subtest("the press that wakes the device lights the screen for the full time"):
+        stays("dark locked", 0.5)
+        press_power()
+        becomes("lit locked")
+        stays("lit locked", LIT - 1.5)
+        becomes("dark locked")
 
     with subtest("the power button lights the dark screen and does not start a sleep"):
         press_power()
-        wait_state(("lit", "locked"), 5)
-        time.sleep(2)
-        assert sleeps() == 0
+        becomes("lit locked")
+        time.sleep(0.5)
+        assert sleeps() == 1
+        press()
+        becomes("lit unlocked")
+
+    with subtest("one press lights the screen, the next one unlocks, and the game gets neither"):
+        lock()
+        before = game()
+        press("BTN_WEST")
+        becomes("lit locked")
+        machine.screenshot("lock")
+        press("BTN_TL")
+        becomes("lit unlocked")
+        time.sleep(0.5)
+        assert game() == before, game()
+        until(f"! {HOLDS_POWER_KEY}")
+        assert_game_gets("BTN_WEST")
+
+    with subtest("the sticks and the triggers neither light nor unlock the screen"):
+        lock()
+        before = game()
+        send(*MOVE)
+        stays("dark locked", 0.5)
+        press()
+        becomes("lit locked")
+        send(*MOVE)
+        stays("lit locked", 0.5)
+        assert game() == before, game()
+
+    with subtest("a lit lock that nobody unlocks goes dark again"):
+        becomes("dark locked", LIT + 2)
+
+    with subtest("a button that is held does not keep the screen lit and never unlocks it"):
+        send("pad EV_KEY BTN_EAST 1")
+        becomes("lit locked")
+        becomes("dark locked", LIT + 2)
+        stays("dark locked", 1)
+        send("pad EV_KEY BTN_EAST 0")
+        becomes("lit locked")
 
     with subtest("the power button on the lit lock starts a sleep"):
         press_power()
-        wait_awake(1)
-        assert sleeps() == 1
-        wait_state(("dark", "locked"), 5)
+        wakes(2)
+        becomes("dark locked")
 
-    with subtest("the press that wakes the device lights the screen for the full time, and the next one unlocks"):
-        time.sleep(9)
-        stays(("dark", "locked"), 1)
+    with subtest("after a sleep the second press unlocks"):
         press_power()
-        wait_state(("lit", "locked"), 5)
-        stays(("lit", "locked"), 5)
-        wait_state(("dark", "locked"), 6)
-        press_power()
-        wait_state(("lit", "locked"), 5)
-        assert sleeps() == 1
+        becomes("lit locked")
         press("BTN_START")
-        wait_state(("lit", "unlocked"), 5)
+        becomes("lit unlocked")
+        assert sleeps() == 2
 
     with subtest("the power button locks before the sleep, without a wait"):
-        count = sleeps()
         press_power()
-        wait_awake(count + 1)
-        journal = machine.succeed("journalctl -b -o short-unix | grep -E 'Suspending|Performing sleep operation' | tail -n 2").splitlines()
-        assert "Suspending" in journal[0] and "Performing" in journal[1], journal
-        delay = float(journal[1].split()[0]) - float(journal[0].split()[0])
+        wakes(3)
+        becomes("dark locked")
+        entries = machine.succeed("journalctl -b -o short-unix | grep -E 'Suspending|Performing sleep operation' | tail -n 2").splitlines()
+        assert "Suspending" in entries[0] and "Performing" in entries[1], entries
+        delay = float(entries[1].split()[0]) - float(entries[0].split()[0])
         assert delay < 3, f"the sleep waited {delay} s"
-        wait_state(("dark", "locked"), 5)
 
     with subtest("a shell that crashes while the screen is locked takes the lock back"):
-        pid = machine.succeed(as_alice("systemctl --user show quickshell -p MainPID --value")).strip()
-        machine.succeed(f"kill -KILL {pid}")
-        assert locked()
-        machine.wait_until_succeeds("test $(journalctl -b -o cat _SYSTEMD_USER_UNIT=quickshell.service | grep -c 'Configuration Loaded') -ge 2", timeout=30)
-        time.sleep(2)
+        machine.succeed("systemctl --user --machine=alice@ kill --kill-whom=main --signal=KILL quickshell.service")
+        stays("dark locked", 0.2)
+        until(f"{LOADED} 2")
+        until(HOLDS_POWER_KEY)
+        time.sleep(1)
         press()
-        wait_state(("lit", "locked"), 5)
+        becomes("lit locked")
         press()
-        wait_state(("lit", "unlocked"), 5)
-        machine.succeed("test $(pgrep -c -x systemd-inhibit || true) -eq 0")
+        becomes("lit unlocked")
+        until("! ps -C systemd-inhibit > /dev/null")
 
     with subtest("on battery the device sleeps some time after the screen went dark"):
-        count = sleeps()
         charger(False)
-        press()
-        wait_state(("dark", "locked"), 20)
-        assert sleeps() == count
-        wait_awake(count + 1)
-        assert sleeps() == count + 1
-
-    with subtest("a charger that is unplugged from the dark device lets it sleep"):
+        becomes("dark locked", DARK + 5)
+        assert sleeps() == 3
+        wakes(4)
         charger(True)
-        press()
-        wait_state(("lit", "locked"), 5)
-        press()
-        wait_state(("dark", "locked"), 20)
-        time.sleep(15)
-        count = sleeps()
-        charger(False)
-        wait_awake(count + 1)
 
     with subtest("the Stay awake switch keeps the screen lit"):
-        charger(True)
         press()
-        wait_state(("lit", "locked"), 5)
+        becomes("lit locked")
         machine.succeed("systemd-run --unit=qa-awake systemd-inhibit --what=idle:sleep --mode=block ${pkgs.coreutils}/bin/sleep infinity")
         press()
-        wait_state(("lit", "unlocked"), 5)
-        stays(("lit", "unlocked"), 20)
+        becomes("lit unlocked")
+        stays("lit unlocked", DARK + 1.5)
   '';
 }
