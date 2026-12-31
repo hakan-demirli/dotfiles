@@ -31,8 +31,6 @@ Singleton {
     property real growth: 0
     // The opacity of the curtain, which shows the card above the windows.
     property real veil: 0
-    // The part of the screen that a finger pulled the card over the game in front.
-    property real pull: 0
     // The unit and the process of the game. An app that the home screen did
     // not start has neither.
     property string unit: ""
@@ -60,7 +58,7 @@ Singleton {
     }
     readonly property bool home: root.phase === Launcher.Phase.Home && !root.anyWindow
     readonly property bool busy: root.phase === Launcher.Phase.Starting || root.phase === Launcher.Phase.Closing
-    readonly property bool curtain: root.busy || root.phase === Launcher.Phase.Failed || root.veil > 0 || root.pull > 0
+    readonly property bool curtain: root.busy || root.phase === Launcher.Phase.Failed || root.veil > 0
     // The game that has the screen, from its start to its end.
     readonly property string game: root.item && root.phase !== Launcher.Phase.Home && root.phase !== Launcher.Phase.Failed ? root.item.id : ""
     // The card of a game that failed asks for a decision, so it takes the input.
@@ -115,9 +113,7 @@ Singleton {
         killTimeout.stop();
         linger.stop();
         veilAnimation.stop();
-        pullAnimation.stop();
         growthAnimation.stop();
-        root.pull = 0;
         root.growth = 1;
         root.veil = 1;
         root.reconnecting = true;
@@ -158,26 +154,6 @@ Singleton {
         veilAnimation.restart();
     }
 
-    // The card follows the finger that pulls it up from the bottom edge.
-    function pullTo(part) {
-        if (root.phase !== Launcher.Phase.Running)
-            return;
-        pullAnimation.stop();
-        root.pull = Math.max(0, Math.min(1, part));
-    }
-
-    // The game ends when the card is high enough, and the card goes back down when it is not.
-    function letGo() {
-        if (root.phase !== Launcher.Phase.Running || root.pull === 0)
-            return;
-        if (root.pull >= 0.15) {
-            root.quitting = true;
-            root.phase = Launcher.Phase.Closing;
-        }
-        pullAnimation.to = root.phase === Launcher.Phase.Closing ? 1 : 0;
-        pullAnimation.restart();
-    }
-
     function closeWindows() {
         for (const window of root.windows)
             window.close();
@@ -195,9 +171,7 @@ Singleton {
         killTimeout.stop();
         linger.stop();
         veilAnimation.stop();
-        pullAnimation.stop();
         root.veil = 0;
-        root.pull = 0;
         root.unit = "";
         root.process = null;
         root.reconnecting = false;
@@ -216,9 +190,7 @@ Singleton {
         killTimeout.stop();
         linger.stop();
         veilAnimation.stop();
-        pullAnimation.stop();
         growthAnimation.stop();
-        root.pull = 0;
         root.growth = 1;
         root.veil = 1;
         root.reconnecting = false;
@@ -354,23 +326,6 @@ Singleton {
         onFinished: {
             if (root.phase === Launcher.Phase.Closing)
                 root.closeWindows();
-        }
-    }
-
-    NumberAnimation {
-        id: pullAnimation
-
-        target: root
-        property: "pull"
-        duration: Theme.duration.short4
-        easing.type: Easing.OutCubic
-        onFinished: {
-            if (root.phase !== Launcher.Phase.Closing)
-                return;
-            // The card covers the screen now, like the curtain.
-            root.veil = 1;
-            root.pull = 0;
-            root.closeWindows();
         }
     }
 

@@ -17,8 +17,6 @@ Item {
 
     readonly property var entry: Launcher.item
     readonly property real growth: Launcher.growth
-    // The curtain shows the card as far as a finger pulled it up, or all of it.
-    readonly property real cover: root.interactive && Launcher.pull > 0 ? Launcher.pull : 1
     readonly property bool starting: Launcher.phase === Launcher.Phase.Starting
     readonly property bool failed: Launcher.phase === Launcher.Phase.Failed
     readonly property var choices: root.failed ? ["Retry", Launcher.held ? "End game" : "Back"] : root.starting ? [Launcher.reconnecting ? "End game" : "Cancel"] : []
@@ -35,7 +33,7 @@ Item {
     }
 
     visible: root.entry !== null && root.growth > 0
-    opacity: !root.interactive || Launcher.pull > 0 ? 1 : Launcher.veil
+    opacity: root.interactive ? Launcher.veil : 1
 
     onFailedChanged: root.choice = 0
 
@@ -59,7 +57,7 @@ Item {
         id: card
 
         x: Launcher.origin.x * (1 - root.growth)
-        y: Launcher.origin.y * (1 - root.growth) + root.height * (1 - root.cover)
+        y: Launcher.origin.y * (1 - root.growth)
         width: Launcher.origin.width + (root.width - Launcher.origin.width) * root.growth
         height: Launcher.origin.height + (root.height - Launcher.origin.height) * root.growth
         radius: Theme.shape.medium * (1 - root.growth)

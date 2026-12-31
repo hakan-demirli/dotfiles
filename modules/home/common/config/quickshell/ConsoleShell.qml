@@ -2,8 +2,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 
-// The surfaces of a console: the home screen below the apps, the curtain above
-// them, and the edge that takes the swipe which ends the app in front.
+// The surfaces of a console: the home screen below the apps and the curtain
+// above them.
 Scope {
     id: root
 
@@ -89,43 +89,6 @@ Scope {
             anchors.fill: parent
             focus: true
             interactive: true
-        }
-    }
-
-    // A swipe up from the bottom edge pulls the card over the app in front.
-    // The app ends when the finger lets the card go high enough.
-    PanelWindow {
-        id: edge
-
-        screen: root.screen
-        visible: Launcher.phase === Launcher.Phase.Running
-
-        anchors.bottom: true
-        anchors.left: true
-        anchors.right: true
-
-        implicitHeight: Theme.metrics.gestureEdge
-
-        color: "transparent"
-
-        exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "quickshell-gesture"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-        Item {
-            anchors.fill: parent
-
-            DragHandler {
-                target: null
-                acceptedDevices: PointerDevice.TouchScreen
-                xAxis.enabled: false
-                onTranslationChanged: Launcher.pullTo(-translation.y / edge.screen.height)
-                onActiveChanged: {
-                    if (!active)
-                        Launcher.letGo();
-                }
-            }
         }
     }
 }
