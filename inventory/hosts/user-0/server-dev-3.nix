@@ -41,6 +41,7 @@
     ram_mib = 131072;
     arch = "x86_64-linux";
     gpu = "amd";
+    mainboard = "framework-desktop";
     nixos_hardware = "framework/desktop/amd-ai-max-300-series";
   };
 
