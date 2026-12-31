@@ -332,10 +332,18 @@ pkgs.testers.runNixOSTest {
     def press_power():
         send("power EV_KEY KEY_POWER 1", "power EV_KEY KEY_POWER 0")
 
+    def idles():
+        return int(machine.succeed("grep -c 'Executing hyprctl dispatch' /tmp/hypridle.log || true"))
+
+    # The screen goes dark some time after the last input, also when a press
+    # lights it at that moment. So a later press waits until that is over.
+    def goes_idle(before):
+        until(f"awk '/Executing hyprctl dispatch/ {{ runs++; done = 0 }} /Locking with/ {{ done = 1 }} END {{ exit !(runs > {before} && done) }}' /tmp/hypridle.log")
+
     def lock():
         machine.succeed("loginctl lock-sessions")
         becomes("dark locked")
-        until("busctl get-property org.shadowblip.InputPlumber /org/shadowblip/InputPlumber/CompositeDevice0 org.shadowblip.Input.CompositeDevice ProfileName | grep -q Lock")
+        until(HOLDS_GAMEPAD)
 
     def game():
         return [line for line in machine.succeed("cat /tmp/game.log").splitlines() if not line.startswith("#")]
@@ -361,6 +369,7 @@ pkgs.testers.runNixOSTest {
         machine.succeed(f"echo {value} > /sys/module/test_power/parameters/ac_online", f"echo {value} > /sys/module/test_power/parameters/usb_online")
 
     HOLDS_POWER_KEY = "systemd-inhibit --list --no-legend | grep -q handle-power-key"
+    HOLDS_GAMEPAD = "busctl get-property org.shadowblip.InputPlumber /org/shadowblip/InputPlumber/CompositeDevice0 org.shadowblip.Input.CompositeDevice ProfileName | grep -q Lock"
     LOADED = "test $(journalctl -b -o cat _SYSTEMD_USER_UNIT=quickshell.service | grep -c 'Configuration Loaded') -ge"
 
     machine.succeed("modprobe test_power", "echo freezer > /sys/power/pm_test", "echo 1 > /sys/module/suspend/parameters/pm_test_delay")
@@ -433,9 +442,11 @@ pkgs.testers.runNixOSTest {
         becomes("dark locked", LIT + 2)
 
     with subtest("a button that is held does not keep the screen lit and never unlocks it"):
+        before = idles()
         send("pad EV_KEY BTN_EAST 1")
         becomes("lit locked")
         becomes("dark locked", LIT + 2)
+        goes_idle(before)
         stays("dark locked", 1)
         send("pad EV_KEY BTN_EAST 0")
         becomes("lit locked")
@@ -462,11 +473,16 @@ pkgs.testers.runNixOSTest {
         assert delay < 3, f"the sleep waited {delay} s"
 
     with subtest("a shell that crashes while the screen is locked takes the lock back"):
+        before = idles()
+        press_power()
+        becomes("lit locked")
+        goes_idle(before)
+        becomes("dark locked")
         machine.succeed("systemctl --user --machine=alice@ kill --kill-whom=main --signal=KILL quickshell.service")
         stays("dark locked", 0.2)
         until(f"{LOADED} 2")
         until(HOLDS_POWER_KEY)
-        time.sleep(1)
+        until(HOLDS_GAMEPAD)
         press()
         becomes("lit locked")
         press()
