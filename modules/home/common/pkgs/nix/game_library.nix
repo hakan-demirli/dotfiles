@@ -120,12 +120,13 @@ let
       # last error line when the stream does not start or the connection is lost.
       exec {home}>&1
       status() { echo "status: $1" >&"$home"; }
+      # The exit status of a stream that did not reach its host or lost it. The
+      # host can have the game open, so only the user ends it then.
+      lost=75
       fail() {
         echo "error: $1" >&2
-        exit "''${2:-1}"
+        exit "$lost"
       }
-      # The exit status of a stream that lost its host.
-      lost=75
 
       # The host stops in a unit of its own, so the game is over when the stream
       # ends and not when the host has stopped.
@@ -134,10 +135,12 @@ let
         stop)
           (($# == 2)) || usage
           # systemd gives the exit status of the stream to its release command.
-          # A lost host keeps the game, so the next stream goes back to it.
-          if [[ ''${EXIT_STATUS:-} == "$lost" ]]; then
-            exit 0
-          fi
+          # A lost host keeps the game, so the next stream goes back to it. The
+          # home screen ends a stream with SIGUSR1 when the user leaves it: that
+          # also ends Moonlight, which would end the game if it could end itself.
+          case ''${EXIT_STATUS:-} in
+            "$lost" | USR1) exit 0 ;;
+          esac
           exec systemd-run --user --collect --quiet --unit="$stop" \
             ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" rd-stop.sh
           ;;
@@ -161,7 +164,7 @@ let
       wake() { share "rd-start.sh > /dev/null"; }
 
       status "Waking $id"
-      wake || fail "$id did not answer." "$lost"
+      wake || fail "$id did not answer."
 
       # Moonlight streams from paired hosts only. It asks the host to pair and
       # ends when the host has accepted the PIN.
@@ -271,7 +274,7 @@ let
           drops=0
         fi
         if ((++drops > 5)) || ! reach; then
-          fail "The connection to $id was lost." "$lost"
+          fail "The connection to $id was lost."
         fi
         limit=20
         started=$SECONDS

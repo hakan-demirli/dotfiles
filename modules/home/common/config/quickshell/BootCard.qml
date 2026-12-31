@@ -4,10 +4,10 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell.Widgets
 
-// The card of the game that starts, ends or failed. It grows from the cover of
-// the game to the whole screen, and the cover becomes the wide picture of the
-// game on the way. The home screen and the curtain both draw it from the same
-// state, so the picture is the same on either surface.
+// The card of the game that starts, ends, failed or is blocked. It grows from
+// the cover of the game to the whole screen, and the cover becomes the wide
+// picture of the game on the way. The home screen and the curtain both draw it
+// from the same state, so the picture is the same on either surface.
 Item {
     id: root
 
@@ -17,33 +17,73 @@ Item {
 
     readonly property var entry: Launcher.item
     readonly property real growth: Launcher.growth
-    readonly property bool starting: Launcher.phase === Launcher.Phase.Starting
     readonly property bool failed: Launcher.phase === Launcher.Phase.Failed
-    readonly property var choices: root.failed ? ["Retry", Launcher.held ? "End game" : "Back"] : root.starting ? [Launcher.reconnecting ? "End game" : "Cancel"] : []
-
-    function choose(choice) {
-        if (root.starting)
-            Launcher.quit();
-        else if (!root.failed)
-            return;
-        else if (choice === 0)
-            Launcher.retry();
-        else
-            Launcher.dismiss();
+    readonly property string message: {
+        switch (Launcher.phase) {
+        case Launcher.Phase.Blocked:
+            return `${OpenGames.other(root.entry)} is open on ${root.entry.host}. If you end it, you can lose progress that you did not save.`;
+        case Launcher.Phase.Failed:
+            return Launcher.error;
+        default:
+            return Launcher.status.length > 0 ? Launcher.status : root.entry?.detail ?? "";
+        }
+    }
+    // The buttons of the card. No first button ends a game that the host has open.
+    readonly property var choices: {
+        const leave = {
+            text: "Leave stream",
+            activate: () => Launcher.leave()
+        };
+        switch (Launcher.phase) {
+        case Launcher.Phase.Blocked:
+            return [
+                {
+                    text: "Back",
+                    activate: () => Launcher.dismiss()
+                },
+                {
+                    text: "End and start",
+                    activate: () => Launcher.replace()
+                }
+            ];
+        case Launcher.Phase.Failed:
+            return [
+                {
+                    text: "Retry",
+                    activate: () => Launcher.retry()
+                },
+                ...(Launcher.held ? [leave] : []),
+                {
+                    text: Launcher.held ? "End game" : "Back",
+                    activate: () => Launcher.dismiss()
+                }
+            ];
+        case Launcher.Phase.Starting:
+            return [...(Launcher.held ? [leave] : []),
+                {
+                    text: Launcher.held ? "End game" : "Cancel",
+                    activate: () => Launcher.quit()
+                }
+            ];
+        default:
+            return [];
+        }
     }
 
     visible: root.entry !== null && root.growth > 0
     opacity: root.interactive ? Launcher.veil : 1
 
-    onFailedChanged: root.choice = 0
+    onChoicesChanged: root.choice = 0
 
-    Keys.onLeftPressed: root.choice = 0
-    Keys.onRightPressed: root.choice = 1
-    Keys.onReturnPressed: root.choose(root.choice)
-    Keys.onEnterPressed: root.choose(root.choice)
+    Keys.onLeftPressed: root.choice = Math.max(0, root.choice - 1)
+    Keys.onRightPressed: root.choice = Math.min(root.choices.length - 1, root.choice + 1)
+    Keys.onReturnPressed: root.choices[root.choice]?.activate()
+    Keys.onEnterPressed: root.choices[root.choice]?.activate()
     // The game of a lost stream still runs, so only its button ends it.
     Keys.onEscapePressed: {
-        if (!Launcher.held)
+        if (Launcher.held)
+            Launcher.leave();
+        else
             Launcher.dismiss();
     }
 
@@ -152,7 +192,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: root.failed ? Launcher.error : Launcher.status.length > 0 ? Launcher.status : root.entry?.detail ?? ""
+                text: root.message
                 textFormat: Text.PlainText
                 color: root.failed ? Theme.palette.m3error : ShellPalette.foreground
                 opacity: root.failed ? 1 : 0.8
@@ -217,19 +257,20 @@ Item {
                         id: button
 
                         required property int index
-                        required property string modelData
+                        required property var modelData
+                        readonly property bool selected: Launcher.cardInput && root.choice === button.index
 
                         width: Theme.metrics.touchTarget * 3
                         height: Theme.metrics.primaryButtonHeight
                         radius: height / 2
-                        color: root.failed && root.choice === button.index ? ShellPalette.focus : Qt.alpha(ShellPalette.foreground, 0.16)
+                        color: button.selected ? ShellPalette.focus : Qt.alpha(ShellPalette.foreground, 0.16)
                         border.width: Theme.metrics.stroke
                         border.color: Qt.alpha(ShellPalette.foreground, 0.22)
 
                         Text {
                             anchors.centerIn: parent
-                            text: button.modelData
-                            color: root.failed && root.choice === button.index ? Theme.palette.m3onPrimary : ShellPalette.foreground
+                            text: button.modelData.text
+                            color: button.selected ? Theme.palette.m3onPrimary : ShellPalette.foreground
                             font.family: Theme.font.plain
                             font.pixelSize: Theme.font.bodyLargeSize
                             font.weight: Theme.font.mediumWeight
@@ -237,7 +278,7 @@ Item {
 
                         TapHandler {
                             enabled: root.interactive
-                            onTapped: root.choose(button.index)
+                            onTapped: button.modelData.activate()
                         }
                     }
                 }

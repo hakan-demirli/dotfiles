@@ -5,7 +5,6 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Services.Pipewire
-import Quickshell.Wayland
 
 Item {
     id: root
@@ -74,13 +73,20 @@ Item {
         }
 
         ControlTile {
+            // A game that starts for the first time has no progress to lose.
+            readonly property bool asks: Launcher.phase === Launcher.Phase.Running || Launcher.held
+
             Layout.fillWidth: true
-            visible: SystemActions.consoleShell && (Launcher.phase === Launcher.Phase.Running || Launcher.phase === Launcher.Phase.Starting)
-            navigates: false
+            visible: SystemActions.consoleShell && Launcher.active
+            navigates: asks
             icon: "\ue879"
-            title: `${Launcher.phase === Launcher.Phase.Starting && !Launcher.reconnecting ? "Cancel" : "Quit"} ${Launcher.item?.title ?? ToplevelManager.activeToplevel?.title ?? "the app"}`
+            title: `${asks ? "Quit" : "Cancel"} ${Launcher.title}`
             subtitle: "Back to the home screen"
             onActivated: {
+                if (asks) {
+                    root.requestMenu("quit");
+                    return;
+                }
                 root.requestClose();
                 Launcher.quit();
             }

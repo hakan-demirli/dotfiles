@@ -13,7 +13,7 @@ let
         PanelWindow {
             id: window
 
-            readonly property var menus: ["control", "network", "bluetooth", "audio", "microphone", "brightness", "battery", "device", "clock", "deadlines", "notifications", "recording", "power", "apps", "tray", "disks", "tailscale"]
+            readonly property var menus: ["control", "network", "bluetooth", "audio", "microphone", "brightness", "battery", "device", "clock", "deadlines", "notifications", "recording", "power", "quit", "apps", "tray", "disks", "tailscale"]
             property int index: 0
 
             // A menu must fit with all its parts, also with those that this machine lacks.

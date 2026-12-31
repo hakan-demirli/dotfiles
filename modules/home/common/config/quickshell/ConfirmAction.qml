@@ -8,8 +8,11 @@ ColumnLayout {
     property string icon: ""
     property string title: ""
     property string prompt: ""
+    // Another way out, for an action that has one.
+    property string alternative: ""
 
     signal cancelled
+    signal alternativeChosen
     signal confirmed
 
     spacing: Theme.space.medium
@@ -17,12 +20,15 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.fillHeight: true
+        implicitHeight: question.implicitHeight + Theme.space.large * 2
         radius: Theme.shape.large
         color: ShellPalette.surface
         border.width: Theme.metrics.stroke
         border.color: ShellPalette.indicator
 
         ColumnLayout {
+            id: question
+
             anchors.centerIn: parent
             width: parent.width - Theme.space.extraLarge * 2
             spacing: Theme.space.small
@@ -67,6 +73,13 @@ ColumnLayout {
             Layout.fillWidth: true
             text: "Cancel"
             onActivated: root.cancelled()
+        }
+
+        ChoiceButton {
+            Layout.fillWidth: true
+            visible: root.alternative.length > 0
+            text: root.alternative
+            onActivated: root.alternativeChosen()
         }
 
         ChoiceButton {

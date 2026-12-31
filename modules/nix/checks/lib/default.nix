@@ -68,6 +68,7 @@
   fleet-home-upgrade = import ./fleet-home-upgrade.nix { inherit pkgs self inputs; };
   memory-policy = import ./memory-policy.nix { inherit pkgs self lib; };
   quickshell-fit = import ./quickshell-fit.nix { inherit pkgs; };
+  quickshell-launcher = import ./quickshell-launcher.nix { inherit pkgs; };
   quickshell-load = import ./quickshell-load.nix { inherit pkgs; };
   quickshell-prompts = import ./quickshell-prompts.nix { inherit pkgs; };
   remote-desktop-cli = import ./remote-desktop-cli.nix { inherit pkgs; };

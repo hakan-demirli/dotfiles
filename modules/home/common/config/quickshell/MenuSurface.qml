@@ -85,6 +85,8 @@ Rectangle {
                 return recordingComponent;
             case "power":
                 return powerComponent;
+            case "quit":
+                return quitComponent;
             default:
                 return null;
             }
@@ -242,6 +244,14 @@ Rectangle {
         id: powerComponent
 
         PowerPanel {
+            onRequestClose: root.requestClose()
+        }
+    }
+
+    Component {
+        id: quitComponent
+
+        QuitPanel {
             onRequestClose: root.requestClose()
         }
     }

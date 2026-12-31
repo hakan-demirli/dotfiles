@@ -1743,8 +1743,11 @@ def announce(store: Store, title: str, art: Art, kinds: frozenset[str]) -> None:
 def stream(config: Config, host: Host, title: str) -> dict[str, Any]:
     fields = {
         "detail": f"Streams from {host.id}",
+        # A host has one game open, which can stay open without its stream.
+        "host": host.id,
         "command": [config.stream, "start", host.id, title],
-        # The host stops when the stream ended, however it ended.
+        # The host stops when the stream ended, but not when the stream was lost
+        # or when the user left it.
         "release": [config.stream, "stop", host.id],
         "window": STREAM_WINDOW,
         "reports": True,

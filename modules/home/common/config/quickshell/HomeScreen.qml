@@ -220,6 +220,8 @@ Item {
     function verb(entry, kind) {
         if (entry.menu || entry.refresh)
             return "Open";
+        if (OpenGames.has(entry))
+            return "Resume";
         return kind === "host" ? "Stream" : "Start";
     }
 
@@ -792,7 +794,7 @@ Item {
 
                                         Text {
                                             anchors.verticalCenter: parent.verticalCenter
-                                            text: row.modelData.detail ?? ""
+                                            text: OpenGames.has(row.modelData) ? `Open on ${row.modelData.host}` : row.modelData.detail ?? ""
                                             textFormat: Text.PlainText
                                             color: ShellPalette.foreground
                                             font.family: Theme.font.plain
