@@ -7,6 +7,7 @@ let
       ${pkgs.util-linux}/bin/flock --nonblock --exclusive "$GAME" true || echo "locked" >> "$TMPDIR/events"
     fi
     echo "game" >> "$TMPDIR/events"
+    echo "''${PROTONPATH-none}" > "$TMPDIR/proton"
     exit "''${STATUS:-0}"
   '';
   mockUmu = pkgs.writeShellScriptBin "umu-run" program;
@@ -15,7 +16,11 @@ let
     echo "$*" >> "$TMPDIR/events"
     exit "''${SERVICE:-0}"
   '';
-  umu = pkgs.callPackage ../../../pkgs/umu-launcher.nix { umu-launcher = mockUmu; };
+  proton = "/proton";
+  umu = pkgs.callPackage ../../../pkgs/umu-launcher.nix {
+    proton-ge-bin.steamcompattool = proton;
+    umu-launcher = mockUmu;
+  };
   emulator = pkgs.callPackage ../../../pkgs/emulator.nix {
     package = pkgs.writeShellScriptBin "emulator" program;
     platform = "switch";
@@ -76,6 +81,12 @@ pkgs.runCommand "umu-run"
       done
     done
     unset WINEPREFIX
+
+    # A Windows game gets the Proton of the package, and a shell can give another one.
+    expect "$root/home/Downloads" $'none\nnone\nnone' umu-run
+    test "$(< "$TMPDIR/proton")" = ${proton}
+    PROTONPATH=/other expect "$root/home/Downloads" $'none\nnone\nnone' umu-run
+    test "$(< "$TMPDIR/proton")" = /other
 
     # A native game has a home of its own.
     expect "$games/Hades" $'none\n'"$games/Hades/home/config"$'\n'"$games/Hades/home/data" game-run native-game
