@@ -5,6 +5,8 @@
   ...
 }:
 {
+  imports = [ ./fleet-home-upgrade.nix ];
+
   cluster.autoUpgrade = {
     enable = true;
     planUrl = inputs.self.lib.deployPlan.url cluster.deployController;

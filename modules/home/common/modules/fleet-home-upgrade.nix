@@ -53,6 +53,10 @@ let
       if [[ $current == "$system" ]]; then
         finish current none
       fi
+      if jq -e --arg current "$current" --arg system "$system" \
+        '.history | index([$current]) < index([$system])' <<< "$plan" > /dev/null; then
+        finish held ahead
+      fi
 
       activation="$(nix build --no-link --print-out-paths \
         "$flake?rev=$system#homeConfigurations.\"$configuration\".activationPackage")"
@@ -66,7 +70,7 @@ in
     planUrl = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = if managed then inputs.self.lib.deployPlan.url plan.controller else null;
-      description = "Deployment plan of the fleet. Null disables the upgrade timer.";
+      description = "Deployment plan of the fleet. Null disables the upgrade.";
     };
     flake = lib.mkOption {
       type = lib.types.strMatching "[^?]+";
@@ -102,16 +106,6 @@ in
           Type = "oneshot";
           ExecStart = lib.getExe upgrade;
         };
-      };
-
-      systemd.user.timers.fleet-home-upgrade = {
-        Unit.Description = "Follow the system revision with Home Manager";
-        Timer = {
-          OnCalendar = "*:5/10";
-          Persistent = true;
-          RandomizedDelaySec = "5m";
-        };
-        Install.WantedBy = [ "timers.target" ];
       };
     })
   ];

@@ -5,10 +5,12 @@
 }:
 let
   username = "alice";
+  guest = "bob";
   home = "/home/${username}";
   source = "${home}/fleet-flake";
   planned = "0000000000000000000000000000000000000001";
   running = "0000000000000000000000000000000000000002";
+  newer = "0000000000000000000000000000000000000003";
 
   mkGeneration =
     revision:
@@ -51,6 +53,7 @@ let
 
   base = mkGeneration planned;
   target = mkGeneration running;
+  ahead = mkGeneration newer;
   local = mkGeneration "${running}-dirty";
 in
 pkgs.testers.runNixOSTest {
@@ -59,16 +62,21 @@ pkgs.testers.runNixOSTest {
   nodes.machine =
     { lib, ... }:
     {
-      users.users.${username} = {
-        isNormalUser = true;
-        uid = 1000;
-        linger = true;
+      imports = [ (self + /modules/system/fleet-home-upgrade.nix) ];
+      users.users = {
+        ${username} = {
+          isNormalUser = true;
+          uid = 1000;
+          linger = true;
+        };
+        ${guest}.isNormalUser = true;
       };
       system = {
         configurationRevision = running;
         extraDependencies = [
           base
           target
+          ahead
           local
         ];
       };
@@ -81,9 +89,15 @@ pkgs.testers.runNixOSTest {
         sandbox = false;
         substituters = lib.mkForce [ ];
       };
-      systemd.services.plan-server = {
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 -m http.server 8000 --bind 127.0.0.1 --directory /srv";
+      systemd.services = {
+        fleet-upgrade.serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${pkgs.coreutils}/bin/true";
+        };
+        plan-server = {
+          wantedBy = [ "multi-user.target" ];
+          serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 -m http.server 8000 --bind 127.0.0.1 --directory /srv";
+        };
       };
       systemd.tmpfiles.rules = [ "d /srv 0755 root root -" ];
       virtualisation.memorySize = 2048;
@@ -131,7 +145,7 @@ pkgs.testers.runNixOSTest {
     )
     machine.succeed(
         "cat > /srv/plan.json <<'EOF'\n"
-        + json.dumps({"history": ["${running}", "${planned}"], "hosts": {}})
+        + json.dumps({"history": ["${newer}", "${running}", "${planned}"], "hosts": {}})
         + "\nEOF"
     )
 
@@ -151,6 +165,39 @@ pkgs.testers.runNixOSTest {
         upgrade("current (none)")
         assert generation() == "${running}"
         assert completed() == "${running}"
+
+    def fleet_upgrade():
+        machine.succeed("systemctl start fleet-upgrade.service")
+        machine.wait_until_succeeds("grep -qx ${running} ${home}/.fleet-completed", timeout=120)
+        for user in ["${username}", "${guest}"]:
+            machine.wait_until_succeeds(
+                f"systemctl show --property=ActiveState --value fleet-home-upgrade@{user}.service | grep -qx inactive",
+                timeout=60,
+            )
+
+    with subtest("the fleet upgrade runs the home upgrade of a user"):
+        as_user("${base}/activate")
+        assert completed() == "${planned}"
+        fleet_upgrade()
+        assert completed() == "${running}"
+
+    with subtest("the fleet upgrade skips a user without a home upgrade"):
+        skipped = machine.succeed("journalctl -u fleet-home-upgrade@${guest}.service -o cat")
+        assert "0 unit files listed." in skipped, skipped
+        assert "Skipped due to 'exec-condition'." in skipped, skipped
+
+    with subtest("the fleet upgrade runs the home upgrade of a user who is not logged in"):
+        as_user("${base}/activate")
+        machine.succeed("loginctl disable-linger ${username}")
+        machine.wait_until_fails("systemctl is-active user@1000.service", timeout=60)
+        fleet_upgrade()
+        machine.succeed("loginctl enable-linger ${username}")
+        machine.wait_for_unit("user@1000.service")
+
+    with subtest("a generation newer than the system revision is left alone"):
+        as_user("${ahead}/activate")
+        upgrade("held (ahead)")
+        assert generation() == "${newer}"
 
     with subtest("a dirty generation is left alone"):
         as_user("${local}/activate")
