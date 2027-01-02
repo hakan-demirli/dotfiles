@@ -16,7 +16,6 @@
       platform = "switch";
     })
     pkgs.extremetuxracer
-    pkgs.heroic
   ];
 
   boot = {
