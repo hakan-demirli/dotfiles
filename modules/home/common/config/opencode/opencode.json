@@ -221,6 +221,12 @@
         "gemini-4-neon": {
           "modelID": "gemini-4-neon-xhigh",
           "name": "Gemini 4 Neon",
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": ["low", "medium", "high", "xhigh"]
+            }
+          },
           "limit": {
             "context": 1048576,
             "output": 65536
@@ -229,6 +235,12 @@
         "gemini-4-hydrogen": {
           "modelID": "gemini-4-hydrogen-xhigh",
           "name": "Gemini 4 Hydrogen",
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": ["low", "medium", "high", "xhigh"]
+            }
+          },
           "limit": {
             "context": 1048576,
             "output": 65536
@@ -237,6 +249,12 @@
         "gemini-4-carbon": {
           "modelID": "gemini-4-carbon-high",
           "name": "Gemini 4 Carbon",
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": ["low", "medium", "high"]
+            }
+          },
           "limit": {
             "context": 1048576,
             "output": 32768
