@@ -259,6 +259,33 @@
             "context": 1048576,
             "output": 32768
           }
+        },
+        "gemini-nano-banana-3": {
+          "name": "Nano Banana 3",
+          "type": "image",
+          "package": "@opencode/ai/providers/google/images",
+          "limit": {
+            "context": 131072,
+            "output": 65536
+          }
+        },
+        "gemini-3.1-flash-image": {
+          "name": "Nano Banana 2",
+          "type": "image",
+          "package": "@opencode/ai/providers/google/images",
+          "capabilities": {
+            "tools": false,
+            "input": ["text", "image"],
+            "output": ["text", "image"],
+            "reasoning": {
+              "supported": true,
+              "effort": ["minimal", "high"]
+            }
+          },
+          "limit": {
+            "context": 131072,
+            "output": 32768
+          }
         }
       }
     },
