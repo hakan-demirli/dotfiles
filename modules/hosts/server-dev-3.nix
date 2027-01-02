@@ -10,13 +10,16 @@
 
   services.remotedesktop.resolution = "1920x1080@60";
 
-  environment.systemPackages = [
-    (pkgs.callPackage ../pkgs/emulator.nix {
-      package = pkgs.eden;
-      platform = "switch";
-    })
-    pkgs.extremetuxracer
-  ];
+  environment = {
+    sessionVariables.PROTON_FSR4_UPGRADE = "1";
+    systemPackages = [
+      (pkgs.callPackage ../pkgs/emulator.nix {
+        package = pkgs.eden;
+        platform = "switch";
+      })
+      pkgs.extremetuxracer
+    ];
+  };
 
   boot = {
     initrd.availableKernelModules = [
