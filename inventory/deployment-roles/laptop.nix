@@ -32,6 +32,7 @@
     "self:services/sops"
     "infra:services/apptainer"
     "self:services/transmission"
+    "self:system/proton"
     "self:system/personal-device"
     "self:deployment-roles/laptop"
   ];
