@@ -111,6 +111,31 @@ let
     ];
     text = builtins.readFile ./remotedesktop-cli.sh;
   };
+  streamPower = pkgs.writeShellApplication {
+    name = "stream-power";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.jq
+      "/run/current-system/sw"
+    ];
+    text = ''
+      before=/run/power-profile/before-stream
+      now=$(power-profile json | jq -r .profile)
+      case "$1:$now" in
+        start:*)
+          echo "$now" > "$before"
+          power-profile turbo
+          ;;
+        stop:turbo)
+          case "$(cat "$before")" in
+            turbo) ;;
+            silent) power-profile silent ;;
+            *) power-profile balanced ;;
+          esac
+          ;;
+      esac
+    '';
+  };
   mkRdCommand =
     name: command:
     pkgs.writeShellScriptBin name ''
@@ -184,7 +209,12 @@ in
         # Each stream starts the session, so a new version waits for the next
         # one. A deploy does not end the game of a stream that runs.
         restartIfChanged = false;
-        serviceConfig.SupplementaryGroups = [ "uinput" ];
+        serviceConfig = {
+          # A stream runs in turbo, and then the mode from before it comes back.
+          ExecStartPre = "-+${lib.getExe streamPower} start";
+          ExecStopPost = "-+${lib.getExe streamPower} stop";
+          SupplementaryGroups = [ "uinput" ];
+        };
       };
     })
   ];

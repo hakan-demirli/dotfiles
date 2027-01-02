@@ -7,6 +7,13 @@ let
   };
 in
 {
+  imports = [ ../system/power-profile.nix ];
+
+  hardware.powerProfile = {
+    backend = ./framework-desktop-power.sh;
+    runtimeInputs = [ pkgs.coreutils ];
+  };
+
   services.udev.extraRules = ''
     SUBSYSTEM=="drm", KERNEL=="card[0-9]", DRIVERS=="amdgpu", TAG+="systemd", ENV{SYSTEMD_WANTS}+="display-cycle@%k.service"
   '';
